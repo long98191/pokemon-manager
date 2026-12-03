@@ -72,3 +72,7 @@ This MVP uses native JavaScript ES modules and a native Node HTTP server, rather
 - https://github.com/smogon/pokemon-showdown/blob/master/sim/SIM-PROTOCOL.md
 
 `@pkmn/sim` is MIT-licensed. Pokémon names and related intellectual property belong to their respective owners; this fan prototype is not affiliated with Nintendo, Game Freak, The Pokémon Company or Pokémon Showdown. Review rights and third-party licenses before public distribution or monetization.
+
+## v0.2.0-alpha.1 (develop)
+
+This infrastructure alpha retains the Gen 9 OU singles rules, original AI policy, existing tournament structure and save schema. Old saves default to Gen 9 OU. Run `npm test` for offline career and battle-state fixtures, then `npm run test:showdown` with dependencies installed for real simulator coverage. Opponent bench HP is last observed, not privileged live HP. The conservative protocol tracker does not implement every exceptional form/identity or field interaction yet. The standalone demo still uses simplified mechanics. Full graphical builder, polished commentary and advanced AI are future milestones.

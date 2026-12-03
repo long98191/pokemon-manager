@@ -7,3 +7,15 @@ test('career creation validates all 33 trainers and saves the initial state',()=
 test('Gen 9 OU rejects Yawn; corrected Sun and Trick room presets pass',()=>{for(const name of ['Sun','Trick room']){const text=exportTeam(archetypes[name]);assert.match(text,/^- Body Press$/m);assert.doesNotThrow(()=>showdownValidate(text));const illegal=text.replace(/(Torkoal @[^\n]*[\s\S]*?^- )Body Press$/m,'$1Yawn');assert.notEqual(illegal,text);assert.throws(()=>showdownValidate(illegal),/Yawn|Sleep/i);}});
 test('two AI trainers complete a real Showdown battle', {timeout:40000},async()=>{let a={id:'a',name:'A',team:exportTeam(archetypes.Balance),skill:3,style:'Balance'},b={id:'b',name:'B',team:exportTeam(archetypes.Rain),skill:4,style:'Rain'};let result=await showdownBattle({a,b,seed:42});assert.ok(['a','b',null].includes(result.winner));assert.ok(result.turns>0);assert.ok(result.log.length>0);});
 test('manual choices use Showdown request options',{timeout:40000},async()=>{let a={id:'a',name:'A',team:exportTeam(archetypes.Balance),skill:3,style:'Balance'},b={id:'b',name:'B',team:exportTeam(archetypes.Rain),skill:4,style:'Rain'},count=0;let result=await showdownBattle({a,b,seed:42,manualId:'a',onChoice:async v=>{count++;return (v.actions.find(x=>x.kind==='move')||v.actions[0]).id;}});assert.ok(count>0);assert.ok(['a','b',null].includes(result.winner));});
+
+test('real manual battle supplies both previews, stable opponent observations and terminal replay', {timeout:60000},async()=>{
+ const a={id:'a',name:'A',team:exportTeam(archetypes.Balance),skill:3,style:'Balance'};
+ const b={id:'b',name:'B',team:exportTeam(archetypes.Rain),skill:4,style:'Rain'};
+ let preview=false,observed=false;
+ const result=await showdownBattle({a,b,seed:93,manualId:'a',onChoice:async v=>{
+   if(v.phase==='preview'){preview=true;assert.equal(v.own.length,6);assert.equal(v.opponent.pokemon.length,6);assert.ok(v.opponent.pokemon.every(p=>p.revealedMoves.length===0&&p.hp===null));}
+   if(v.opponent.activeId){observed=true;assert.ok(v.opponent.pokemon.some(p=>p.active));assert.ok(v.opponent.pokemon.every(p=>!('maxHP' in p)&&!('stats' in p)));}
+   return (v.actions.find(x=>x.kind==='move')||v.actions[0]).id;
+ }});
+ assert.ok(preview&&observed);assert.equal(result.formatId,'gen9ou');assert.ok(result.log.some(x=>/^\|(win|tie)(\||$)/.test(x)));
+});
