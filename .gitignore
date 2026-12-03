@@ -1,3 +1,8 @@
 node_modules/
 saves/
 *.tmp
+.env
+.env.*
+!.env.example
+npm-debug.log*
+.DS_Store
