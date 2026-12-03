@@ -1,4 +1,4 @@
-import {BattleStreams} from '@pkmn/sim';
+import {BattleStreams,Dex} from '@pkmn/sim';
 import {rng,hash} from '../util.mjs';
 import {getFormat} from '../teams/formats.mjs';
 import {showdownValidate} from '../teams/validator.mjs';
@@ -62,7 +62,8 @@ export async function showdownBattle({a,b,seed,formatId,manualId,onChoice,onUpda
       tracker.request(request);
       const actions=legalActions(request,rejected);
       if(!actions.length)throw Error('Showdown rejected all supported choices for '+side);
-      const view=tracker.snapshot(actions,error);
+      const enriched=actions.map(a=>{if(!a.move)return a;const m=Dex.moves.get(a.move);return {...a,name:m.name||a.name,type:m.type,category:m.category,power:m.basePower,accuracy:m.accuracy,priority:m.priority,description:m.shortDesc||m.desc||''};});
+      const view={...tracker.snapshot(enriched,error),perspective:side,formatId:format.id,names:{p1:players[0].name,p2:players[1].name}};
       let choice;
       if(player.id===manualId){
         if(typeof onChoice!=='function')throw Error('Manual controller is missing');

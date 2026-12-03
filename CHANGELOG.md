@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.0-alpha.3 — Battle center and workshop refinements
+- Replace native datalists with searchable, keyboard-operable dropdowns for species, items and moves, including visible format bans.
+- Add species eligibility labels, budget-aware EV sliders, nature descriptions and a two-column move editor.
+- Dedicated closed-sheet team preview with lead confirmation, tactical battle center, opponent inspector, field conditions, contextual moves, switching and Tera controls.
+- Translate battle protocol into turn-grouped readable commentary, with key-event and raw views for live battles and archives.
+- Preserve the simulator, career structure and AI policy; advanced AI remains beta.1.
+- Add EV budget and commentary regression tests.
+
 ## v0.2.0-alpha.2 — Team workshop
 - Add Showdown-backed species, items, abilities and move discovery with format ban hints and authoritative validation.
 - Add six-slot graphical set customization, EV/IV inputs, calculated stats, nature, level, Tera, nickname, gender, shiny and happiness.

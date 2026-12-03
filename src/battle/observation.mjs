@@ -125,6 +125,6 @@ export class BattleObservation {
     // Opponent HP is an observed ratio, never the true max HP. Bench values are last seen.
     const opponentTeam=other.pokemon.map(p=>{const {currentHP,maxHP,ident,...visible}=p;return {...visible,hpLastSeen:!p.active&&p.seen&&!p.fainted};});
     const own=this.own;
-    return copy({turn:this.turn,phase:this.phase,own,opponent:{name:active?.species||'Team preview',hp:active?.hp??null,activeId:other.activeId,pokemon:opponentTeam,sideConditions:other.sideConditions},ownSideConditions:this.sides[this.side].sideConditions,field:this.field,log:this.log.slice(-180),actions,forced:this.phase==='forced-switch',choiceError:error});
+    return copy({turn:this.turn,phase:this.phase,own,opponent:{name:active?.species||'Team preview',hp:active?.hp??null,activeId:other.activeId,pokemon:opponentTeam,sideConditions:other.sideConditions},ownSideConditions:this.sides[this.side].sideConditions,field:this.field,log:this.log.slice(),actions,forced:this.phase==='forced-switch',choiceError:error});
   }
 }
