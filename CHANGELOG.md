@@ -1,5 +1,9 @@
 # Changelog
 
+### Regulation M-A starter legality hotfix
+- Audit all 13 development sets against the historical M-A species, item, ability and learnset data. Replace Gholdengo with Kingambit, Rotom-Wash with Primarina for a directly auditable learnset, remove unavailable items and replace Incineroar's Knock Off with Throat Chop.
+- Keep the same six-Pokémon Balance preset for mirrored testing. All eight archetypes still pass through the real TeamValidator before use; runtime verification remains required.
+
 ## v0.2.0-beta.2-alpha.3 — Champions doubles infrastructure and baseline AI
 - Pin historical Reg M-A simulator/mod separately, default new development careers to doubles, preserve singles save separately.
 - Add bring-six-pick-four, slot-aware observations, target and joint-action selection, Mega Evolution, forfeit, resolved-turn debug traces and Stat Point editor.
