@@ -1,0 +1,18 @@
+{
+  "name": "pokemon-manager-mvp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "demo": "node server.mjs --demo",
+    "test": "node --test test/career.test.mjs",
+    "test:showdown": "node --test test/showdown.integration.mjs"
+  },
+  "dependencies": {
+    "@pkmn/sim": "0.11.0"
+  }
+}

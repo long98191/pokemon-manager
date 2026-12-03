@@ -1,0 +1,6 @@
+// Run explicitly after npm install. It is intentionally excluded from npm test.
+import test from 'node:test';import assert from 'node:assert/strict';
+import {archetypes,exportTeam} from '../src/data.mjs';import {showdownBattle,showdownValidate} from '../src/showdown.mjs';
+test('all presets are legal Gen 9 OU teams',()=>{for(let [name,roster] of Object.entries(archetypes))assert.doesNotThrow(()=>showdownValidate(exportTeam(roster)),name);});
+test('two AI trainers complete a real Showdown battle', {timeout:40000},async()=>{let a={id:'a',name:'A',team:exportTeam(archetypes.Balance),skill:3,style:'Balance'},b={id:'b',name:'B',team:exportTeam(archetypes.Rain),skill:4,style:'Rain'};let result=await showdownBattle({a,b,seed:42});assert.ok(['a','b',null].includes(result.winner));assert.ok(result.turns>0);assert.ok(result.log.length>0);});
+test('manual choices use Showdown request options',{timeout:40000},async()=>{let a={id:'a',name:'A',team:exportTeam(archetypes.Balance),skill:3,style:'Balance'},b={id:'b',name:'B',team:exportTeam(archetypes.Rain),skill:4,style:'Rain'},count=0;let result=await showdownBattle({a,b,seed:42,manualId:'a',onChoice:async v=>{count++;return (v.actions.find(x=>x.kind==='move')||v.actions[0]).id;}});assert.ok(count>0);assert.ok(['a','b',null].includes(result.winner));});

@@ -1,0 +1,70 @@
+# Pokémon Manager — Kanto Circuit v0.1
+
+An unofficial, single-player competitive career simulator. Build a team, play matches or delegate them, qualify for higher tournaments and continue season after season. No Pokémon artwork or proprietary assets are bundled.
+
+## Quick start: no installation
+
+Open `preview.html` in a regular desktop browser (download it first). It uses a clearly labeled **simplified preview engine**, not Showdown. This is for trying the management loop. It has approximate damage and switching, basic healing/setup, and intentionally omits most effects, items, abilities, PP and weather. Demo results are not representative of actual Pokémon battles. Browser autosave requires local storage; the latest 60 match replays are retained on disk to limit storage use. For durable saves and full replay history, use the Node version.
+
+## Real Pokémon Showdown mode
+
+Install Node.js 20+ (22 LTS recommended). Open a terminal in this folder and run:
+
+```sh
+npm install
+npm run test:showdown
+npm start
+```
+
+Open `http://127.0.0.1:4173` in a browser. The server runs locally and needs no public Showdown account or internet connection after installation. The pinned dependency is `@pkmn/sim` 0.11.0. Integration tests check legality of all eight presets, AI vs AI, and manual actions. The dependency could not be installed in the development environment (DNS/network restriction), so these real-engine tests were **not executed** there; treat this as an integration-ready prototype, not a verified release. If the legality test fails, update the affected set in `src/data.mjs` for the pinned format rather than bypassing the validator.
+
+To use the local Node version without dependencies:
+
+```sh
+npm run demo
+```
+
+Open the same local URL. On Windows, macOS or Linux, stop the server with Ctrl+C. To choose another port, set the `PORT` environment variable.
+
+## Play
+
+1. Create a trainer. Start with Balance or load one of eight presets in Team. Edit/paste a six-Pokémon Showdown export, then Validate & save. Demo mode supports the provided species and moves only; Showdown mode calls the real team validator. Teams lock at registration.
+2. Enter the next local event from Home. Every local tournament has 16 entrants, selected from a persistent population of 32 AI trainers plus you. Six locals feed into a 24-trainer Regional and a 16-trainer Championship.
+3. In Competition, leave **Play my matches** enabled to make decisions manually. Click Simulate round or Finish tournament; AI-only matches are simulated automatically. Uncheck the option to delegate your own matches too.
+4. Inspect Rankings and History. Points are awarded by placement; Elo is updated after every match. Top 24 in points qualify for the Regional; top 16 after the Regional qualify for the Championship (Elo breaks CP ties). Swiss uses four rounds at locals/Championship and five at the Regional, with top-eight single-elimination playoffs. Greedy score pairing avoids repeat opponents where possible. A higher original seed advances on a knockout draw; odd fields receive a bye. Best-of-one throughout.
+5. At the end of the season, start the next year. Elo, trainer histories and titles persist, points reset, and AI trainers occasionally switch archetypes or improve skill. The circuit rules are fictional.
+
+## Save files
+
+The Node server autosaves to `saves/demo.json` or `saves/showdown.json`, atomically after each completed match, round/event transition, team edit and new season. Restarting loads that career automatically. Copy the file to back up a career while the server is stopped. New career replaces the current save. A battle interrupted before completion restarts from its seed; mid-battle manual decisions are not saved. Preview and Showdown careers are intentionally separate. The standalone HTML uses browser local storage; it is not a portable save file.
+
+## Development
+
+```sh
+npm test                 # no third-party dependency required
+npm run test:showdown    # requires npm install
+node build-preview.mjs   # rebuild the standalone preview
+```
+
+- `src/career.mjs`: calendar, qualification, Swiss, top cut, Elo, history and season transitions.
+- `src/controller.mjs`: battle orchestration, manual choices, save checkpoints.
+- `src/showdown.mjs`: real Gen 9 OU adapter using player-side battle streams, legal choices, validation and a seeded heuristic AI. The AI reads only side-visible battle messages, not omniscient opponent sets.
+- `src/demo-engine.mjs`: dependency-free simplified engine, never substituted silently for Showdown.
+- `src/data.mjs`: 24 starter sets and eight archetypes.
+- `server.mjs`: local-only HTTP API and JSON saves.
+- `public/`: responsive browser interface.
+- `test/`: unit and integration tests.
+
+## Verification and limits
+
+Five automated tests passed in Node 22: eight demo presets, season/tournament invariants, deterministic demo results, manual choices and save restoration, and ten complete simulated seasons (80 events, 3,400 matches). A Chromium smoke test using the embedded preview HTML passed career creation, preset editing, manual match decisions, tournament simulation and replay viewing. Direct file/localhost navigation was blocked by the environment's browser policy; the smoke test injected the HTML, so browser storage persistence was not verified there. Node save/reload is covered at the controller checkpoint level.
+
+This MVP uses native JavaScript ES modules and a native Node HTTP server, rather than React/TypeScript/Electron, to keep setup minimal. It uses JSON saves rather than SQLite. Battles are processed sequentially; worker pools, advanced AI lookahead/damage calculations, sophisticated dynamic teambuilding, spectator animations, asset integration and online services are deferred. AI levels are heuristic/randomness differences, not calibrated competitive skill. Real Showdown battle execution, all preset legality, and real-engine performance require local verification via the included integration tests.
+
+## Upstream references
+
+- https://github.com/pkmn/ps/tree/main/sim
+- https://github.com/smogon/pokemon-showdown/blob/master/sim/SIMULATOR.md
+- https://github.com/smogon/pokemon-showdown/blob/master/sim/SIM-PROTOCOL.md
+
+`@pkmn/sim` is MIT-licensed. Pokémon names and related intellectual property belong to their respective owners; this fan prototype is not affiliated with Nintendo, Game Freak, The Pokémon Company or Pokémon Showdown. Review rights and third-party licenses before public distribution or monetization.
