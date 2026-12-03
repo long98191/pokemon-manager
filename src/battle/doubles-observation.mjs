@@ -1,0 +1,42 @@
+import {condition,speciesOf} from './requests.mjs';
+const clean=x=>String(x||'').replace(/^(move|ability|item): /,'');
+const identName=x=>String(x||'').split(': ').slice(1).join(': ');
+export class DoublesObservation{
+ constructor(side,dex){this.side=side;this.dex=dex;this.enemy=side==='p1'?'p2':'p1';this.turn=0;this.log=[];this.own=[];this.roster=[];this.board={p1:[null,null],p2:[null,null]};this.field={weather:null,conditions:{}};this.sides={p1:{},p2:{}};}
+ types(species){return this.dex.species.get(species).types||[];}
+ ingest(line){
+ if(!line.startsWith('|')||/^\|(request|split|debug|showteam|t:)\|/.test(line))return;
+ this.log.push(line);const [,tag,a,b,c,...tail]=line.split('|'),side=String(a||'').slice(0,2),slot=String(a||'')[2]==='b'?1:0,board=this.board[side];
+ if(tag==='turn'){this.turn=Number(a);return;}
+ if(tag==='poke'&&side===this.enemy){const species=speciesOf(b);this.roster.push({id:'opp-'+this.roster.length,species,types:this.types(species),hp:null,seen:false,revealedMoves:[],boosts:{},volatiles:{}});return;}
+ if(tag==='-weather'){this.field.weather=a==='none'?null:a;return;}
+ if(tag==='-fieldstart'||tag==='-fieldend'){if(tag==='-fieldstart')this.field.conditions[clean(a)]=true;else delete this.field.conditions[clean(a)];return;}
+ if(board&&(tag==='-sidestart'||tag==='-sideend')){if(tag==='-sidestart')this.sides[side][clean(b)]=(this.sides[side][clean(b)]||0)+1;else delete this.sides[side][clean(b)];return;}
+ if(!board)return;
+ if(['switch','drag','replace'].includes(tag)){
+ const old=board[slot];if(old){old.active=false;old.boosts={};old.volatiles={};old.hpLastSeen=true;}
+ const species=speciesOf(b),name=identName(a);
+ let p=side===this.enemy?this.roster.find(x=>x.name===name&&!x.active)||this.roster.find(x=>x.species===species&&!x.active):null;
+ if(!p){p={id:side+'-'+slot+'-'+this.turn+'-'+name,species,revealedMoves:[],boosts:{},volatiles:{}};if(side===this.enemy)this.roster.push(p);}
+ Object.assign(p,{species,name,types:this.types(species),level:Number(String(b).match(/, L(\d+)/)?.[1]||50),...condition(c),seen:true,active:true,hpLastSeen:false,boosts:{},volatiles:{},slot});board[slot]=p;return;
+ }
+ const p=board[slot];if(!p)return;
+ if(tag==='move'){p.lastMove=b;if(!p.revealedMoves.includes(b))p.revealedMoves.push(b);}
+ if(tag==='-damage'||tag==='-heal'||tag==='-sethp')Object.assign(p,condition(b));
+ if(tag==='faint'){p.hp=0;p.fainted=true;p.active=false;}
+ if(tag==='-status')p.status=b;if(tag==='-curestatus')p.status=null;
+ if(tag==='-item'){p.revealedItem=b;p.itemRemoved=false;}if(tag==='-enditem'){p.revealedItem=b;p.itemRemoved=true;}
+ if(tag==='-ability')p.revealedAbility=b;
+ if(tag==='-boost'||tag==='-unboost')p.boosts[b]=Math.max(-6,Math.min(6,(p.boosts[b]||0)+(tag==='-boost'?1:-1)*Number(c)));
+ if(tag==='-setboost')p.boosts[b]=Number(c);if(tag==='-clearboost')p.boosts={};
+ if(tag==='-start'){if(clean(b)==='typechange')p.types=String(c).split('/');else p.volatiles[clean(b)]=true;}if(tag==='-end')delete p.volatiles[clean(b)];
+ if(['detailschange','-formechange'].includes(tag)){p.species=speciesOf(b);p.types=this.types(p.species);}
+ if(tag==='-mega'){p.mega=true;p.revealedItem=c||p.revealedItem;}
+ for(const t of [c,...tail])if(t?.startsWith('[from] ability: ')&&!tail.some(x=>x.startsWith('[of]')))p.revealedAbility=t.slice(16);
+ }
+ snapshot(req){
+ const own=(req.side?.pokemon||[]).map((p,i)=>{const species=speciesOf(p.details),observed=this.board[this.side].find(x=>x?.name===identName(p.ident));return {...(observed||{}),id:'own-'+i,teamSlot:i,name:identName(p.ident),species,types:observed?.types||this.types(species),level:50,...condition(p.condition),active:!!p.active,item:p.item||'',itemName:p.item?this.dex.items.get(p.item).name:'',ability:p.ability||p.baseAbility||'',stats:p.stats,moves:p.moves||[],boosts:observed?.boosts||{},volatiles:observed?.volatiles||{}};});
+ const activeOwn=[0,1].map(i=>{const b=this.board[this.side][i];return b?own.find(p=>p.name===b.name&&p.active)||null:own.filter(p=>p.active)[i]||null;});
+ return structuredClone({gameType:'doubles',turn:this.turn,phase:req.teamPreview?'preview':req.forceSwitch?.some(Boolean)?'switch':'move',forced:!!req.forceSwitch?.some(Boolean),own,activeOwn,activeOpp:this.board[this.enemy],opponent:{pokemon:this.roster,sideConditions:this.sides[this.enemy]},ownSideConditions:this.sides[this.side],field:this.field,log:this.log.slice(),perspective:this.side});
+ }
+}

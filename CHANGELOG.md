@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.3 — Champions doubles infrastructure and baseline AI
+- Pin historical Reg M-A simulator/mod separately, default new development careers to doubles, preserve singles save separately.
+- Add bring-six-pick-four, slot-aware observations, target and joint-action selection, Mega Evolution, forfeit, resolved-turn debug traces and Stat Point editor.
+- Add random, greedy and coordinated tactical policies with cached damage estimates and bounded final candidate list; add per-battle benchmark runner and regression fixtures.
+- Full attributes, probabilistic response modeling and deeper search remain alpha.4–5; authentic runtime verification pending.
+
 ## v0.2.0-beta.1 — Tactical AI
 - Display current held items, active-follow/pinned opponent inspection, observed type chips and a sidebar commentary panel.
 - Add Smogon damage estimates, speed/priority, probabilistic opponent responses, matchup-based leads, switching, recovery, setup, hazards, status, pivoting and Tera resource evaluation.

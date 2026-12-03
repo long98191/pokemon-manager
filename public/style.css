@@ -8,3 +8,7 @@
 
 /* beta.1 battle information sidebar */
 .battle-type{display:inline-block;color:#fff;border-radius:4px;padding:2px 7px;font-size:11px;font-weight:600;margin:2px 2px 2px 0}.held-item{display:block;color:var(--muted);font-size:12px;margin-top:5px}.battle-information{min-width:0;align-self:start}.battle-information .log{max-height:360px;overflow:auto;overflow-wrap:anywhere}.battle-information .row{flex-wrap:wrap}@media(min-width:1051px) and (min-height:850px){.battle-information{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}}
+
+/* Fixed-scale allocations; unavailable region remains visible. */
+.tb-stats input[type=range]{background:linear-gradient(to right,#3b7062 0 var(--allowed,100%),#33424b var(--allowed,100%) 100%);border-radius:8px}
+.doubles-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}.doubles-mon{border:1px solid var(--line);background:#142029;padding:10px;border-radius:7px;min-width:0;overflow-wrap:anywhere}.doubles-mon strong,.doubles-mon small{display:block}.doubles-pick{padding:0;text-align:left}.doubles-pick.selected{border:2px solid var(--accent)}.doubles-actions{display:grid;gap:6px;max-height:360px;overflow:auto}.doubles-actions button{text-align:left;white-space:normal}.battle-type{background:#47637a}.wrap{flex-wrap:wrap}.battle-information pre{white-space:pre-wrap;overflow-wrap:anywhere}

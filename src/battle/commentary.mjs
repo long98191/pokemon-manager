@@ -17,7 +17,7 @@ export function formatCommentary(lines,{perspective=null,names={}}={}){
   if(tag==='turn'){group={turn:Number(a),title:'Turn '+a,events:[]};groups.push(group);continue;}
   switch(tag){
   case 'start':add('The battle begins!','start',true);break;
-  case 'switch':case 'drag':{if(active[side]&&active[side]!==name)add(owner+' withdrew '+active[side]+'.','switch');active[side]=name;hp.set(a,c);add(tag==='drag'?name+' was forced onto the field!':owner+' sent out '+name+'!','switch',true);break;}
+  case 'switch':case 'drag':{if(active[String(a||'').slice(0,3)]&&active[side]!==name)add(owner+' withdrew '+active[side]+'.','switch');active[side]=name;hp.set(a,c);add(tag==='drag'?name+' was forced onto the field!':owner+' sent out '+name+'!','switch',true);break;}
   case 'replace':active[side]=name;hp.set(a,c);add(name+' revealed its true identity!','ability',true);break;
   case 'move':add(name+' used '+b+'!','move',true);break;
   case '-damage':case '-heal':{const prev=percent(hp.get(a)),next=percent(b);hp.set(a,b);const delta=prev!==null&&next!==null?Math.round(Math.abs(next-prev)):null;add(name+(tag==='-heal'?' recovered':' lost')+(delta!==null?' '+delta+'% of its HP':' HP')+(src?' from '+src:'')+(next!==null?' ('+Math.max(next>0?1:0,Math.round(next))+'% remaining)':'')+'.',tag==='-heal'?'heal':'damage');break;}
@@ -43,6 +43,7 @@ export function formatCommentary(lines,{perspective=null,names={}}={}){
   case '-sidestart':case '-sideend':add(effect(b)+(tag==='-sidestart'?' was set on ':' was removed from ')+(side===perspective?'your side':names[side]?names[side]+"'s side":'the '+side+' side')+'.','field',true);break;
   case '-start':case '-end':add(name+(tag==='-start'?' was affected by ':' was freed from ')+effect(b)+'.','field');break;
   case '-activate':add(name+' activated '+effect(b)+'.','ability');break;
+  case '-mega':add(name+' Mega Evolved!','ability',true);break;
   case '-terastallize':add(name+' Terastallized into '+b+'!','tera',true);break;
   case 'detailschange':case '-formechange':add(name+' changed form to '+String(b||'').split(',')[0]+'.','ability',true);break;
   case '-transform':add(name+' transformed into '+actor(b)+'!','ability',true);break;

@@ -1,6 +1,6 @@
 {
   "name": "pokemon-manager-mvp",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2-alpha.3",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,12 +9,16 @@
   "scripts": {
     "start": "node server.mjs",
     "demo": "node server.mjs --demo",
-    "test": "node --test test/career.test.mjs test/battle-infrastructure.test.mjs test/team-builder.test.mjs test/battle-presentation.test.mjs test/ai-utility.test.mjs",
-    "test:showdown": "node --test test/showdown.integration.mjs test/ai.integration.mjs",
-    "benchmark:ai": "node scripts/benchmark-ai.mjs"
+    "test": "node --test test/career.test.mjs test/battle-infrastructure.test.mjs test/team-builder.test.mjs test/battle-presentation.test.mjs test/ai-utility.test.mjs test/doubles.test.mjs",
+    "test:showdown": "node --test test/showdown.integration.mjs test/ai.integration.mjs test/champions.integration.mjs",
+    "benchmark:ai": "node scripts/benchmark-ai.mjs",
+    "singles": "node server.mjs --singles",
+    "benchmark:doubles": "node scripts/benchmark-doubles.mjs"
   },
   "dependencies": {
     "@pkmn/sim": "0.11.0",
-    "@smogon/calc": "0.10.0"
+    "@smogon/calc": "0.12.0",
+    "@pkmn/sim-champions": "npm:@pkmn/sim@0.10.10",
+    "@pkmn/mods": "0.10.10"
   }
 }
