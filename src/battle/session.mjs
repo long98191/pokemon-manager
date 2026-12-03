@@ -1,16 +1,22 @@
-import {BattleStreams,Dex} from '@pkmn/sim';
+import {BattleStreams,Dex,Teams} from '@pkmn/sim';
 import {rng,hash} from '../util.mjs';
 import {getFormat} from '../teams/formats.mjs';
 import {showdownValidate} from '../teams/validator.mjs';
 import {legalActions} from './requests.mjs';
 import {BattleObservation} from './observation.mjs';
 import {chooseAI} from '../ai/heuristic.mjs';
+import {chooseAdvanced} from '../ai/agent.mjs';
+import {enrichObservation} from '../ai/knowledge.mjs';
 
 // A single lifecycle for manual and unattended games. Only private player streams
 // reach their own decision controller; the spectator stream owns replay + result.
-export async function showdownBattle({a,b,seed,formatId,manualId,onChoice,onUpdate,timeoutMs=30000}) {
+export async function showdownBattle({a,b,seed,formatId,manualId,onChoice,onUpdate,timeoutMs=30000,agents={},diagnostics=false}) {
   const format=getFormat(formatId);
   const teams=[showdownValidate(a.team,format.id),showdownValidate(b.team,format.id)];
+  const ownSets=teams.map(t=>Teams.unpack(t));
+  const policies=[a,b].map(p=>agents[p.id]||process.env.POKEMON_AI||'advanced');
+  if(policies.some(p=>!['advanced','legacy'].includes(p)))throw Error('Unknown AI policy');
+  const stats={decisions:0,damageCalls:0,approximateCalls:0,decisionMs:0,errors:0};
   const streams=BattleStreams.getPlayerStreams(new BattleStreams.BattleStream());
   const sides=['p1','p2'],players=[a,b],log=[];
   let turn=0,settled=false,manualWaiting=0,timer;
@@ -21,7 +27,7 @@ export async function showdownBattle({a,b,seed,formatId,manualId,onChoice,onUpda
   const cancelled=new Promise(resolve=>{release=resolve;});
   function stop(error,winner) {
     if(settled)return;settled=true;clearTimeout(timer);release();
-    if(error)rejectResult(error);else resolveResult({winner,turns:turn,log:[...log],formatId:format.id});
+    if(error)rejectResult(error);else resolveResult({winner,turns:turn,log:[...log],formatId:format.id,aiVersion:'beta.1',...(diagnostics?{aiStats:{...stats}}:{})});
   }
   function touch() {
     clearTimeout(timer);
@@ -63,14 +69,26 @@ export async function showdownBattle({a,b,seed,formatId,manualId,onChoice,onUpda
       const actions=legalActions(request,rejected);
       if(!actions.length)throw Error('Showdown rejected all supported choices for '+side);
       const enriched=actions.map(a=>{if(!a.move)return a;const m=Dex.moves.get(a.move);return {...a,name:m.name||a.name,type:m.type,category:m.category,power:m.basePower,accuracy:m.accuracy,priority:m.priority,description:m.shortDesc||m.desc||''};});
-      const view={...tracker.snapshot(enriched,error),perspective:side,formatId:format.id,names:{p1:players[0].name,p2:players[1].name}};
+      const view=enrichObservation({...tracker.snapshot(enriched,error),perspective:side,formatId:format.id,names:{p1:players[0].name,p2:players[1].name}});
       let choice;
       if(player.id===manualId){
         if(typeof onChoice!=='function')throw Error('Manual controller is missing');
         manualWaiting++;touch();
         try{choice=await Promise.race([Promise.resolve().then(()=>onChoice(view)),cancelled]);}
         finally{manualWaiting--;touch();}
-      }else choice=chooseAI(request,actions,view.opponent.activeId?view.opponent.name:'',player.skill,r,player.style);
+      }else{
+        const start=performance.now();
+        if(policies[i]==='legacy')choice=chooseAI(request,actions,view.opponent.activeId?view.opponent.name:'',player.skill,r,player.style);
+        else{
+          const decision=chooseAdvanced({player:{id:player.id,skill:player.skill,style:player.style,aiProfile:player.aiProfile},ownSets:ownSets[i],view,actions:enriched,r,seed,diagnostics});
+          choice=decision.actionId;
+          stats.damageCalls+=decision.metrics.calls;
+          stats.approximateCalls+=decision.metrics.fallbacks;
+          // Debug traces are emitted only after decisions on explicit request, never in the public view.
+          if(diagnostics&&typeof onUpdate==='function')onUpdate({side,turn:view.turn,decision});
+        }
+        stats.decisions++;stats.decisionMs+=performance.now()-start;
+      }
       if(settled||current!==revision)return;
       if(!actions.some(a=>a.id===choice))throw Error('Controller returned an unavailable action');
       lastChoice=choice;
@@ -86,7 +104,7 @@ export async function showdownBattle({a,b,seed,formatId,manualId,onChoice,onUpda
           if(!error){rejected=new Set();retries=0;lastChoice=null;}
           request=next;revision++;schedule();
         }else if(line.startsWith('|error|')){
-          error=line.slice(7);
+          error=line.slice(7);stats.errors++;
           if(!/^\[(Invalid|Unavailable) choice\]/i.test(error)||!request||++retries>8)throw Error(error);
           if(lastChoice)rejected.add(lastChoice);
           revision++;

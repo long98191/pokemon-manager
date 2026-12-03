@@ -19,7 +19,7 @@ function makeRound(s){let e=s.active;e.round++;let pairs=[];if(e.phase==='swiss'
  e.pairs=pairs.map(([a,b],i)=>({id:`${e.id}-${e.phase}-${e.round}-${i}`,a,b,seed:hash(s.seed,e.id,e.phase,e.round,i),done:false}));}
 export function record(s,p,result){let e=s.active;if(!e||p.done)throw Error('Match not pending');if(result.winner!==null&&![p.a,p.b].includes(result.winner))throw Error('Invalid winner');p.done=true;p.winner=result.winner;let a=trainer(s,p.a),b=trainer(s,p.b);let score=result.winner===null?.5:result.winner===a.id?1:0;let delta=Math.round(24*(score-1/(1+10**((b.rating-a.rating)/400))));a.rating+=delta;b.rating-=delta;
  for(const [t,x,other] of [[a,score,b],[b,1-score,a]]){const key=x===1?'w':x===0?'l':'d';t[key]++;if(e.phase==='swiss'){let row=e.rows[t.id];row[key]++;row.score+=x;row.opponents.push(other.id);}}
- s.matches.push({formatId:result.formatId||e.formatId||s.formatId||DEFAULT_FORMAT,id:p.id,event:e.name,year:s.year,phase:e.phase,round:e.round,a:p.a,b:p.b,winner:result.winner,seed:p.seed,teams:[e.teams[p.a].team,e.teams[p.b].team],log:result.log,turns:result.turns||0});}
+ s.matches.push({aiVersion:result.aiVersion||'legacy',formatId:result.formatId||e.formatId||s.formatId||DEFAULT_FORMAT,id:p.id,event:e.name,year:s.year,phase:e.phase,round:e.round,a:p.a,b:p.b,winner:result.winner,seed:p.seed,teams:[e.teams[p.a].team,e.teams[p.b].team],log:result.log,turns:result.turns||0});}
 export function finishRound(s){let e=s.active;if(!e||e.pairs.some(p=>!p.done))return false;
  if(e.phase==='swiss'&&e.round<e.swiss){makeRound(s);return true;}
  if(e.phase==='swiss'){e.phase='cut';e.round=0;e.bracket=standings(e).slice(0,8).map(r=>r.id);makeRound(s);return true;}

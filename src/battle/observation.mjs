@@ -6,7 +6,7 @@ const effect = value => String(value||'').replace(/^(move|ability|item): /,'');
 const slotSide = ident => String(ident||'').slice(0,2);
 function emptySide() {return {pokemon:[],activeId:null,sideConditions:{},size:null};}
 function entry(side,details) {
-  return {id:side+'-'+details.index, species:speciesOf(details.value),previewSpecies:speciesOf(details.value),name:speciesOf(details.value),seen:false,active:false,hp:null,status:null,fainted:false,revealedMoves:[],revealedAbility:null,revealedItem:null,itemRemoved:false,revealedTeraType:null,boosts:{},volatiles:{},ident:null,transformed:false};
+  return {id:side+'-'+details.index, species:speciesOf(details.value),previewSpecies:speciesOf(details.value),name:speciesOf(details.value),seen:false,active:false,hp:null,status:null,fainted:false,revealedMoves:[],revealedAbility:null,revealedItem:null,itemRemoved:false,revealedTeraType:null,boosts:{},volatiles:{},ident:null,transformed:false,typeOverride:null,typeAdded:null,level:Number(String(details.value).match(/(?:^|, )L(\d+)/)?.[1]||100),moveUsage:{},lastMove:null};
 }
 function matches(mon, species) {
   const a=mon.previewSpecies,b=species;
@@ -42,13 +42,13 @@ export class BattleObservation {
       if(this.prior[side]?.id===previous.id)Object.assign(previous,this.prior[side]);
       else {previous.active=false;previous.seen=false;previous.hp=null;previous.revealedMoves=[];previous.revealedAbility=null;previous.revealedItem=null;}
     }
-    if(previous){previous.active=false;previous.boosts={};previous.volatiles={};previous.transformed=false;}
+    if(previous){previous.active=false;previous.boosts={};previous.volatiles={};previous.transformed=false;previous.typeOverride=null;previous.typeAdded=null;}
     let candidates=s.pokemon.filter(p=>matches(p,species)&&!p.fainted);
     let mon=candidates.find(p=>p.ident===name)|| (candidates.length===1?candidates[0]:null);
     if(!mon){mon=entry(side,{index:s.pokemon.length,value:details});s.pokemon.push(mon);}
     this.prior[side]=copy(mon);
     mon.species=species;mon.name=name;mon.ident=name;mon.seen=true;mon.active=true;
-    mon.boosts=carried?.boosts||{};mon.volatiles=carried?.volatiles||{};mon.transformed=false;
+    mon.boosts=carried?.boosts||{};mon.volatiles=carried?.volatiles||{};mon.transformed=false;mon.typeOverride=carried?.typeOverride||null;mon.typeAdded=carried?.typeAdded||null;mon.level=Number(String(details).match(/(?:^|, )L(\d+)/)?.[1]||100);
     if(carried&&mon.id!==carried.id){
       const before=this.prior[side]; // Attribute only observations made during this appearance.
       const prevMoves=this.illusionBaseline?.[side]||[];
@@ -84,6 +84,7 @@ export class BattleObservation {
       case '-damage':case '-heal':case '-sethp':putCondition(mon,b,slotSide(a)===this.side);break;
       case 'faint':mon.hp=0;mon.fainted=true;mon.status='fnt';break;
       case 'move':
+        mon.lastMove=b;mon.moveUsage??={};mon.moveUsage[b]=(mon.moveUsage[b]||0)+1;
         // Called/copied moves do not prove that the move belongs to the set.
         if(!mon.transformed&&![c,...rest].some(v=>v?.startsWith('[from]'))&&!['Struggle','Recharge'].includes(b)&&!mon.revealedMoves.includes(b))mon.revealedMoves.push(b);
         break;
@@ -95,13 +96,13 @@ export class BattleObservation {
       case '-enditem':mon.revealedItem=b;mon.itemRemoved=true;break;
       case '-terastallize':mon.revealedTeraType=b;break;
       case 'detailschange':case '-formechange':mon.species=speciesOf(b);if(tag==='detailschange'&&c)putCondition(mon,c,slotSide(a)===this.side);break;
-      case '-transform':mon.transformed=true;break;
+      case '-transform':{mon.transformed=true;const target=this.find(b);if(target){mon.typeOverride=target.typeOverride||null;mon.typeAdded=target.typeAdded||null;mon.transformedSpecies=target.species;}break;}
       case '-boost':case '-unboost':case '-setboost':{
         const n=Number(c);if(Number.isFinite(n))mon.boosts[b]=Math.max(-6,Math.min(6,tag==='-setboost'?n:(mon.boosts[b]||0)+(tag==='-boost'?n:-n)));break;
       }
       case '-clearboost':mon.boosts={};break;
-      case '-start':mon.volatiles[effect(b)]=true;break;
-      case '-end':delete mon.volatiles[effect(b)];break;
+      case '-start':if(effect(b)==='typechange'){mon.typeOverride=String(c||'').split('/').filter(Boolean);mon.typeAdded=null;}else if(effect(b)==='typeadd')mon.typeAdded=c;else mon.volatiles[effect(b)]=true;break;
+      case '-end':if(effect(b)==='typechange')mon.typeOverride=null;else if(effect(b)==='typeadd')mon.typeAdded=null;else delete mon.volatiles[effect(b)];break;
     }
     // Passive item/ability announcements often arrive as [from] tags.
     const tags=[c,...rest].filter(Boolean);
@@ -116,7 +117,7 @@ export class BattleObservation {
     this.own=(req.side?.pokemon||[]).map((p,i)=>{
       const species=speciesOf(p.details), c=condition(p.condition);
       const known=this.sides[this.side].pokemon.find(x=>x.ident===nickname(p.ident)&&matches(x,species))||this.sides[this.side].pokemon.find(x=>matches(x,species));
-      return {...(known?copy(known):{}),id:known?.id||this.side+'-own-'+i,name:species,species,ident:p.ident,active:Boolean(p.active),hp:c.hp,status:c.status,fainted:c.fainted,currentHP:c.current,maxHP:c.max,item:p.item??null,ability:p.ability??p.baseAbility??null,stats:p.stats??null,moves:p.moves??[],teraType:p.teraType??null};
+      return {...(known?copy(known):{}),id:known?.id||this.side+'-own-'+i,name:species,species,level:Number(String(p.details).match(/(?:^|, )L(\d+)/)?.[1]||100),ident:p.ident,active:Boolean(p.active),hp:c.hp,status:c.status,fainted:c.fainted,currentHP:c.current,maxHP:c.max,item:p.item??null,ability:p.ability??p.baseAbility??null,stats:p.stats??null,moves:p.moves??[],teraType:p.teraType??null};
     });
     this.phase=req.teamPreview?'preview':req.forceSwitch?.[0]?'forced-switch':req.wait?'waiting':'move';
   }

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0-beta.1 — Tactical AI
+- Display current held items, active-follow/pinned opponent inspection, observed type chips and a sidebar commentary panel.
+- Add Smogon damage estimates, speed/priority, probabilistic opponent responses, matchup-based leads, switching, recovery, setup, hazards, status, pivoting and Tera resource evaluation.
+- Add deterministic trainer attributes, offline set priors with generic custom-species fallbacks, bounded computation, debug traces and legacy policy selection.
+- Add matched-team AI benchmark CLI and tactical regression/integration tests. Live simulator validation and tuning are required before stable release.
+
 ## v0.2.0-alpha.3 — Battle center and workshop refinements
 - Replace native datalists with searchable, keyboard-operable dropdowns for species, items and moves, including visible format bans.
 - Add species eligibility labels, budget-aware EV sliders, nature descriptions and a two-column move editor.
