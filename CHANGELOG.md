@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.5 — Sequenced tactics and adjustable difficulty
+- Add expected-state joint response scenarios, execution-before-KO, cumulative damage, dynamic ordering, legal-learnset hypotheses and tactical-family beam pruning.
+- Separate personality weights from skill, expose standard/gentle/challenging and custom tuning without save changes; preserve alpha.4 as attributes-v4.
+- Detect stagnant/repeated boards and penalize low-progress defensive choices; add post-turn position potential (not full two-turn search).
+- Add strict benchmark arguments, per-player metrics, fixed preview, exact seed replay and full diagnostic trace files.
+- Authentic runtime and competitive calibration pending.
+
 ## v0.2.0-beta.2-alpha.4 — Attribute-driven doubles AI
 - Persist shared format-neutral battler and personality profiles; preserve legacy singles behavior.
 - Add attribute-dependent preview selection, opponent response hypotheses, turn order, joint scoring, defensive switching, setup and seeded mistakes.

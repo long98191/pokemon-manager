@@ -104,3 +104,31 @@ Run `npm run benchmark:doubles -- --games 1 --a random --b random` first; then `
 A persistent format-neutral profile stores nine battling and six personality attributes on a 1–20 scale. The initial names are provisional, reconstructed from the available design discussion; no CA/PA or positioning, foresight, adaptability, patience or deception fields. Legacy singles continues using its original aiProfile and policy. Existing saves gain the shared profile deterministically; profiles are frozen at tournament registration. Doubles defaults to the new attributes policy. The former tactical, greedy and random policies remain available via POKEMON_DOUBLES_AI or benchmark flags. Attributes affect response and preview breadth, estimated Speed, coordination, switch evaluation, utility and seeded mistakes. Opponent predictions use revealed attacks and generic type-based threat proxies, not hidden teams or guaranteed legal inferred sets. Search is one-turn analytical, not simulator rollouts; full pruning is alpha.5. Debug traces show the profile, weights, hypotheses, contributions, noise and final score after the turn resolves. Rankings includes expandable profiles.
 
 Benchmark: npm run benchmark:doubles -- --games 1 --a attributes --b attributes --attributes-a 16 --attributes-b 8. Then use --games 100 --warmup 2. Attribute flags set all battling attributes, with identical neutral personality. Compare against --b tactical. No measured strength or speed improvement claimed yet.
+
+## v0.2.0-beta.2-alpha.5 — Tactical quality and adjustable difficulty
+
+The default Champions policy `attributes` now evaluates bounded joint response scenarios in an approximate expected-HP turn sequence. It distinguishes executing before a KO from surviving the turn, accounts for cumulative damage, switches, priority, Trick Room, Protect, spread attacks, Helping Hand, Fake Out, Wide Guard and selected redirection interactions. It uses learnset-derived threat candidates (not hidden opponent sets), a cheap joint ranking followed by a tactical-family-preserving beam, and a small post-turn board-potential term for high Endgame Planning. This last term is NOT a full second-turn search. Unmodeled abilities, simultaneous chance events, damage interactions and future turns remain approximations. The simulator always resolves real mechanics. The original `attributes-v4`, `tactical`, `greedy`, `random` policies remain for comparisons. Singles is unchanged.
+
+### Tuning difficulty
+
+`src/ai/doubles-tuning.mjs` contains the defaults and validated configuration ranges. Presets: standard (default), gentle (stronger novice floor, less noise, wider novice search), challenging (weaker novice floor, more noise and narrower search). Presets preserve maximum-attribute accuracy and beam limits; skill does not change the common personality weights. Use `POKEMON_AI_TUNING=gentle` in the server environment, or `POKEMON_AI_TUNING_FILE=path/to/custom.json` with a partial override of standard. Example: copy config/doubles-tuning.example.json. No profile or save edits are needed. Benchmark options --tuning, --tuning-a, --tuning-b and --tuning-file / --tuning-file-a / --tuning-file-b override the tuning per run; file takes precedence. Lower skillFloor and damagePrecisionFloor reduce analytical quality, noviceBeam/noviceResponseCap control search, noviceNoise controls bounded score variation, skillCurve changes intermediate progression. No change to legality or actual damage rolls.
+
+### Benchmarks
+
+```sh
+npm run benchmark:doubles -- --games 400 --warmup 2 --a attributes --b tactical --attributes-a 20 --out alpha5-vs-tactical.json
+npm run benchmark:doubles -- --games 400 --warmup 2 --a attributes --b attributes --attributes-a 20 --attributes-b 5 --out alpha5-skill.json
+npm run benchmark:doubles -- --games 400 --warmup 2 --a attributes --b attributes --attributes-a 20 --attributes-b 5 --tuning-b gentle --out alpha5-gentle.json
+npm run benchmark:doubles -- --games 400 --warmup 2 --a attributes --b attributes-v4 --attributes-a 20 --attributes-b 20
+```
+
+Strict CLI validation rejects unknown/misspelled flags and prints effective config to stderr. Report now includes per-trainer selected four, latency, attempted voluntary/forced switches, protection/recovery/attack/Mega choices, search counts, noise changes and stagnation flags. Counts describe selected actions, not necessarily successfully executed ones; actual battle logs are available in trace mode. Expensive candidate and scenario counts apply to alpha.5, not the frozen legacy policies.
+
+Use --preview-a tactical --preview-b tactical to share the preview policy, or --pick-a 1234 --pick-b 1234 for identical ordered selections (1-based roster indices). This isolates the in-battle policy. Use --battle-seed with --games 2 for an exact mirrored pair, and --trace path.json to save full diagnostic observations, candidate utilities and the resulting battle logs. Trace runs are limited to 10 battles and should not be used as timing baselines.
+
+```sh
+npm run benchmark:doubles -- --games 2 --battle-seed 2881911228 --a attributes-v4 --b attributes-v4 --attributes-a 20 --attributes-b 5 --trace v4-long.json
+npm run benchmark:doubles -- --games 2 --battle-seed 2881911228 --a attributes --b attributes --attributes-a 20 --attributes-b 5 --trace v5-long.json
+```
+
+The repetition detector tracks public/own HP and board signatures between decisions, penalizing low-progress repeated defensive choices without forcing illegal moves or ending a battle artificially. It does not guarantee short games. Initial tuning is provisional: validate authentic integration and compare win rates, P95 turns and per-policy latency before claiming a competitive improvement. No authentic alpha.5 runtime results are available from the authoring environment (npm DNS blocked).
