@@ -1,5 +1,9 @@
 # Changelog
 
+### Doubles choice hotfix
+- Use private request slot positions and fainted/commanding flags rather than the presence of move data to determine mandatory passes. Preserve explicit foe target locations when only one opponent remains or observations are incomplete.
+- Track slot swaps, preserve fainted positions in snapshots and include the last submitted choice in terminal choice errors. Add focused regression tests for both fainted slots and require zero rejected choices in the existing seeded integration battles.
+
 ### Regulation M-A starter legality hotfix
 - Audit all 13 development sets against the historical M-A species, item, ability and learnset data. Replace Gholdengo with Kingambit, Rotom-Wash with Primarina for a directly auditable learnset, remove unavailable items and replace Incineroar's Knock Off with Throat Chop.
 - Keep the same six-Pokémon Balance preset for mirrored testing. All eight archetypes still pass through the real TeamValidator before use; runtime verification remains required.

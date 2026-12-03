@@ -13,6 +13,7 @@ export class DoublesObservation{
  if(tag==='-fieldstart'||tag==='-fieldend'){if(tag==='-fieldstart')this.field.conditions[clean(a)]=true;else delete this.field.conditions[clean(a)];return;}
  if(board&&(tag==='-sidestart'||tag==='-sideend')){if(tag==='-sidestart')this.sides[side][clean(b)]=(this.sides[side][clean(b)]||0)+1;else delete this.sides[side][clean(b)];return;}
  if(!board)return;
+ if(tag==='swap'){const dest=Number(b);if(Number.isInteger(dest)&&dest>=0&&dest<board.length){[board[slot],board[dest]]=[board[dest],board[slot]];if(board[slot])board[slot].slot=slot;if(board[dest])board[dest].slot=dest;}return;}
  if(['switch','drag','replace'].includes(tag)){
  const old=board[slot];if(old){old.active=false;old.boosts={};old.volatiles={};old.hpLastSeen=true;}
  const species=speciesOf(b),name=identName(a);
@@ -36,7 +37,9 @@ export class DoublesObservation{
  }
  snapshot(req){
  const own=(req.side?.pokemon||[]).map((p,i)=>{const species=speciesOf(p.details),observed=this.board[this.side].find(x=>x?.name===identName(p.ident));return {...(observed||{}),id:'own-'+i,teamSlot:i,name:identName(p.ident),species,types:observed?.types||this.types(species),level:50,...condition(p.condition),active:!!p.active,item:p.item||'',itemName:p.item?this.dex.items.get(p.item).name:'',ability:p.ability||p.baseAbility||'',stats:p.stats,moves:p.moves||[],boosts:observed?.boosts||{},volatiles:observed?.volatiles||{}};});
- const activeOwn=[0,1].map(i=>{const b=this.board[this.side][i];return b?own.find(p=>p.name===b.name&&p.active)||null:own.filter(p=>p.active)[i]||null;});
+ // Private request order is authoritative, including fainted slots. Never compact
+ // the active array or shift a surviving slot-B Pokémon into slot A.
+ const activeOwn=[0,1].map(i=>own[i]?.active?own[i]:null);
  return structuredClone({gameType:'doubles',turn:this.turn,phase:req.teamPreview?'preview':req.forceSwitch?.some(Boolean)?'switch':'move',forced:!!req.forceSwitch?.some(Boolean),own,activeOwn,activeOpp:this.board[this.enemy],opponent:{pokemon:this.roster,sideConditions:this.sides[this.enemy]},ownSideConditions:this.sides[this.side],field:this.field,log:this.log.slice(),perspective:this.side});
  }
 }

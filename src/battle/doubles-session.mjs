@@ -35,7 +35,7 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  }
  for await(const chunk of stream){if(done)break;for(const line of chunk.split('\n')){
  if(line.startsWith('|request|')){req=JSON.parse(line.slice(9));rev++;if(!error){rejected=new Set();retries=0;last=null;}if(req&&!req.wait)schedule();}
- else if(line.startsWith('|error|')){error=line.slice(7);stats.errors++;if(!/^\[(Invalid|Unavailable) choice\]/i.test(error)||++retries>8)throw Error(error);if(last)rejected.add(last);rev++;if(/^\[Invalid choice\]/i.test(error))schedule();}
+ else if(line.startsWith('|error|')){error=line.slice(7);stats.errors++;if(!/^\[(Invalid|Unavailable) choice\]/i.test(error)||++retries>8)throw Error(error+' [side '+side+', turn '+tracker.turn+', submitted '+JSON.stringify(last)+']');if(last)rejected.add(last);rev++;if(/^\[Invalid choice\]/i.test(error))schedule();}
  else{tracker.ingest(line);if(/^\|(turn|switch|drag|move)\|/.test(line)){error=null;rejected=new Set();retries=0;last=null;}}
  }touch();}
  });
