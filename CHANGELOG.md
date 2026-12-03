@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.4 — Attribute-driven doubles AI
+- Persist shared format-neutral battler and personality profiles; preserve legacy singles behavior.
+- Add attribute-dependent preview selection, opponent response hypotheses, turn order, joint scoring, defensive switching, setup and seeded mistakes.
+- Expand debug traces and rankings profile display; benchmark attribute levels against existing policies.
+- Analytical one-turn estimates only; full search pruning and calibration deferred.
+
 ### Doubles choice hotfix
 - Use private request slot positions and fainted/commanding flags rather than the presence of move data to determine mandatory passes. Preserve explicit foe target locations when only one opponent remains or observations are incomplete.
 - Track slot swaps, preserve fainted positions in snapshots and include the last submitted choice in terminal choice errors. Add focused regression tests for both fainted slots and require zero rejected choices in the existing seeded integration battles.

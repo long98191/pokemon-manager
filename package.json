@@ -1,6 +1,6 @@
 {
   "name": "pokemon-manager-mvp",
-  "version": "0.2.0-beta.2-alpha.3",
+  "version": "0.2.0-beta.2-alpha.4",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server.mjs",
     "demo": "node server.mjs --demo",
-    "test": "node --test test/career.test.mjs test/battle-infrastructure.test.mjs test/team-builder.test.mjs test/battle-presentation.test.mjs test/ai-utility.test.mjs test/doubles.test.mjs",
+    "test": "node --test test/career.test.mjs test/battle-infrastructure.test.mjs test/team-builder.test.mjs test/battle-presentation.test.mjs test/ai-utility.test.mjs test/doubles.test.mjs test/battler-attributes.test.mjs",
     "test:showdown": "node --test test/showdown.integration.mjs test/ai.integration.mjs test/champions.integration.mjs",
     "benchmark:ai": "node scripts/benchmark-ai.mjs",
     "singles": "node server.mjs --singles",

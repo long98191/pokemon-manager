@@ -1,4 +1,5 @@
 import {calculate,Generations,Pokemon,Move,Field} from '@smogon/calc';
+import {chooseAttributeDoubles} from './doubles-attributes-agent.mjs';
 import {championsDex as dex} from '../teams/champions-engine.mjs';
 const gen=Generations.get(0);
 const ID=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -50,8 +51,9 @@ function individual(a,view,est){
  if(a.mega)util+=.04;
  return {score:targets.reduce((s,t)=>s+Math.min(hp(foes[t.i]),t.damage)+.4*t.ko,0)+util-allyDamage*.7,targets,allyDamage,utility:util};
 }
-export function chooseDoubles({view,actions,sets,r,policy='tactical',diagnostics=false}){
+export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false}){
  if(!actions.length)throw Error('No joint actions');
+ if(policy==='attributes')return chooseAttributeDoubles({view,actions,sets,r,profile,dex,est:estimator(view,sets),individual,diagnostics});
  if(policy==='random')return {actionId:actions[Math.floor(r()*actions.length)].id,metrics:{calls:0,fallbacks:0,hits:0,expanded:0,retained:actions.length}};
  if(view.phase==='preview'){const rows=actions.map(a=>{let score=0;for(const [i,slot] of (a.slots||[]).entries()){const p=view.own[slot];if(!p)continue;const set=sets.find(s=>ID(s.species)===ID(p.species));score+=(i<2?1:.4)*(dex.species.get(p.species).baseStats.spe/200+(set?.moves||[]).some(m=>['tailwind','fakeout','trickroom'].includes(ID(m)))*.25);}return {actionId:a.id,score};}).sort((a,b)=>b.score-a.score);return {actionId:rows[0].actionId,metrics:{calls:0,fallbacks:0,hits:0,expanded:actions.length,retained:actions.length},...(diagnostics?{candidates:rows.slice(0,12)}:{})};}
  const est=estimator(view,sets),scored=new Map();for(const a of actions)for(const p of a.parts||[])if(!scored.has(p.slot+':'+p.id))scored.set(p.slot+':'+p.id,individual(p,view,est));
