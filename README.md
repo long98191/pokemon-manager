@@ -76,3 +76,7 @@ This MVP uses native JavaScript ES modules and a native Node HTTP server, rather
 ## v0.2.0-alpha.1 (develop)
 
 This infrastructure alpha retains the Gen 9 OU singles rules, original AI policy, existing tournament structure and save schema. Old saves default to Gen 9 OU. Run `npm test` for offline career and battle-state fixtures, then `npm run test:showdown` with dependencies installed for real simulator coverage. Opponent bench HP is last observed, not privileged live HP. The conservative protocol tracker does not implement every exceptional form/identity or field interaction yet. The standalone demo still uses simplified mechanics. Full graphical builder, polished commentary and advanced AI are future milestones.
+
+## v0.2.0-alpha.2 — Team workshop
+
+In authentic Showdown mode, open Team. Select or create a saved team, choose a slot, search species/forms and customize sets. Save draft persists incomplete or illegal teams without changing the registered roster. Validate reports Showdown errors. Register saved team validates and selects the saved roster for the next tournament. Registration is locked during tournaments; saved drafts can be edited between rounds. Catalog filtering is advisory; full team validation remains authoritative for bans, learnset combinations and special forms. Existing saves acquire a library from their registered roster. The standalone preview retains its old text editor and simplified mechanics. No new npm dependencies.

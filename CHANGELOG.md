@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.0-alpha.2 — Team workshop
+- Add Showdown-backed species, items, abilities and move discovery with format ban hints and authoritative validation.
+- Add six-slot graphical set customization, EV/IV inputs, calculated stats, nature, level, Tera, nickname, gender, shiny and happiness.
+- Persist draft library with create, copy, rename, delete, import/export, validation and separate registration.
+- Migrate old saves and retain the simplified preview text editor.
+- Add stat/library regression tests and Showdown catalog round-trip tests.
+
 ## v0.2.0-alpha.1 — Battle infrastructure
 - Split Showdown validation, request handling, session lifecycle, perspective tracking and legacy AI into separate modules.
 - Add a Gen 9 OU format registry, format-keyed validation, registration and season checks, and legacy-save defaults.
