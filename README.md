@@ -1,6 +1,10 @@
-# Pokémon Manager — Kanto Circuit v0.1
+# Pokémon Manager — Kanto Circuit v0.1.1
 
 An unofficial, single-player competitive career simulator. Build a team, play matches or delegate them, qualify for higher tournaments and continue season after season. No Pokémon artwork or proprietary assets are bundled.
+
+## v0.1.1 legality hotfix
+
+Torkoal now uses Body Press rather than Yawn in the Sun and Trick room presets. Gen 9 OU bans Yawn under Sleep Moves Clause. Career creation reports all invalid starter archetypes together, without changing the current career or disabling the validator. Existing saves are not rewritten; this fix targets new career creation.
 
 ## Quick start: no installation
 
@@ -16,7 +20,7 @@ npm run test:showdown
 npm start
 ```
 
-Open `http://127.0.0.1:4173` in a browser. The server runs locally and needs no public Showdown account or internet connection after installation. The pinned dependency is `@pkmn/sim` 0.11.0. Integration tests check legality of all eight presets, AI vs AI, and manual actions. The dependency could not be installed in the development environment (DNS/network restriction), so these real-engine tests were **not executed** there; treat this as an integration-ready prototype, not a verified release. If the legality test fails, update the affected set in `src/data.mjs` for the pinned format rather than bypassing the validator.
+Open `http://127.0.0.1:4173` in a browser. The server runs locally and needs no public Showdown account or internet connection after installation. The pinned dependency is `@pkmn/sim` 0.11.0. Integration tests check legality of all eight presets independently, real career creation, explicit Yawn rejection, AI vs AI, and manual actions. The dependency could not be installed in the development environment (DNS/network restriction), so these real-engine tests were **not executed** there; treat this as an integration-ready prototype, not a verified release. If the legality test fails, update the affected set in `src/data.mjs` for the pinned format rather than bypassing the validator.
 
 To use the local Node version without dependencies:
 
@@ -57,7 +61,7 @@ node build-preview.mjs   # rebuild the standalone preview
 
 ## Verification and limits
 
-Five automated tests passed in Node 22: eight demo presets, season/tournament invariants, deterministic demo results, manual choices and save restoration, and ten complete simulated seasons (80 events, 3,400 matches). A Chromium smoke test using the embedded preview HTML passed career creation, preset editing, manual match decisions, tournament simulation and replay viewing. Direct file/localhost navigation was blocked by the environment's browser policy; the smoke test injected the HTML, so browser storage persistence was not verified there. Node save/reload is covered at the controller checkpoint level.
+Seven automated tests passed in Node 22, including two legality-hotfix regressions and the original five tests: eight demo presets, season/tournament invariants, deterministic demo results, manual choices and save restoration, and ten complete simulated seasons (80 events, 3,400 matches). A Chromium smoke test using the embedded preview HTML passed career creation, preset editing, manual match decisions, tournament simulation and replay viewing. Direct file/localhost navigation was blocked by the environment's browser policy; the smoke test injected the HTML, so browser storage persistence was not verified there. Node save/reload is covered at the controller checkpoint level.
 
 This MVP uses native JavaScript ES modules and a native Node HTTP server, rather than React/TypeScript/Electron, to keep setup minimal. It uses JSON saves rather than SQLite. Battles are processed sequentially; worker pools, advanced AI lookahead/damage calculations, sophisticated dynamic teambuilding, spectator animations, asset integration and online services are deferred. AI levels are heuristic/randomness differences, not calibrated competitive skill. Real Showdown battle execution, all preset legality, and real-engine performance require local verification via the included integration tests.
 

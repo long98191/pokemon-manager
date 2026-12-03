@@ -14,7 +14,7 @@ const raw = [
 ['Gliscor','Toxic Orb','Poison Heal','Careful','244 HP / 12 Def / 252 SpD','Earthquake|Protect|Spikes|Knock Off','Ground/Flying'],
 ['Pelipper','Damp Rock','Drizzle','Bold','252 HP / 252 Def / 4 SpD','Surf|Hurricane|U-turn|Roost','Water/Flying'],
 ['Barraskewda','Choice Band','Swift Swim','Adamant','252 Atk / 4 SpD / 252 Spe','Liquidation|Close Combat|Psychic Fangs|Flip Turn','Water'],
-['Torkoal','Heat Rock','Drought','Bold','252 HP / 252 Def / 4 SpD','Lava Plume|Rapid Spin|Stealth Rock|Yawn','Fire'],
+['Torkoal','Heat Rock','Drought','Bold','252 HP / 252 Def / 4 SpD','Lava Plume|Rapid Spin|Stealth Rock|Body Press','Fire'],
 ['Walking Wake','Choice Specs','Protosynthesis','Timid','252 SpA / 4 SpD / 252 Spe','Hydro Steam|Draco Meteor|Flamethrower|Dragon Pulse','Water/Dragon'],
 ['Slowking-Galar','Heavy-Duty Boots','Regenerator','Sassy','252 HP / 4 Def / 252 SpD','Future Sight|Sludge Bomb|Chilly Reception|Thunder Wave','Poison/Psychic'],
 ['Hatterene','Leftovers','Magic Bounce','Quiet','252 HP / 252 SpA / 4 SpD','Trick Room|Psychic|Dazzling Gleam|Mystical Fire','Psychic/Fairy'],
