@@ -177,3 +177,5 @@ npm run benchmark:doubles -- --games 400 --warmup 2 --a attributes --b champteam
 
 ## Alpha.6.4.1: own-team preview
 Default attributes preview now ranks 90 unordered lead/reserve configurations using own sets only. Lead 50%, synergy 28.57%, reserves 21.43%; future opponent-aware weights 38.89/22.22/22.22/16.67. Cache is bounded process-local (2048 team/profile distributions), independent of opponent and battle seed. Preview has independent RNG. Legacy preview via --preview-a attributes-preview-legacy. No battle evaluator changes. Run npm run benchmark:preview for six supplied eye-test fixtures and cold/warm timings. First paste uses approximate EV-to-SP conversion; all other sets preserve supplied SP. Fixtures are scoring inputs, not validated legal battle teams. No new dependencies.
+
+The preview benchmark writes `alpha641-preview.json` by default. Override with `npm run benchmark:preview -- --out custom-preview.json`. The report includes all 90 configurations per team, lead and bring probabilities, roles, scores and timings.
