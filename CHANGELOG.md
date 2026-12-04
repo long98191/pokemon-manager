@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.5.1 — Simplified shared attributes
+- Remove Endgame Planning, Resource Management and Resource Conservatism from the shared profile. Migrate saved trainers and tournament snapshots to schema 2 while preserving other ratings.
+- Convert setup, resource costs and board potential into shared tuning constants; retain existing difficulty controls and legacy singles behavior.
+- Use neutral values for retired dimensions in the alpha.4 compatibility evaluator. Benchmark reports include effective schema and profiles.
+
 ## v0.2.0-beta.2-alpha.5 — Sequenced tactics and adjustable difficulty
 - Add expected-state joint response scenarios, execution-before-KO, cumulative damage, dynamic ordering, legal-learnset hypotheses and tactical-family beam pruning.
 - Separate personality weights from skill, expose standard/gentle/challenging and custom tuning without save changes; preserve alpha.4 as attributes-v4.

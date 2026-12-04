@@ -8,5 +8,10 @@
   "previewMin": 18,
   "scenarioCap": 8,
   "stagnationTurns": 3,
-  "stagnationPenalty": 0.22
+  "stagnationPenalty": 0.22,
+  "setupValue": 0.11,
+  "megaCost": 0.005,
+  "lowPPCost": 0.007,
+  "resourceWeight": 1,
+  "lookaheadWeight": 0.12
 }

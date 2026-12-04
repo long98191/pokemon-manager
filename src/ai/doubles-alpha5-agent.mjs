@@ -34,8 +34,8 @@ function eventFor(view,dex,side,slot,part,m,c,last){
  return e;}
  if(!m||!isLive(p))return {...e,kind:'pass'};
  if(part.mega&&typeof part.megaSpecies==='string'){const sp=dex.species.get(part.megaSpecies);if(sp.exists)e.megaMon={...p,species:sp.name,types:sp.types,ability:sp.abilities?.[0],stats:{...p.stats,spe:(p.stats?.spe||species(dex,p).baseStats.spe+20)+(sp.baseStats.spe-species(dex,p).baseStats.spe)}};}
- e.resource=part.mega?.015*(1-c.resources):0;
- if(part.pp!=null&&part.pp<=2)e.resource+=.01*c.resources;
+ e.resource=part.mega?c.t.megaCost:0;
+ if(part.pp!=null&&part.pp<=2)e.resource+=c.t.lowPPCost;
  if(protection.has(m.id)){e.kind='protect';e.success=protection.has(id(last))?1/3:1;e.resource+=protection.has(id(last))?.09:.015;return e;}
  if(m.id==='wideguard')return {...e,kind:'wideguard'};
  if(m.id==='helpinghand')return {...e,kind:'helpinghand'};
@@ -44,7 +44,7 @@ function eventFor(view,dex,side,slot,part,m,c,last){
  if(m.id==='trickroom')return {...e,kind:'trickroom',utility:.06*c.speed};
  if(m.heal&&m.category==='Status')return {...e,kind:'heal',heal:m.heal[0]/m.heal[1]};
  if(m.category==='Status'){
-  let utility=0;if(boosting.has(m.id)){const boost=Object.values(p.boosts||{}).reduce((n,v)=>n+Math.max(0,v),0);utility=.16*c.endgame*Math.max(0,1-boost/6);}
+  let utility=0;if(boosting.has(m.id)){const boost=Object.values(p.boosts||{}).reduce((n,v)=>n+Math.max(0,v),0);utility=c.t.setupValue*Math.max(0,1-boost/6);}
   else if(['willowisp','thunderwave','taunt'].includes(m.id)){const q=foes[(part.targetLoc||1)-1];if(isLive(q)&&!(m.id==='taunt'?q.volatiles?.Taunt:q.status)&&!(m.id==='willowisp'&&q.types?.includes('Fire'))&&!(m.id==='thunderwave'&&(q.types?.includes('Electric')||q.types?.includes('Ground'))))utility=.12*c.mechanics;}
   else if(m.id==='partingshot')utility=.07*c.switching;
   if(['followme','ragepowder'].includes(m.id))return {...e,kind:'redirect',powder:m.id==='ragepowder'};
