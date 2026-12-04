@@ -1,0 +1,61 @@
+// Public open-sheet knowledge. Never expose the opponent's chosen four,
+// SP, nature or actual stats in ordinary open-sheet mode.
+export const knowledgeID=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const kid=knowledgeID;
+export function resolveSheetMode(mode='open'){if(!['open','closed','full'].includes(mode))throw Error('Unknown team sheet mode: '+mode);return mode;}
+export function publicSheet(sets,mode='open'){
+ return resolveSheetMode(mode)==='closed'?[]:sets.map(s=>({species:s.species,name:s.name||s.species,moves:(s.moves||[]).map(kid),moveNames:[...(s.moves||[])],item:kid(s.item),itemName:s.item||'',ability:kid(s.ability),abilityName:s.ability||'',...(mode==='full'?{sp:{...s.evs},nature:s.nature||'Serious'}:{})}));
+}
+export function attachSheet(view,sheet,dex){
+ const find=p=>sheet.find(s=>kid(s.species)===kid(p.species)||kid(s.species)===kid(dex.species.get(p.species).baseSpecies));
+ const add=p=>{if(!p)return p;const s=find(p);return s?{...p,sheet:s}:p;};
+ return {...view,activeOpp:view.activeOpp.map(add),opponent:{...view.opponent,pokemon:view.opponent.pokemon.map(add)}};
+}
+export const effectiveItem=p=>p?.itemRemoved?'':kid(p?.item!==undefined?p.item:p?.revealedItem||p?.sheet?.item);
+export const effectiveAbility=p=>kid(p?.ability||p?.revealedAbility||p?.sheet?.ability);
+const stats=['atk','def','spa','spd','spe'];
+export function championsStats(dex,species,sp={},nature='Serious'){
+ const b=dex.species.get(species).baseStats,n=dex.natures?.get?.(nature)||{},out={hp:b.hp+75+(sp.hp||0)};
+ for(const k of stats)out[k]=Math.floor((b[k]+20+(sp[k]||0))*(n.plus===k?110:n.minus===k?90:100)/100);
+ return out;
+}
+export function mirrorSet(p,own,sets){
+ const s=p?.sheet;if(!s)return null;
+ return sets.find(x=>kid(x.species)===kid(s.species)&&kid(x.item)===s.item&&kid(x.ability)===s.ability&&JSON.stringify((x.moves||[]).map(kid).sort())===JSON.stringify([...s.moves].sort()))||null;
+}
+export function inferredSpread(dex,p,sets=[]){
+ if(p?.sheet?.sp)return {sp:p.sheet.sp,nature:p.sheet.nature,source:'full'};
+ const mirror=mirrorSet(p,null,sets);if(mirror)return {sp:mirror.evs||{},nature:mirror.nature||'Serious',source:'mirror hypothesis'};
+ const b=dex.species.get(p.species).baseStats,physical=b.atk>=b.spa,fast=b.spe>=90;
+ return {sp:fast?{hp:2,[physical?'atk':'spa']:32,spe:32}:{hp:32,[physical?'atk':'spa']:32,spd:2},nature:fast?(physical?'Jolly':'Timid'):(physical?'Adamant':'Modest'),source:'role hypothesis'};
+}
+// Ordinary OTS does not reveal investment. Matching public sets are a
+// hypothesis, not evidence of identical SP. Sample tie and non-tie outcomes.
+export function speedEstimate(dex,p,side,sets,variant=0,field={},conditions={}){
+ if(!p||p.fainted)return 0;
+ const b=dex.species.get(p.species).baseStats,inf=inferredSpread(dex,p,sets);
+ let value=side===0&&p.stats?.spe!=null?p.stats.spe:championsStats(dex,p.species,inf.sp,inf.nature).spe;
+ if(side===1&&inf.source!=='full'&&variant!==0){
+  const low=Math.floor((b.spe+20)*.9),high=Math.floor((b.spe+52)*1.1);
+  value=variant<0?Math.max(low,Math.min(value-1,Math.round((value+low)/2))):Math.min(high,Math.max(value+1,Math.round((value+high)/2)));
+ }
+ const boost=p.boosts?.spe||0;value=Math.floor(value*(boost>=0?(2+boost)/2:2/(2-boost)));
+ if(p.status==='par'&&effectiveAbility(p)!=='quickfeet')value=Math.floor(value/2);
+ if(effectiveItem(p)==='choicescarf')value=Math.floor(value*1.5);
+ if(conditions?.Tailwind)value*=2;
+ const a=effectiveAbility(p),w=kid(field.weather);
+ if((a==='swiftswim'&&w==='raindance')||(a==='chlorophyll'&&w==='sunnyday')||(a==='sandrush'&&w==='sandstorm')||(a==='slushrush'&&w==='snow'))value*=2;
+ if(a==='quickfeet'&&p.status)value=Math.floor(value*1.5);
+ return value;
+}
+export function megaForm(dex,p,part,sets=[],side=0){
+ if(!part?.mega||!p)return null;
+ const item=dex.items.get(effectiveItem(p)),stone=item.megaStone,base=dex.species.get(p.species);
+ let name=typeof part.megaSpecies==='string'?part.megaSpecies:typeof stone==='string'?stone:stone?.[base.name]||stone?.[base.id];
+ if(!name){const forms=base.otherFormes||[];name=forms.find(x=>kid(dex.species.get(x).requiredItem)===effectiveItem(p));}
+ if(!name||base.isMega||p.mega)return null;const sp=dex.species.get(name);if(!sp.exists||!sp.baseStats||(sp.baseSpecies&&kid(sp.baseSpecies)!==kid(base.name)))return null;
+ const own=side===0&&sets.find(s=>kid(s.name||s.species)===kid(p.name)||kid(s.species)===kid(p.species)),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets);
+ return {...p,species:sp.name,types:sp.types,ability:kid(sp.abilities?.[0]),revealedAbility:kid(sp.abilities?.[0]),stats:championsStats(dex,sp.name,inf.sp,inf.nature),mega:true};
+}
+export function weatherForAbility(p){return ({drought:'SunnyDay',drizzle:'RainDance',sandstream:'Sandstorm',snowwarning:'Snow'})[effectiveAbility(p)]||null;}
+export function tieAdjustedUtility(mean,variance,risk,weight=.18){return mean-weight*(1-risk)*Math.sqrt(Math.max(0,variance));}

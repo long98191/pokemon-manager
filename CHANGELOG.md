@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.1 — Open sheets and dynamic battle evaluation
+- Add ordinary open sheets, closed and full diagnostic modes, and opponent sheet presentation.
+- Correct Champions Speed estimates, include Choice Scarf and model tie outcomes with personality-sensitive risk.
+- Resolve Mega forms from stones, update weather and selected dynamic effects, recoil, berries and residual HP; lower resource penalties.
+- Retain alpha.5.1 as attributes-v5, unchanged Tactical reference and 12-attribute profile schema.
+- Add CLI sheet/risk settings, regression tests and integration fixtures. Authentic runtime validation pending.
+
 ## v0.2.0-beta.2-alpha.5.1 — Simplified shared attributes
 - Remove Endgame Planning, Resource Management and Resource Conservatism from the shared profile. Migrate saved trainers and tournament snapshots to schema 2 while preserving other ratings.
 - Convert setup, resource costs and board potential into shared tuning constants; retain existing difficulty controls and legacy singles behavior.

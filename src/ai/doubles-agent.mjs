@@ -1,4 +1,6 @@
 import {calculate,Generations,Pokemon,Move,Field} from '@smogon/calc';
+import {chooseAlpha6} from './doubles-alpha6-agent.mjs';
+import {effectiveItem,effectiveAbility,inferredSpread,championsStats,megaForm,weatherForAbility} from './doubles-knowledge.mjs';
 import {chooseAlpha5} from './doubles-alpha5-agent.mjs';
 import {chooseAttributeDoubles} from './doubles-attributes-agent.mjs';
 import {championsDex as dex} from '../teams/champions-engine.mjs';
@@ -17,13 +19,15 @@ function mon(p,sets,foe=false){
  return new Pokemon(gen,p.species,{level:50,evs,nature:set.nature||(physical?'Jolly':'Timid'),ability:dex.abilities.get(p.ability||p.revealedAbility||set.ability||species.abilities[0]).name,item:p.itemRemoved?'':dex.items.get(foe?p.revealedItem||'':p.item||'').name||'',boosts:p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.round((species.baseStats.hp+75+(evs.hp||0))*hp(p))),overrides:{baseStats:species.baseStats,types:p.types||species.types}});
 }
 function estimator(view,sets,enhanced=false){
+ const dynamic=enhanced===2;
+ const makeMon=(p,foe)=>{if(!dynamic)return mon(p,sets,foe);const species=dex.species.get(p.species),own=!foe&&sets.find(s=>ID(s.name||s.species)===ID(p.name)||ID(s.species)===ID(p.species)||ID(s.species)===ID(species.baseSpecies)),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets),stats=championsStats(dex,p.species,inf.sp,inf.nature);return new Pokemon(gen,p.species,{level:50,evs:inf.sp,nature:inf.nature||'Serious',ability:dex.abilities.get(effectiveAbility(p)||species.abilities[0]).name,item:dex.items.get(effectiveItem(p)).name||'',boosts:p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.round(stats.hp*hp(p))),overrides:{baseStats:species.baseStats,types:p.types||species.types}});};
  const cache=new Map();let calls=0,fallbacks=0,hits=0;
- function damage(p,q,m,foe=false,ally=false){
+ function damage(p,q,m,foe=false,ally=false,context=view.field){
  if(!alive(p)||!alive(q)||m.category==='Status')return {damage:0,ko:0};
- const key=JSON.stringify([p,q,m.id,foe,ally]);if(cache.has(key)){hits++;return cache.get(key);}
+ const key=JSON.stringify([p,q,m.id,foe,ally,...(dynamic?[context]:[])]);if(cache.has(key)){hits++;return cache.get(key);}
  calls++;
  let d;try{
- const a=mon(p,sets,foe),b=mon(q,sets,enhanced?(foe?ally:!ally):!foe&&!ally),f=new Field({gameType:'Doubles',weather:weather[view.field.weather],terrain:terrain[Object.keys(view.field.conditions).find(k=>terrain[k])],attackerSide:{},defenderSide:{isReflect:!!(foe?view.ownSideConditions:view.opponent.sideConditions)?.Reflect,isLightScreen:!!(foe?view.ownSideConditions:view.opponent.sideConditions)?.['Light Screen']}});
+ const a=makeMon(p,foe),b=makeMon(q,enhanced?(foe?ally:!ally):!foe&&!ally),defSide=dynamic?(context.sideConditions?.[(foe?1:0)^(ally?0:1)]||(foe!==ally?view.ownSideConditions:view.opponent.sideConditions)):(foe?view.ownSideConditions:view.opponent.sideConditions),field=dynamic?context:view.field,f=new Field({gameType:'Doubles',weather:weather[field.weather],terrain:terrain[Object.keys(field.conditions||{}).find(k=>terrain[k])],attackerSide:{},defenderSide:{isReflect:!!defSide?.Reflect,isLightScreen:!!defSide?.['Light Screen']}});
  const result=calculate(gen,a,b,new Move(gen,m.name,{overrides:{basePower:m.basePower,type:m.type,category:m.category}}),f),rolls=flat(result.damage),acc=typeof m.accuracy==='number'?m.accuracy/100:1;
  if(!rolls.length||rolls.some(x=>!Number.isFinite(x)))throw Error('Invalid damage rolls');
  d={damage:rolls.reduce((s,x)=>s+x/b.maxHP(),0)/rolls.length*acc,ko:rolls.filter(x=>x/b.maxHP()>=hp(q)).length/rolls.length*acc,...(enhanced?{rolls:rolls.map(x=>x/b.maxHP()),accuracy:acc}:{})};
@@ -32,17 +36,18 @@ function estimator(view,sets,enhanced=false){
  }return {damage,metrics:()=>({calls,fallbacks,hits})};
 }
 const isProtect=p=>['protect','detect','spikyshield','kingsshield','banefulbunker'].includes(ID(p?.move));
-function individual(a,view,est){
+function individual(a,view,est,sets=null){
  if(a.kind==='pass')return {score:0,targets:[],allyDamage:0};
  const p=view.activeOwn[a.slot],foes=view.activeOpp;
  if(a.kind==='switch'){const next=view.own[a.teamSlot];if(!next)return {score:-2,targets:[],allyDamage:0};const threats=foes.filter(alive).flatMap(q=>(q.revealedMoves||[]).map(n=>est.damage(q,next,dex.moves.get(n),true).damage));return {score:.05+.18*hp(next)-Math.max(0,...threats)*.65,targets:[],allyDamage:0};}
  if(!p)return {score:-2,targets:[],allyDamage:0};
- const m=dex.moves.get(a.move),attacker=a.mega&&typeof a.megaSpecies==='string'?{...p,species:a.megaSpecies,types:dex.species.get(a.megaSpecies).types,ability:dex.species.get(a.megaSpecies).abilities?.[0]}:p;
+ const m=dex.moves.get(a.move),attacker=sets&&a.mega?(megaForm(dex,p,a,sets)||p):a.mega&&typeof a.megaSpecies==='string'?{...p,species:a.megaSpecies,types:dex.species.get(a.megaSpecies).types,ability:dex.species.get(a.megaSpecies).abilities?.[0]}:p;
+ const context=sets&&a.mega?{...view.field,weather:weatherForAbility(attacker)||view.field.weather}:view.field;
  let targets=[],allyDamage=0;
  if(m.category!=='Status'){
  const indices=['allAdjacentFoes','allAdjacent','all'].includes(a.target)?[0,1]:a.targetLoc>0?[a.targetLoc-1]:[];
- targets=indices.filter(i=>alive(foes[i])).map(i=>({i,...est.damage(attacker,foes[i],m)}));
- if(a.targetLoc<0||['allAdjacent','all'].includes(a.target)){const ally=view.activeOwn[1-a.slot];if(alive(ally))allyDamage=est.damage(attacker,ally,m,false,true).damage;}
+ targets=indices.filter(i=>alive(foes[i])).map(i=>({i,...est.damage(attacker,foes[i],m,false,false,context)}));
+ if(a.targetLoc<0||['allAdjacent','all'].includes(a.target)){const ally=view.activeOwn[1-a.slot];if(alive(ally))allyDamage=est.damage(attacker,ally,m,false,true,context).damage;}
  }
  let util=support[m.id]||0;
  if(m.id==='tailwind'&&view.ownSideConditions.Tailwind)util=0;
@@ -54,7 +59,8 @@ function individual(a,view,est){
 }
 export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history}){
  if(!actions.length)throw Error('No joint actions');
- if(policy==='attributes')return chooseAlpha5({view,actions,sets,r,profile,dex,est:estimator(view,sets,true),individual,diagnostics,tuning,history});
+ if(policy==='attributes')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
+ if(policy==='attributes-v5')return chooseAlpha5({view,actions,sets,r,profile,dex,est:estimator(view,sets,true),individual,diagnostics,tuning,history});
  if(policy==='attributes-v4')return chooseAttributeDoubles({view,actions,sets,r,profile,dex,est:estimator(view,sets),individual,diagnostics});
  if(policy==='random')return {actionId:actions[Math.floor(r()*actions.length)].id,metrics:{calls:0,fallbacks:0,hits:0,expanded:0,retained:actions.length}};
  if(view.phase==='preview'){const rows=actions.map(a=>{let score=0;for(const [i,slot] of (a.slots||[]).entries()){const p=view.own[slot];if(!p)continue;const set=sets.find(s=>ID(s.species)===ID(p.species));score+=(i<2?1:.4)*(dex.species.get(p.species).baseStats.spe/200+(set?.moves||[]).some(m=>['tailwind','fakeout','trickroom'].includes(ID(m)))*.25);}return {actionId:a.id,score};}).sort((a,b)=>b.score-a.score);return {actionId:rows[0].actionId,metrics:{calls:0,fallbacks:0,hits:0,expanded:actions.length,retained:actions.length},...(diagnostics?{candidates:rows.slice(0,12)}:{})};}

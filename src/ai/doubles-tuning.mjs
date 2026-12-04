@@ -29,3 +29,11 @@ export function alpha5Weights(c){
  // Skill changes estimates/recognition, not preferences.
  return {damage:.9+.2*c.aggression,ko:c.t.koWeight,incoming:c.t.incomingWeight*(1.15-.3*c.risk),friendlyFire:1.05,support:.9+.2*c.setup,position:.85+.3*c.switchPreference,resource:c.t.resourceWeight,progress:c.t.progressWeight};
 }
+
+// New default resource costs apply only to alpha.6, leaving historical policies intact.
+export function resolveAlpha6Tuning(input='standard'){
+ const defaults={megaCost:0,lowPPCost:.003,resourceWeight:.5,switchPenalty:.035};
+ const override=typeof input==='string'?DOUBLES_TUNING_PRESETS[input]:input;
+ if(!override)throw Error('Unknown doubles tuning: '+input);
+ return resolveDoublesTuning({...defaults,...override});
+}

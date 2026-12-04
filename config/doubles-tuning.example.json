@@ -10,8 +10,9 @@
   "stagnationTurns": 3,
   "stagnationPenalty": 0.22,
   "setupValue": 0.11,
-  "megaCost": 0.005,
-  "lowPPCost": 0.007,
-  "resourceWeight": 1,
-  "lookaheadWeight": 0.12
+  "megaCost": 0,
+  "lowPPCost": 0.003,
+  "resourceWeight": 0.5,
+  "lookaheadWeight": 0.12,
+  "switchPenalty": 0.035
 }

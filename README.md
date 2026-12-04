@@ -138,3 +138,23 @@ The repetition detector tracks public/own HP and board signatures between decisi
 The current shared schema (version 2) has seven battling attributes: Damage Calculation, Speed Awareness, Mechanics Knowledge, Prediction, Switching, Team Selection, Tactical Coordination; five personality attributes: Aggression, Risk Tolerance, Prediction Tendency, Switching Tendency, Setup Preference. Removed: Endgame Planning, Resource Management, Resource Conservatism. Existing trainer and active event snapshots are migrated by dropping only the retired keys. Remaining values and legacy singles aiProfile stay intact; seeded generation preserves the previous draw positions for retained attributes.
 
 The sequential doubles policy retains basic resource awareness, setup and board potential as common configurable heuristics, rather than individual attributes. Standard setup value .11 (reduced by existing positive boosts), Mega cost .005, low-PP cost .007 (at PP <=2), resource weight 1.0, and shared post-turn potential weight .12 (set to 0 to disable). Deprecated lookaheadMin in older JSON files is accepted but ignored. Setup Preference still scales all support utility. Other weights, search budgets, difficulty curves, predictions and stagnation logic are unchanged. Legacy singles logic remains unchanged. The attributes-v4 compatibility policy uses neutral value 10 for removed attributes; for exact historical comparisons use commit 2b19db3c2773e35e4b2c6191eeff69917a813322 or the original alpha.4 commit. Tactical baseline is unchanged. Benchmark JSON identifies schema version and effective profiles. No new win-rate claims until local authentic benchmarks run.
+
+## v0.2.0-beta.2-alpha.6.1 — Open sheets and battle evaluation correctness
+
+The default `attributes` policy now uses a dynamic expected-state model. The previous alpha.5.1 policy remains accessible as `attributes-v5` and uses its historical closed-sheet observation. Tactical and singles policies retain their previous evaluators. The 12-attribute profile schema and competence curves are unchanged. Team preview scoring is not redesigned in this release.
+
+Team sheet modes: `open` (default: registered moves, held item and ability), `closed` (revealed information), `full` (diagnostic SP and nature disclosure). None discloses the opponent's actual selected four or next action. Open sheets use role/matching-public-set stat hypotheses rather than claiming exact hidden investment. Set `POKEMON_TEAM_SHEET` to change the game setting. Human opponent inspector displays the open sheet. Closed-sheet usage-based set distributions remain future work.
+
+Dynamic estimates now account for Tailwind, Trick Room, Choice Scarf, SP/nature, Mega Evolution from boolean requests, weather-setting abilities, selected entry/stat/status effects, conditional charge attacks, expected recoil/drain, selected healing/resistance berries, Sash/Sturdy, contact damage and residual HP changes. Risk Tolerance discounts uncertainty, with an additional penalty for differing outcomes across two opposing tie-order branches. The branches are bounded representative scenarios, not a full enumeration of independent ties, rolls or mechanics. Mega cost defaults to zero, low PP cost .003, switch cost .035 and resource weight .5. Custom tuning overrides remain supported.
+
+Benchmarks accept `--sheet open|closed|full`, `--risk-a 1..20` and `--risk-b 1..20`. Reports record the requested mode and risk settings; legacy attributes-v5 always uses closed observations. Speed estimates and scenario execution are included in traces.
+
+```sh
+npm test
+npm run test:showdown
+npm run benchmark:doubles -- --games 400 --warmup 2 --a attributes --b tactical --attributes-a 20 --pick-a 1234 --pick-b 1234 --sheet open --out alpha61-mirror.json
+npm run benchmark:doubles -- --games 400 --warmup 2 --a attributes --b tactical --attributes-a 20 --pick-a 1234 --pick-b 1234 --sheet full --out alpha61-full.json
+npm run benchmark:doubles -- --games 400 --warmup 2 --a attributes --b attributes --attributes-a 20 --attributes-b 20 --risk-a 1 --risk-b 20 --pick-a 1234 --pick-b 1234 --sheet full --out alpha61-risk.json
+```
+
+Expected-state evaluation still approximates partial-probability berry consumption, multi-hit damage and multiple simultaneous ties; pivot replacements, many secondary effects, learned Speed ranges, team selection redesign and empirical calibration remain incomplete. Authentic Showdown/calculator integration and performance must be confirmed locally; the authoring environment ran isolated regression checks only.
