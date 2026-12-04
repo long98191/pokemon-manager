@@ -1,3 +1,5 @@
+import {chooseAlpha62} from './doubles-alpha62-agent.mjs';
+import {stage} from './doubles-effectiveness.mjs';
 import {calculate,Generations,Pokemon,Move,Field} from '@smogon/calc';
 import {chooseAlpha6} from './doubles-alpha6-agent.mjs';
 import {effectiveItem,effectiveAbility,inferredSpread,championsStats,megaForm,weatherForAbility} from './doubles-knowledge.mjs';
@@ -19,8 +21,8 @@ function mon(p,sets,foe=false){
  return new Pokemon(gen,p.species,{level:50,evs,nature:set.nature||(physical?'Jolly':'Timid'),ability:dex.abilities.get(p.ability||p.revealedAbility||set.ability||species.abilities[0]).name,item:p.itemRemoved?'':dex.items.get(foe?p.revealedItem||'':p.item||'').name||'',boosts:p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.round((species.baseStats.hp+75+(evs.hp||0))*hp(p))),overrides:{baseStats:species.baseStats,types:p.types||species.types}});
 }
 function estimator(view,sets,enhanced=false){
- const dynamic=enhanced===2;
- const makeMon=(p,foe)=>{if(!dynamic)return mon(p,sets,foe);const species=dex.species.get(p.species),own=!foe&&sets.find(s=>ID(s.name||s.species)===ID(p.name)||ID(s.species)===ID(p.species)||ID(s.species)===ID(species.baseSpecies)),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets),stats=championsStats(dex,p.species,inf.sp,inf.nature);return new Pokemon(gen,p.species,{level:50,evs:inf.sp,nature:inf.nature||'Serious',ability:dex.abilities.get(effectiveAbility(p)||species.abilities[0]).name,item:dex.items.get(effectiveItem(p)).name||'',boosts:p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.round(stats.hp*hp(p))),overrides:{baseStats:species.baseStats,types:p.types||species.types}});};
+ const dynamic=enhanced>=2,corrected=enhanced===3,failures=[];
+ const makeMon=(p,foe)=>{if(!dynamic)return mon(p,sets,foe);const species=dex.species.get(p.species),own=!foe&&sets.find(s=>ID(s.name||s.species)===ID(p.name)||ID(s.species)===ID(p.species)||ID(s.species)===ID(species.baseSpecies)),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets),stats=championsStats(dex,p.species,inf.sp,inf.nature);return new Pokemon(gen,p.species,{level:50,evs:inf.sp,nature:inf.nature||'Serious',ability:dex.abilities.get(effectiveAbility(p)||species.abilities[0]).name,item:dex.items.get(effectiveItem(p)).name||'',boosts:corrected?Object.fromEntries(Object.entries(p.boosts||{}).map(([k,v])=>[k,stage(v)])):p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.min(stats.hp,Math.round(stats.hp*hp(p)))),overrides:{baseStats:species.baseStats,types:p.types||species.types}});};
  const cache=new Map();let calls=0,fallbacks=0,hits=0;
  function damage(p,q,m,foe=false,ally=false,context=view.field){
  if(!alive(p)||!alive(q)||m.category==='Status')return {damage:0,ko:0};
@@ -31,9 +33,9 @@ function estimator(view,sets,enhanced=false){
  const result=calculate(gen,a,b,new Move(gen,m.name,{overrides:{basePower:m.basePower,type:m.type,category:m.category}}),f),rolls=flat(result.damage),acc=typeof m.accuracy==='number'?m.accuracy/100:1;
  if(!rolls.length||rolls.some(x=>!Number.isFinite(x)))throw Error('Invalid damage rolls');
  d={damage:rolls.reduce((s,x)=>s+x/b.maxHP(),0)/rolls.length*acc,ko:rolls.filter(x=>x/b.maxHP()>=hp(q)).length/rolls.length*acc,...(enhanced?{rolls:rolls.map(x=>x/b.maxHP()),accuracy:acc}:{})};
- }catch{fallbacks++;const mult=(q.types||dex.species.get(q.species).types).reduce((s,t)=>s*(dex.getImmunity(m.type,t)?2**dex.getEffectiveness(m.type,t):0),1);d={damage:(m.basePower||0)/250*mult,ko:0};}
+ }catch(error){fallbacks++;if(corrected&&failures.length<8)failures.push({message:String(error?.message||error),move:m.id,attacker:p,defender:q,field:context});const mult=(q.types||dex.species.get(q.species).types).reduce((s,t)=>s*(dex.getImmunity(m.type,t)?2**dex.getEffectiveness(m.type,t):0),1);d={damage:(m.basePower||0)/250*mult,ko:0};}
  cache.set(key,d);return d;
- }return {damage,metrics:()=>({calls,fallbacks,hits})};
+ }return {damage,metrics:()=>({calls,fallbacks,hits}),failures};
 }
 const isProtect=p=>['protect','detect','spikyshield','kingsshield','banefulbunker'].includes(ID(p?.move));
 function individual(a,view,est,sets=null){
@@ -50,6 +52,7 @@ function individual(a,view,est,sets=null){
  if(a.targetLoc<0||['allAdjacent','all'].includes(a.target)){const ally=view.activeOwn[1-a.slot];if(alive(ally))allyDamage=est.damage(attacker,ally,m,false,true,context).damage;}
  }
  let util=support[m.id]||0;
+ if(m.id==='partingshot'){const q=a.targetLoc>0?foes[a.targetLoc-1]:view.activeOwn[-a.targetLoc-1];if(!alive(q)||a.targetLoc<0||((q.boosts?.atk||0)<=-6&&(q.boosts?.spa||0)<=-6))util=0;}
  if(m.id==='tailwind'&&view.ownSideConditions.Tailwind)util=0;
  if(m.id==='trickroom'&&view.field.conditions['Trick Room'])util=-.15;
  if(m.id==='fakeout'&&p.lastMove)util=-.3;
@@ -59,7 +62,8 @@ function individual(a,view,est,sets=null){
 }
 export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history}){
  if(!actions.length)throw Error('No joint actions');
- if(policy==='attributes')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
+ if(policy==='attributes')return chooseAlpha62({view,actions,sets,r,profile,dex,est:estimator(view,sets,3),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
+ if(policy==='attributes-v61')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
  if(policy==='attributes-v5')return chooseAlpha5({view,actions,sets,r,profile,dex,est:estimator(view,sets,true),individual,diagnostics,tuning,history});
  if(policy==='attributes-v4')return chooseAttributeDoubles({view,actions,sets,r,profile,dex,est:estimator(view,sets),individual,diagnostics});
  if(policy==='random')return {actionId:actions[Math.floor(r()*actions.length)].id,metrics:{calls:0,fallbacks:0,hits:0,expanded:0,retained:actions.length}};

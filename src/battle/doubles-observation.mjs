@@ -1,4 +1,5 @@
 import {condition,speciesOf} from './requests.mjs';
+const moveKey=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const clean=x=>String(x||'').replace(/^(move|ability|item): /,'');
 const identName=x=>String(x||'').split(': ').slice(1).join(': ');
 export class DoublesObservation{
@@ -19,11 +20,11 @@ export class DoublesObservation{
  const species=speciesOf(b),name=identName(a);
  let p=side===this.enemy?this.roster.find(x=>x.name===name&&!x.active)||this.roster.find(x=>x.species===species&&!x.active):null;
  if(!p){p={id:side+'-'+slot+'-'+this.turn+'-'+name,species,revealedMoves:[],boosts:{},volatiles:{}};if(side===this.enemy)this.roster.push(p);}
- Object.assign(p,{species,name,types:this.types(species),level:Number(String(b).match(/, L(\d+)/)?.[1]||50),...condition(c),seen:true,active:true,hpLastSeen:false,boosts:{},volatiles:{},slot});board[slot]=p;return;
+ Object.assign(p,{species,name,types:this.types(species),level:Number(String(b).match(/, L(\d+)/)?.[1]||50),...condition(c),seen:true,active:true,hpLastSeen:false,boosts:{},volatiles:{},slot,lastMove:'',enteredTurn:tag==='replace'?(p.enteredTurn??this.turn):this.turn,moveUses:p.moveUses||{}});board[slot]=p;return;
  }
  const p=board[slot];if(!p)return;
- if(tag==='move'){p.lastMove=b;if(!p.revealedMoves.includes(b))p.revealedMoves.push(b);}
- if(tag==='-damage'||tag==='-heal'||tag==='-sethp')Object.assign(p,condition(b));
+ if(tag==='move'){p.lastMove=b;if(!p.revealedMoves.includes(b))p.revealedMoves.push(b);if(![c,...tail].some(x=>x?.startsWith('[from] move:'))){p.moveUses??={};const k=moveKey(b);p.moveUses[k]=(p.moveUses[k]||0)+1;}}
+ if(tag==='-damage'||tag==='-heal'||tag==='-sethp'){const update=condition(b);if(update.hp!=null||update.fainted)Object.assign(p,update);if(tag==='-sethp'&&/^p[12][ab]: /.test(c||'')){const q=this.board[c.slice(0,2)]?.[c[2]==='b'?1:0],other=condition(tail[0]);if(q&&(other.hp!=null||other.fainted))Object.assign(q,other);}}
  if(tag==='faint'){p.hp=0;p.fainted=true;p.active=false;}
  if(tag==='-status')p.status=b;if(tag==='-curestatus')p.status=null;
  if(tag==='-item'){p.revealedItem=b;p.itemRemoved=false;}if(tag==='-enditem'){p.revealedItem=b;p.itemRemoved=true;}
@@ -31,12 +32,12 @@ export class DoublesObservation{
  if(tag==='-boost'||tag==='-unboost')p.boosts[b]=Math.max(-6,Math.min(6,(p.boosts[b]||0)+(tag==='-boost'?1:-1)*Number(c)));
  if(tag==='-setboost')p.boosts[b]=Number(c);if(tag==='-clearboost')p.boosts={};
  if(tag==='-start'){if(clean(b)==='typechange')p.types=String(c).split('/');else p.volatiles[clean(b)]=true;}if(tag==='-end')delete p.volatiles[clean(b)];
- if(['detailschange','-formechange'].includes(tag)){p.species=speciesOf(b);p.types=this.types(p.species);}
+ if(['detailschange','-formechange'].includes(tag)){const previous=p.species;p.species=speciesOf(b);p.types=this.types(p.species);if(previous!==p.species){const form=this.dex.species.get(p.species);if(form.isMega||form.forme?.startsWith('Mega')){p.mega=true;p.revealedAbility=form.abilities?.[0]||p.revealedAbility;}}}
  if(tag==='-mega'){p.mega=true;p.revealedItem=c||p.revealedItem;}
  for(const t of [c,...tail])if(t?.startsWith('[from] ability: ')&&!tail.some(x=>x.startsWith('[of]')))p.revealedAbility=t.slice(16);
  }
  snapshot(req){
- const own=(req.side?.pokemon||[]).map((p,i)=>{const species=speciesOf(p.details),observed=this.board[this.side].find(x=>x?.name===identName(p.ident));return {...(observed||{}),id:'own-'+i,teamSlot:i,name:identName(p.ident),species,types:observed?.types||this.types(species),level:50,...condition(p.condition),active:!!p.active,item:p.item||'',itemName:p.item?this.dex.items.get(p.item).name:'',ability:p.ability||p.baseAbility||'',stats:p.stats,moves:p.moves||[],boosts:observed?.boosts||{},volatiles:observed?.volatiles||{}};});
+ const own=(req.side?.pokemon||[]).map((p,i)=>{const species=speciesOf(p.details),observed=this.board[this.side].find(x=>x?.name===identName(p.ident));return {...(observed||{}),id:'own-'+i,teamSlot:i,name:identName(p.ident),species,types:observed?.types||this.types(species),level:50,...condition(p.condition),active:!!p.active,itemRemoved:!p.item,item:p.item||'',itemName:p.item?this.dex.items.get(p.item).name:'',ability:p.ability||p.baseAbility||'',stats:p.stats,moves:p.moves||[],boosts:observed?.boosts||{},volatiles:observed?.volatiles||{}};});
  // Private request order is authoritative, including fainted slots. Never compact
  // the active array or shift a surviving slot-B Pokémon into slot A.
  const activeOwn=[0,1].map(i=>own[i]?.active?own[i]:null);

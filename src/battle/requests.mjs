@@ -1,7 +1,9 @@
 export function condition(value) {
   if (typeof value !== 'string') return {hp:null,status:null,fainted:false,current:null,max:null};
   const [fraction,status] = value.split(' ');
-  const [a,b] = fraction.split('/').map(Number);
+  // Public Showdown health strings can end in g/y/r (HP color).
+  const match=/^(\d+)(?:\/(\d+)[gyr]?)?$/.exec(fraction);
+  const a=match?Number(match[1]):NaN,b=match?.[2]?Number(match[2]):NaN;
   const fainted = status === 'fnt' || a === 0;
   return {hp:fainted?0:b>0?Math.max(1,Math.min(100,Math.round(a/b*100))):null,status:fainted?'fnt':status||null,fainted,current:Number.isFinite(a)?a:null,max:b>0?b:null};
 }

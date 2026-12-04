@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.2
+- Correct public HP parsing, move-use tracking and Mega observations.
+- Score achievable support effects, handle capped boosts and ally targets, approximate Parting Shot pivots, and penalize ineffective stagnation.
+- Keep stat stages integral and record bounded calculator failure diagnostics.
+- Preserve previous evaluator as attributes-v61; shared observation and preliminary scoring fixes also apply to historical policies. Add regression coverage; authentic validation pending.
+
 ## v0.2.0-beta.2-alpha.6.1 — Open sheets and dynamic battle evaluation
 - Add ordinary open sheets, closed and full diagnostic modes, and opponent sheet presentation.
 - Correct Champions Speed estimates, include Choice Scarf and model tie outcomes with personality-sensitive risk.
