@@ -21,7 +21,7 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  let turn=0,done=false,timer,waiting=0,forfeit=false,resolve,reject,cancel;
  const result=new Promise((r,j)=>{resolve=r;reject=j;});result.catch(()=>{});
  const cancelled=new Promise(r=>{cancel=r;});
- function finish(error,winner){if(done)return;done=true;clearTimeout(timer);cancel();if(error)reject(error);else resolve({winner,turns:turn,log:[...log],formatId:DEVELOPMENT_FORMAT,aiVersion:'beta.2-alpha.6.2',sheetMode,forfeit,aiStats:{...stats},simulationMs:performance.now()-started});}
+ function finish(error,winner){if(done)return;done=true;clearTimeout(timer);cancel();if(error)reject(error);else resolve({winner,turns:turn,log:[...log],formatId:DEVELOPMENT_FORMAT,aiVersion:'beta.2-alpha.6.3.1',sheetMode,forfeit,aiStats:{...stats},simulationMs:performance.now()-started});}
  function touch(){clearTimeout(timer);if(!done&&!waiting)timer=setTimeout(()=>finish(Error('Doubles simulation timed out')),timeoutMs);}
  const watch=fn=>jobs.push(fn().catch(e=>finish(e)));
  watch(async()=>{for await(const _ of streams.omniscient){}});
@@ -41,7 +41,7 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  if(player.id===manualId){waiting++;touch();try{choice=await Promise.race([Promise.resolve().then(()=>onChoice(view)),cancelled]);}finally{waiting--;touch();}}
  else{
  const start=performance.now(),policy=view.phase==='preview'?(previewByPlayer[player.id]||requestedPolicy):requestedPolicy;
- if(!['random','greedy','tactical','attributes-v4','attributes-v5','attributes-v61','attributes'].includes(policy))throw Error('Unknown doubles AI policy');
+ if(!['random','greedy','tactical','attributes-v4','attributes-v5','attributes-v61','attributes','champteams-static'].includes(policy))throw Error('Unknown doubles AI policy');
  if(['attributes','attributes-v61','attributes-v5'].includes(policy))history=observeProgress(history,view);
  let d;
  if(view.phase==='preview'&&fixedPreview[player.id]){const fixed=actions.find(x=>x.id==='team '+fixedPreview[player.id]);if(!fixed)throw Error('Invalid fixed preview for '+player.id);d={actionId:fixed.id,metrics:{calls:0,fallbacks:0,hits:0,expanded:0,retained:1},...(diagnostics?{candidates:[{actionId:fixed.id,score:0,finalScore:0}],profile}:{})};}

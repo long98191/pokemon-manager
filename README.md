@@ -163,3 +163,14 @@ Expected-state evaluation still approximates partial-probability berry consumpti
 Default attributes policy evaluates actual achievable support effects, including capped stages, correct ally/foe targeting, protection, status eligibility and approximate Parting Shot pivots. Ineffective support participates in stagnation penalties. Public HP color suffixes parse correctly; move-use counters estimate opposing PP, and entry-turn tracking improves Fake Out eligibility. Mega form abilities are updated in observations. Integer stage transitions and sanitized calculator inputs prevent fractional-stage errors; diagnostic traces retain up to eight calculator exceptions per decision with inputs. Tactical reference also stops awarding nominal Parting Shot utility against capped targets or allies. Historical attributes-v61 retains the prior evaluator but shares corrected observation parsing and preliminary scoring; use the original alpha.6.1 commit for exact historical comparisons. PP estimation assumes maximized PP and does not fully model Pressure/restoration/called moves; pivots choose a heuristic reserve rather than searching every subsequent choice. Authentic simulator validation pending.
 
 Replay seeds 918194330 (stagnation) and 515678569 (fallbacks) with --sheet full --pick-a 1234 --pick-b 1234 --a attributes --b tactical --attributes-a 20 --games 2 --battle-seed SEED --trace FILE.
+
+## v0.2.0-beta.2-alpha.6.3.1 — ChampTeams static reference
+New fixed benchmark policy `champteams-static`: nine individual and two joint upstream evaluators, unchanged scoring coefficients, deterministic ranking, no lookahead or attribute scaling. Source revision 17af6f0fa7d5947e0ceead90412fd6fc1889997a; MIT notice in src/ai/champteams/LICENSE. Uses existing Reg M-A engine and legal choices. Opponent stats inferred from public sheets or disclosed in full mode; no actual hidden bring, locked moves or live engine access. Unseen opponents not assumed selected. Preview uses Tactical unless overridden or fixed. Adapter approximates stat modifiers and PP/volatiles; upstream damage is approximate. Static damageCalls count formula probes, not calculator calls. Prior policies unchanged. No new dependencies.
+
+```sh
+npm test
+npm run test:showdown
+npm run benchmark:doubles -- --games 400 --warmup 2 --a champteams-static --b tactical --pick-a 1234 --pick-b 1234 --sheet open --out alpha631-ct-tactical.json
+npm run benchmark:doubles -- --games 400 --warmup 2 --a attributes --b champteams-static --attributes-a 20 --pick-a 1234 --pick-b 1234 --sheet open --out alpha631-elite.json
+npm run benchmark:doubles -- --games 400 --warmup 2 --a attributes --b champteams-static --attributes-a 5 --pick-a 1234 --pick-b 1234 --sheet open --out alpha631-novice.json
+```

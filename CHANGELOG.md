@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.3.1
+- Add deterministic ChampTeams static baseline with pinned upstream revision and MIT attribution.
+- Adapt static scoring to public observations, native Champions stats and shared legal choices; retain preview, engine and attribute policy.
+- Add benchmark metadata, score explanations and regression coverage. Authentic simulator validation pending.
+
 ## v0.2.0-beta.2-alpha.6.2
 - Correct public HP parsing, move-use tracking and Mega observations.
 - Score achievable support effects, handle capped boosts and ally targets, approximate Parting Shot pivots, and penalize ineffective stagnation.

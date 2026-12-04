@@ -1,3 +1,4 @@
+import {chooseChampTeamsStatic} from './champteams/adapter.mjs';
 import {chooseAlpha62} from './doubles-alpha62-agent.mjs';
 import {stage} from './doubles-effectiveness.mjs';
 import {calculate,Generations,Pokemon,Move,Field} from '@smogon/calc';
@@ -62,6 +63,7 @@ function individual(a,view,est,sets=null){
 }
 export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history}){
  if(!actions.length)throw Error('No joint actions');
+ if(policy==='champteams-static'&&view.phase!=='preview')return chooseChampTeamsStatic({view,actions,sets,dex,diagnostics});
  if(policy==='attributes')return chooseAlpha62({view,actions,sets,r,profile,dex,est:estimator(view,sets,3),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
  if(policy==='attributes-v61')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
  if(policy==='attributes-v5')return chooseAlpha5({view,actions,sets,r,profile,dex,est:estimator(view,sets,true),individual,diagnostics,tuning,history});
