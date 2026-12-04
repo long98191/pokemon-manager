@@ -174,3 +174,6 @@ npm run benchmark:doubles -- --games 400 --warmup 2 --a champteams-static --b ta
 npm run benchmark:doubles -- --games 400 --warmup 2 --a attributes --b champteams-static --attributes-a 20 --pick-a 1234 --pick-b 1234 --sheet open --out alpha631-elite.json
 npm run benchmark:doubles -- --games 400 --warmup 2 --a attributes --b champteams-static --attributes-a 5 --pick-a 1234 --pick-b 1234 --sheet open --out alpha631-novice.json
 ```
+
+## Alpha.6.4.1: own-team preview
+Default attributes preview now ranks 90 unordered lead/reserve configurations using own sets only. Lead 50%, synergy 28.57%, reserves 21.43%; future opponent-aware weights 38.89/22.22/22.22/16.67. Cache is bounded process-local (2048 team/profile distributions), independent of opponent and battle seed. Preview has independent RNG. Legacy preview via --preview-a attributes-preview-legacy. No battle evaluator changes. Run npm run benchmark:preview for six supplied eye-test fixtures and cold/warm timings. First paste uses approximate EV-to-SP conversion; all other sets preserve supplied SP. Fixtures are scoring inputs, not validated legal battle teams. No new dependencies.

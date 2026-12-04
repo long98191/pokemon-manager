@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.4.1
+- Own-team-only preview with role-aware pair synergy, reserve compatibility and softmax selection.
+- Bounded cache and separate preview RNG; retain legacy preview for comparisons.
+- Six external eye-test fixtures and preview benchmark script.
+
 ## v0.2.0-beta.2-alpha.6.3.1
 - Add deterministic ChampTeams static baseline with pinned upstream revision and MIT attribution.
 - Adapt static scoring to public observations, native Champions stats and shared legal choices; retain preview, engine and attribute policy.

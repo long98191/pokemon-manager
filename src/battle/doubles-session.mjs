@@ -21,14 +21,14 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  let turn=0,done=false,timer,waiting=0,forfeit=false,resolve,reject,cancel;
  const result=new Promise((r,j)=>{resolve=r;reject=j;});result.catch(()=>{});
  const cancelled=new Promise(r=>{cancel=r;});
- function finish(error,winner){if(done)return;done=true;clearTimeout(timer);cancel();if(error)reject(error);else resolve({winner,turns:turn,log:[...log],formatId:DEVELOPMENT_FORMAT,aiVersion:'beta.2-alpha.6.3.1',sheetMode,forfeit,aiStats:{...stats},simulationMs:performance.now()-started});}
+ function finish(error,winner){if(done)return;done=true;clearTimeout(timer);cancel();if(error)reject(error);else resolve({winner,turns:turn,log:[...log],formatId:DEVELOPMENT_FORMAT,aiVersion:'beta.2-alpha.6.4.1',sheetMode,forfeit,aiStats:{...stats},simulationMs:performance.now()-started});}
  function touch(){clearTimeout(timer);if(!done&&!waiting)timer=setTimeout(()=>finish(Error('Doubles simulation timed out')),timeoutMs);}
  const watch=fn=>jobs.push(fn().catch(e=>finish(e)));
  watch(async()=>{for await(const _ of streams.omniscient){}});
  watch(async()=>{for await(const chunk of streams.spectator){for(const line of chunk.split('\n')){if(!line.startsWith('|')||/^\|(request|split|debug|showteam|t:)\|/.test(line))continue;log.push(line);if(line.startsWith('|turn|'))turn=+line.split('|')[2];if(line.startsWith('|win|')||/^\|tie\|?$/.test(line)){const winner=line.startsWith('|win|')?players[sides.indexOf(line.slice(5))]?.id:null;if(winner===undefined)throw Error('Unknown winner');finish(null,winner);return;}}touch();}if(!done)finish(Error('Battle ended without result'));});
  for(const [i,side] of sides.entries())watch(async()=>{
- const player=players[i],stream=streams[side],r=rng(hash(seed,player.id)),tracker=new DoublesObservation(side,championsDex);
- const profile=battlerProfileFor(player,0),requestedPolicy=agents[player.id]||process.env.POKEMON_DOUBLES_AI||'attributes',tuning=['attributes','attributes-v61','attributes-v5'].includes(requestedPolicy)||['attributes','attributes-v61','attributes-v5'].includes(previewByPlayer[player.id])?(requestedPolicy==='attributes-v5'?resolveDoublesTuning:resolveAlpha6Tuning)(tuningByPlayer[player.id]??(process.env.POKEMON_AI_TUNING_FILE?JSON.parse(readFileSync(process.env.POKEMON_AI_TUNING_FILE,'utf8')):process.env.POKEMON_AI_TUNING||'standard')):undefined;
+ const player=players[i],stream=streams[side],r=rng(hash(seed,player.id)),previewR=rng(hash(seed,player.id+'-preview')),tracker=new DoublesObservation(side,championsDex);
+ const profile=battlerProfileFor(player,0),requestedPolicy=agents[player.id]||process.env.POKEMON_DOUBLES_AI||'attributes',tuning=['attributes','attributes-v61','attributes-v5','attributes-preview-legacy'].includes(requestedPolicy)||['attributes','attributes-v61','attributes-v5','attributes-preview-legacy'].includes(previewByPlayer[player.id])?(requestedPolicy==='attributes-v5'?resolveDoublesTuning:resolveAlpha6Tuning)(tuningByPlayer[player.id]??(process.env.POKEMON_AI_TUNING_FILE?JSON.parse(readFileSync(process.env.POKEMON_AI_TUNING_FILE,'utf8')):process.env.POKEMON_AI_TUNING||'standard')):undefined;
  let history={};
  let req,rev=0,scheduled=false,rejected=new Set(),last=null,error=null,retries=0;
  function schedule(){if(scheduled||done)return;scheduled=true;setImmediate(()=>{scheduled=false;void decide().catch(e=>finish(e));});}
@@ -41,11 +41,11 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  if(player.id===manualId){waiting++;touch();try{choice=await Promise.race([Promise.resolve().then(()=>onChoice(view)),cancelled]);}finally{waiting--;touch();}}
  else{
  const start=performance.now(),policy=view.phase==='preview'?(previewByPlayer[player.id]||requestedPolicy):requestedPolicy;
- if(!['random','greedy','tactical','attributes-v4','attributes-v5','attributes-v61','attributes','champteams-static'].includes(policy))throw Error('Unknown doubles AI policy');
- if(['attributes','attributes-v61','attributes-v5'].includes(policy))history=observeProgress(history,view);
+ if(!['random','greedy','tactical','attributes-v4','attributes-v5','attributes-v61','attributes','champteams-static','attributes-preview-legacy'].includes(policy))throw Error('Unknown doubles AI policy');
+ if(['attributes','attributes-v61','attributes-v5','attributes-preview-legacy'].includes(policy))history=observeProgress(history,view);
  let d;
  if(view.phase==='preview'&&fixedPreview[player.id]){const fixed=actions.find(x=>x.id==='team '+fixedPreview[player.id]);if(!fixed)throw Error('Invalid fixed preview for '+player.id);d={actionId:fixed.id,metrics:{calls:0,fallbacks:0,hits:0,expanded:0,retained:1},...(diagnostics?{candidates:[{actionId:fixed.id,score:0,finalScore:0}],profile}:{})};}
- else d=chooseDoubles({view,actions,sets:sets[i],r,policy,profile,diagnostics,tuning,history});
+ else d=chooseDoubles({view,actions,sets:sets[i],r:view.phase==='preview'&&policy==='attributes'?previewR:r,policy,profile,diagnostics,tuning,history});
  const ms=performance.now()-start;choice=d.actionId;const pstat=byPlayer[player.id],selected=actions.find(a=>a.id===choice);
  for(const [k,v] of Object.entries({decisions:1,decisionMs:ms,damageCalls:d.metrics.calls,approximateCalls:d.metrics.fallbacks,cacheHits:d.metrics.hits,expanded:d.metrics.expanded,retained:d.metrics.retained,responses:d.metrics.responses||0,evaluated:d.metrics.evaluated||0,scenarios:d.metrics.scenarios||0,noiseChanged:d.metrics.noiseChanged||0,stalled:d.metrics.stalled||0})){stats[k]+=v;pstat[k]+=v;}
  stats.decisionTimes.push(ms);pstat.decisionTimes.push(ms);
