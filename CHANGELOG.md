@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.4.1.1
+- Project opening outcomes and setup payoff; score reserves against projected boards.
+- Smooth offensive pressure, evaluate weather-enabled speed, reduce overlapping disruption bonuses, and use 40/30/30 weights.
+- Extend JSON preview diagnostics and add nine targeted regression checks.
+
 ## v0.2.0-beta.2-alpha.6.4.1
 - Own-team-only preview with role-aware pair synergy, reserve compatibility and softmax selection.
 - Bounded cache and separate preview RNG; retain legacy preview for comparisons.
