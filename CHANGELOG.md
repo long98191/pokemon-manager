@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.4.1.2
+- Move-specific setup reliability and sustained offensive/speed/durability payoff.
+- Project allied damage, defensive protection, stat drops, recoil, recovery, item consumption and Choice lock.
+- Expanded opening action enumeration and JSON diagnostics; eight additional preview regressions.
+
 ## v0.2.0-beta.2-alpha.6.4.1.1
 - Project opening outcomes and setup payoff; score reserves against projected boards.
 - Smooth offensive pressure, evaluate weather-enabled speed, reduce overlapping disruption bonuses, and use 40/30/30 weights.

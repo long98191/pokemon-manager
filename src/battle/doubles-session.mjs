@@ -21,7 +21,7 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  let turn=0,done=false,timer,waiting=0,forfeit=false,resolve,reject,cancel;
  const result=new Promise((r,j)=>{resolve=r;reject=j;});result.catch(()=>{});
  const cancelled=new Promise(r=>{cancel=r;});
- function finish(error,winner){if(done)return;done=true;clearTimeout(timer);cancel();if(error)reject(error);else resolve({winner,turns:turn,log:[...log],formatId:DEVELOPMENT_FORMAT,aiVersion:'beta.2-alpha.6.4.1.1',sheetMode,forfeit,aiStats:{...stats},simulationMs:performance.now()-started});}
+ function finish(error,winner){if(done)return;done=true;clearTimeout(timer);cancel();if(error)reject(error);else resolve({winner,turns:turn,log:[...log],formatId:DEVELOPMENT_FORMAT,aiVersion:'beta.2-alpha.6.4.1.2',sheetMode,forfeit,aiStats:{...stats},simulationMs:performance.now()-started});}
  function touch(){clearTimeout(timer);if(!done&&!waiting)timer=setTimeout(()=>finish(Error('Doubles simulation timed out')),timeoutMs);}
  const watch=fn=>jobs.push(fn().catch(e=>finish(e)));
  watch(async()=>{for await(const _ of streams.omniscient){}});
