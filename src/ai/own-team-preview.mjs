@@ -1,6 +1,6 @@
-// Alpha.6.4.1.3: strictly opponent-independent preview. No observation of foes.
+// Alpha.6.4.1.4: strictly opponent-independent preview. No observation of foes.
 import {championsStats,knowledgeID as id} from './doubles-knowledge.mjs';
-export const PREVIEW_REVISION='own-plan-4';
+export const PREVIEW_REVISION='own-plan-5';
 export const FUTURE_PREVIEW_WEIGHTS=Object.freeze({lead:35/90,matchup:20/90,synergy:20/90,reserve:15/90});
 export const OWN_PREVIEW_WEIGHTS=Object.freeze({lead:.40,synergy:.30,reserve:.30});
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -20,8 +20,13 @@ export function previewPersonality(opts={}){
  const norm=o=>{const total=Object.values(o).reduce((n,v)=>n+v,0);return Object.fromEntries(Object.entries(o).map(([k,v])=>[k,v/total]));};
  return {aggression,setup,risk,switching,weights:{lead:norm({offense:.25*(1+.6*a-.25*s),board:.35*(1+.65*s),reliability:.25*(1-.45*r),safety:.15*(1-.4*a-.35*r)}),synergy:COMPONENT_WEIGHTS.synergy,reserve:norm({support:.30*(1+.45*s),offense:.25*(1+.6*a),defense:.20*(1-.35*a+.3*p),alternative:.15,sustain:.10*(1+.65*p)})}};
 }
-export const TURN2_LIMITS=Object.freeze({openingCandidates:2,actionsPerSlot:2,continuationWeight:.25,switchCost:.06,pivotCost:.035});
-const weighted=(values,weights)=>Object.entries(weights).reduce((n,[k,w])=>n+w*(values[k]||0),0);
+function validateWeights(weights,expected){
+ if(!weights||Array.isArray(weights)||typeof weights!=='object'||Object.keys(weights).length!==Object.keys(expected).length||Object.keys(expected).some(k=>!Object.hasOwn(weights,k)||!Number.isFinite(weights[k])||weights[k]<0)||Math.abs(Object.values(weights).reduce((n,w)=>n+w,0)-1)>1e-12)throw Error('Invalid preview component weights');
+}
+const weighted=(values,weights)=>{
+ if(!weights||Array.isArray(weights)||typeof weights!=='object')throw Error('Invalid preview component weights');
+ let score=0;for(const [k,w] of Object.entries(weights)){if(!Object.hasOwn(values,k)||!Number.isFinite(values[k])||!Number.isFinite(w))throw Error('Invalid preview component '+k);score+=w*values[k];}return score;
+};
 const smooth=(x,scale)=>Math.max(0,x)/(Math.max(0,x)+scale);
 const mult=n=>n>=0?(2+n)/2:2/(2-n);
 const priorityGuard=a=>['armortail','queenlymajesty','dazzling'].includes(a);
@@ -173,20 +178,19 @@ function damageEstimate(m,move,boosts,field,defender=null,defBoosts={}){
  const spread=spreadTargets.has(move.target),raw=attackRaw(m,move,boosts,field.weather);
  return ((.44*raw/(spread?1.25:1)/Math.max(1,defense))+2)*.925*(spread?.75:1)*effectiveness;
 }
-export function projectOpening(pair,actions,initial,success=true,pressured=false,previous=null){
- const field={...initial},boosts=previous?previous.boosts.map(x=>({...x})):[{},{}],hp=previous?[...previous.hp]:[1,1],unburden=previous?[...previous.unburden]:[false,false],locks=previous?[...previous.locks]:[null,null],consumed=previous?[...previous.consumed]:[false,false],protectedSlots=[false,false],actionOffense=[0,0],events=[];
- const justEntered=previous?[...previous.justEntered||[false,false]]:[true,true];
+export function projectOpening(pair,actions,initial,success=true,pressured=false){
+ const field={...initial},boosts=[{},{}],hp=[1,1],unburden=[false,false],locks=[null,null],consumed=[false,false],protectedSlots=[false,false],actionOffense=[0,0],events=[];
  const lost=(i,fraction,reason)=>{const before=hp[i];hp[i]=before<=0?0:clamp(before-fraction);if(before!==hp[i])events.push({slot:i,reason,hpDelta:hp[i]-before});};
  const applyStages=(i,delta)=>{const m=pair[i],change=Object.fromEntries(Object.entries(delta||{}).map(([k,n])=>[k,m.ability==='contrary'?-n:m.ability==='simple'?2*n:n]));stages(boosts[i],change);
   if(m.item==='whiteherb'&&!consumed[i]&&Object.values(boosts[i]).some(n=>n<0)){for(const k of Object.keys(boosts[i]))if(boosts[i][k]<0)delete boosts[i][k];consumed[i]=true;unburden[i]=m.ability==='unburden';events.push({slot:i,reason:'whiteherb'});}
  };
  // Abstract pressure is not a claim about opposing damage.
- if(pressured&&!previous){const redirect=actions.findIndex(a=>a.kind==='redirect');if(redirect>=0)hp[redirect]=.55;else{hp[0]=.78;hp[1]=.78;}}
- if(!success&&!previous){hp[0]=.72;hp[1]=.72;}
+ if(pressured){const redirect=actions.findIndex(a=>a.kind==='redirect');if(redirect>=0)hp[redirect]=.55;else{hp[0]=.78;hp[1]=.78;}}
+ if(!success){hp[0]=.72;hp[1]=.72;}
  const first=firstActor(pair,actions,field,boosts,unburden),order=[first,1-first];
  for(const i of order){
   const a=actions[i],m=pair[i],move=a.moveData,j=1-i;
-  if(!success||hp[i]<=0||a.kind==='fakeout'&&!justEntered[i]||locks[i]&&move&&locks[i]!==a.move)continue;
+  if(!success||hp[i]<=0)continue;
   if(CHOICE.has(m.item)&&move)locks[i]=a.move;
   if(a.kind==='protect'){protectedSlots[i]=true;continue;}
   if(a.kind==='setup'){
@@ -220,7 +224,7 @@ export function projectOpening(pair,actions,initial,success=true,pressured=false
   }
  }
  for(let i=0;i<2;i++){if(hp[i]>0&&hp[i]<=.5&&pair[i].item==='sitrusberry'&&!consumed[i]){lost(i,-.25,'sitrusberry');consumed[i]=true;unburden[i]=pair[i].ability==='unburden';}}
- const state={field,boosts,hp,unburden,locks,consumed,actionOffense,events,success,pressured,order,justEntered:[false,false]};
+ const state={field,boosts,hp,unburden,locks,consumed,actionOffense,events,success,pressured,order};
  state.speed=pair.map((m,i)=>hp[i]>0?projectedSpeed(m,field,boosts[i],unburden[i]):0);
  state.offense=pair.map((m,i)=>hp[i]>0?offense(m,boosts[i],field.weather,locks[i]):0);
  return state;
@@ -242,7 +246,8 @@ function sustainedPayoff(pair,base,state){
  const value=clamp(Math.max(special,.64*damage+.76*speed+.20*durability)-.60*cost);
  return {damage,speed,durability,special,cost,value};
 }
-export function openingPlans(a,b,weights=COMPONENT_WEIGHTS.lead){
+export function openingPlans(a,b,leadWeights=COMPONENT_WEIGHTS.lead){
+ validateWeights(leadWeights,COMPONENT_WEIGHTS.lead);
  const pair=[a,b],initial=entryField(pair),base=projectOpening(pair,[{kind:'hold'},{kind:'hold'}],initial,true,false),baseValue=boardValue(pair,base),plans=[];
  for(const x of openingActions(a,initial.weather))for(const y of openingActions(b,initial.weather)){
   const actions=[x,y],main=actions.filter(z=>strategic.has(z.kind));
@@ -255,8 +260,8 @@ export function openingPlans(a,b,weights=COMPONENT_WEIGHTS.lead){
   if(actions.some(z=>z.kind==='weather'&&weatherMove[z.move]===initial.weather))continue;
   const reliabilityInfo=setupReliability(pair,actions,initial),reliability=reliabilityInfo.value,isSetup=main.length>0;
   const states=[projectOpening(pair,actions,initial,true,false),projectOpening(pair,actions,initial,true,true),projectOpening(pair,actions,initial,false,true)];
-  const weights=[reliability*.70,reliability*.30,1-reliability];
-  states.forEach((s,i)=>{s.probability=weights[i];s.value=boardValue(pair,s);s.outcome=['successful','pressured','disrupted'][i];});
+  const outcomeProbabilities=[reliability*.70,reliability*.30,1-reliability];
+  states.forEach((s,i)=>{s.probability=outcomeProbabilities[i];s.value=boardValue(pair,s);s.outcome=['successful','pressured','disrupted'][i];});
   const expected=states.reduce((n,s)=>n+s.value*s.probability,0),delta=states[0].value-baseValue;
   const immediate=mean(states[0].actionOffense),intrinsic=.65*Math.max(a.power,b.power)+.35*Math.min(a.power,b.power);
   const offenseScore=.65*immediate+.35*intrinsic;
@@ -265,14 +270,15 @@ export function openingPlans(a,b,weights=COMPONENT_WEIGHTS.lead){
   const board=clamp(.60*expected+.40*clamp(.40+2*(expected-baseValue))+continuation);
   const safety=clamp(.60*mean(pair.map(m=>m.bulk))+.20*Number(pair.some(m=>m.guard))+.10*Number(pair.some(m=>m.sash))+.10*Number(actions.some(z=>z.kind==='redirect'||z.kind==='fakeout')));
   const components={offense:offenseScore,board,reliability,safety};
-  plans.push({name:planName(actions,states[0].field),actions:actions.map(z=>({kind:z.kind,move:z.move})),states,components,lead:weighted(components,weights),baseValue,delta,continuation,payoff,reliabilityInfo,expectedBoard:expected,setup:isSetup});
+  plans.push({name:planName(actions,states[0].field),actions:actions.map(z=>({kind:z.kind,move:z.move})),states,components,lead:weighted(components,leadWeights),baseValue,delta,continuation,payoff,reliabilityInfo,expectedBoard:expected,setup:isSetup});
  }
  // Keep the best opening of each mode, then fill to six, so an alternative
  // setup mode is not prematurely excluded by a similar attacking plan.
  plans.sort((x,y)=>y.lead-x.lead);
  const best=[],seen=new Set();for(const p of plans)if(!seen.has(p.name)&&best.length<6){seen.add(p.name);best.push(p);}
  for(const p of plans)if(best.length<6&&!best.includes(p))best.push(p);
- return best.length?best:[{name:'Hold',actions:[{kind:'hold'},{kind:'hold'}],states:[{...base,probability:1,outcome:'successful'}],components:{offense:0,board:baseValue,reliability:.5,safety:.5},lead:.35,baseValue,delta:0,expectedBoard:baseValue,setup:false}];
+ const fallbackComponents={offense:0,board:baseValue,reliability:.5,safety:.5};
+ return best.length?best:[{name:'Hold',actions:[{kind:'hold'},{kind:'hold'}],states:[{...base,probability:1,outcome:'successful'}],components:fallbackComponents,lead:weighted(fallbackComponents,leadWeights),baseValue,delta:0,expectedBoard:baseValue,setup:false}];
 }
 // Value a reserve's marginal entry benefit and delayed action options
 // against the current own board. No opponent-specific counter is assumed.
@@ -292,6 +298,7 @@ function reserveForState(m,pair,state){
  return {support,offense:offenseValue,defense,alternative:alternate,sustain,entry,delayed};
 }
 export function evaluateReserves(pair,reserves,plan,weights=COMPONENT_WEIGHTS.reserve){
+ validateWeights(weights,COMPONENT_WEIGHTS.reserve);
  const values={support:0,offense:0,defense:0,alternative:0,sustain:0,entry:0,delayed:0};
  for(const state of plan.states){const rs=reserves.map(m=>reserveForState(m,pair,state));
   for(const k of Object.keys(values)){const a=rs[0][k],b=rs[1][k];values[k]+=state.probability*((k==='support'||k==='offense'||k==='alternative')?.65*Math.max(a,b)+.35*Math.min(a,b):mean([a,b]));}
@@ -300,88 +307,8 @@ export function evaluateReserves(pair,reserves,plan,weights=COMPONENT_WEIGHTS.re
  if(plan.states.some(s=>s.field.perish)){values.support=clamp(values.support+.14*Number(reserves.some(m=>m.soundproof))+.12*Number(reserves.some(m=>m.pivot||m.heal)));}
  return {score:weighted(values,weights),components:values};
 }
-// Bounded, own-side Turn 2 projection. No opponent actions or hidden data.
-function tickField(field,clearControl=true){
- const f={...field};for(const k of ['weather','tailwind','room','veil','perish']){
-  const key=k+'Turns';if(f[k]&&Number.isFinite(f[key])){f[key]=Math.max(0,f[key]-1);if(!f[key])f[k]=k==='weather'?null:false;}
- }
- // Enemy speed drops may be removed by switching: do not treat as a durable field effect.
- if(clearControl)f.speedControl=false;return f;
-}
-function refreshState(pair,s){
- s.speed=pair.map((m,i)=>s.hp[i]>0?projectedSpeed(m,s.field,s.boosts[i],s.unburden[i]):0);
- s.offense=pair.map((m,i)=>s.hp[i]>0?offense(m,s.boosts[i],s.field.weather,s.locks[i]):0);
- return s;
-}
-export function deployReserve(pair,state,slot,incoming,{canAct=false}={}){
- const p=[...pair];p[slot]=incoming;
- const s={...state,field:{...state.field},boosts:state.boosts.map(x=>({...x})),hp:[...state.hp],unburden:[...state.unburden],locks:[...state.locks],consumed:[...state.consumed],justEntered:[...state.justEntered||[false,false]],events:[]};
- s.hp[slot]=1;s.boosts[slot]={};s.unburden[slot]=false;s.locks[slot]=null;s.consumed[slot]=false;s.justEntered[slot]=canAct;
- if(incoming.weatherEntry){s.field.weather=incoming.weatherEntry;s.field.weatherTurns=5;}
- const other=1-slot;if(incoming.ability==='hospitality'&&s.hp[other]>0)s.hp[other]=clamp(s.hp[other]+.25);
- if(!p.some((m,i)=>m.trap&&s.hp[i]>0)){s.field.perish=false;s.field.perishTurns=0;}
- s.events.push({slot,reason:'reserve-entry',incoming:incoming.name});
- return {pair:p,state:refreshState(p,s),outgoingState:{hp:state.hp[slot],boosts:{...state.boosts[slot]},lock:state.locks[slot],consumed:state.consumed[slot]},entrySupport:.08*Number(incoming.ability==='intimidate')+.07*Number(priorityGuard(incoming.ability))};
-}
-function continuationActions(m,s,i,personality){
- if(s.hp[i]<=0)return [{kind:'hold',move:'hold'}];
- const options=openingActions(m,s.field.weather).filter(a=>(!s.locks[i]||s.locks[i]===a.move)&&!(a.kind==='fakeout'&&!s.justEntered[i])&&!(a.kind==='tailwind'&&s.field.tailwind)&&!(a.kind==='room'&&s.field.room)&&!(a.kind==='veil'&&(s.field.veil||s.field.weather!=='snow'))&&!(a.kind==='weather'&&weatherMove[a.move]===s.field.weather)&&!(a.kind==='perish'&&s.field.perish)&&a.kind!=='pivot');
- const attacks=options.filter(a=>a.moveData?.category!=='Status'&&a.moveData?.basePower>0&&a.kind!=='fakeout').sort((a,b)=>attackRaw(m,b.moveData,s.boosts[i],s.field.weather)-attackRaw(m,a.moveData,s.boosts[i],s.field.weather));
- const support=options.filter(a=>!attacks.includes(a)).sort((a,b)=>utility(b)-utility(a));
- function utility(a){if(a.kind==='setup')return 3+(personality.setup-10)/10;if(strategic.has(a.kind))return 2.7+(personality.setup-10)/10;if(a.kind==='redirect'||a.kind==='fakeout')return 2.5;if(a.kind==='protect')return 1;return 0;}
- const out=[attacks[0],support[0]||attacks[1]].filter(Boolean);
- return out.length?out:[{kind:'hold',move:'hold'}];
-}
-function continuationScore(pair,state,actions,personality,entrySupport=0,cost=0){
- const reliability=setupReliability(pair,actions,state.field).value;
- const after=projectOpening(pair,actions,state.field,true,false,state);
- const before=boardValue(pair,state),value=boardValue(pair,after);
- const immediate=mean(after.actionOffense);
- const gain=sustainedPayoff(pair,state,after).value;
- const projected=clamp(.75*(reliability*value+(1-reliability)*before)+.25*before+.25*reliability*gain);
- const safety=mean(after.hp);
- const raw=weighted({offense:immediate,board:projected,reliability,safety},personality.weights.lead);
- // Switching preference changes decision utility, not HP, speed or reliability.
- const preference=(personality.switching-10)/10*cost*.65;
- return {score:clamp(raw+entrySupport-cost+preference),remainingField:tickField(after.field,false),actions:actions.map(a=>({kind:a.kind,move:a.move})),state:after,components:{offense:immediate,board:projected,reliability,safety,entrySupport,cost}};
-}
-export function evaluateContinuation(pair,reserves,plan,personality=previewPersonality()){
- let expected=0,evaluated=0;const outcomes=[];
- for(const original of plan.states){
-  const state=refreshState(pair,{...original,field:tickField(original.field),justEntered:[false,false]});
-  const pivotSlot=original.success?plan.actions.findIndex((a,i)=>a.kind==='pivot'&&original.hp[i]>0):-1;
-  const branches=pivotSlot<0?[{kind:'stay',pair,state,entrySupport:0,cost:0}]:[];
-  // T1 pivot can bring in a reserve at the end of that turn. A hard T2
-  // switch uses the slot's action. Only one replacement per branch.
-  for(let slot=0;slot<2;slot++)for(let ri=0;ri<reserves.length;ri++){
-   if(pivotSlot>=0&&slot!==pivotSlot)continue;
-   const pivot=slot===pivotSlot;
-   const forced=original.hp[slot]<=0;
-   const kind=pivot?'pivot':forced?'replace':'switch';
-   const d=deployReserve(pair,state,slot,reserves[ri],{canAct:pivot||forced});
-   branches.push({kind,slot,reserve:reserves[ri].name,outgoing:pair[slot].name,...d,cost:pivot?TURN2_LIMITS.pivotCost:forced?0:TURN2_LIMITS.switchCost});
-  }
-  const results=[];
-  for(const branch of branches){
-   if(branch.kind==='stay'&&state.hp.some(x=>x<=0))continue;
-   if(branch.state.hp.some(x=>x<=0))continue;
-   const lists=branch.pair.map((m,i)=>branch.kind==='switch'&&i===branch.slot?[{kind:'switch',move:'switch'}]:continuationActions(m,branch.state,i,personality));
-   for(const a of lists[0])for(const b of lists[1]){
-    if([a,b].filter(x=>strategic.has(x.kind)).length>1)continue;
-    if([a,b].some(x=>x.kind==='perish')&&!branch.pair.some(m=>m.trap))continue;
-    const q=continuationScore(branch.pair,branch.state,[a,b],personality,branch.entrySupport,branch.cost);evaluated++;
-    results.push({kind:branch.kind,slot:branch.slot??null,reserve:branch.reserve??null,outgoing:branch.outgoing??null,outgoingState:branch.outgoingState??null,active:branch.pair.map(m=>m.name),...q});
-   }
-  }
-  results.sort((a,b)=>b.score-a.score);
-  const best=results[0]||{kind:'no-continuation',score:0,actions:[],active:pair.map(m=>m.name),state};
-  expected+=original.probability*best.score;
-  outcomes.push({outcome:original.outcome,probability:original.probability,selected:best,alternatives:results.slice(1,3).map(x=>({kind:x.kind,reserve:x.reserve,actions:x.actions,score:x.score}))});
- }
- return {score:expected,evaluated,outcomes};
-}
 export function rankOwnTeam(sets,dex,opts={}){
- const selection=rating(opts.selection??20),personality=previewPersonality(opts),cw=personality.weights,enableTurn2=opts.turn2!==false;let continuationEvaluations=0;
+ const selection=rating(opts.selection??20),personality=previewPersonality(opts),cw=personality.weights;
  if(sets.length!==6)throw Error('Own preview requires six registered sets');
  const mons=describeTeam(sets,dex),pairs=new Map(),openings=new Map(),pair=(i,j)=>{const key=[i,j].sort().join(',');if(!pairs.has(key))pairs.set(key,pairValue(mons[i],mons[j]));return pairs.get(key);};
  const rows=[];
@@ -405,16 +332,8 @@ export function rankOwnTeam(sets,dex,opts={}){
     const adjusted=confidence*score+(1-confidence)*(basic+styleDelta);
     return {plan,res,components,score,finalScore:adjusted,basic,confidence,styleDelta};
    }).sort((a,b)=>b.finalScore-a.finalScore);
-   // Only refine the two best T1 plans; others remain diagnostic-only.
-   const refined=candidates.slice(0,TURN2_LIMITS.openingCandidates);
-   if(enableTurn2)for(const q of refined){
-    q.turn2=evaluateContinuation(leadMons,[c,d],q.plan,personality);continuationEvaluations+=q.turn2.evaluated;
-    q.components.reserve=(1-TURN2_LIMITS.continuationWeight)*q.res.score+TURN2_LIMITS.continuationWeight*q.turn2.score;
-    q.score=weighted(q.components,OWN_PREVIEW_WEIGHTS);q.finalScore=q.confidence*q.score+(1-q.confidence)*(q.basic+q.styleDelta);
-   }
-   refined.sort((a,b)=>b.finalScore-a.finalScore);
-   const best=refined[0];
-   rows.push({slots:[i,j,k,l],actionId:'team '+[i,j,k,l].map(x=>x+1).join(''),lead:[a.name,b.name],reserve:[c.name,d.name],components:best.components,score:best.score,finalScore:best.finalScore,openingPlan:best.plan,turn2:best.turn2??null,details:{pressure,leadPair:leadPair.details,link,diversity,megaCount,synergy:synergyParts,reserve:best.res.components,alternativePlans:candidates.filter(x=>x!==best).map(x=>({turn2Evaluated:!!x.turn2,turn2Score:x.turn2?.score??null,name:x.plan.name,actions:x.plan.actions,score:x.finalScore,components:x.components,leadComponents:x.plan.components,payoff:x.plan.payoff,reliabilityInfo:x.plan.reliabilityInfo,continuation:x.plan.continuation,reserveComponents:x.res.components}))}});
+   const best=candidates[0];
+   rows.push({slots:[i,j,k,l],actionId:'team '+[i,j,k,l].map(x=>x+1).join(''),lead:[a.name,b.name],reserve:[c.name,d.name],components:best.components,score:best.score,finalScore:best.finalScore,openingPlan:best.plan,details:{pressure,leadPair:leadPair.details,link,diversity,megaCount,synergy:synergyParts,reserve:best.res.components,alternativePlans:candidates.filter(x=>x!==best).map(x=>({name:x.plan.name,actions:x.plan.actions,score:x.finalScore,components:x.components,leadComponents:x.plan.components,payoff:x.plan.payoff,reliabilityInfo:x.plan.reliabilityInfo,continuation:x.plan.continuation,reserveComponents:x.res.components}))}});
   }
  }
  rows.sort((a,b)=>b.finalScore-a.finalScore||a.actionId.localeCompare(b.actionId));
@@ -422,7 +341,7 @@ export function rankOwnTeam(sets,dex,opts={}){
  const temperature=.018+.035*(1-clamp((selection-1)/19)),max=rows[0].finalScore;
  const weights=rows.map(x=>Math.exp((x.finalScore-max)/temperature)),total=weights.reduce((a,b)=>a+b,0);
  rows.forEach((x,i)=>x.probability=weights[i]/total);
- return {rows,mons,temperature,weights:OWN_PREVIEW_WEIGHTS,componentWeights:cw,personality:{aggression:personality.aggression,setupPreference:personality.setup,riskTolerance:personality.risk,switchingTendency:personality.switching},turn2Limits:TURN2_LIMITS,turn2Enabled:enableTurn2,continuationEvaluations,revision:PREVIEW_REVISION,openingPairs:openings.size,openingPlans:[...openings.values()].reduce((n,p)=>n+p.length,0)};
+ return {rows,mons,temperature,weights:OWN_PREVIEW_WEIGHTS,componentWeights:cw,personality:{aggression:personality.aggression,setupPreference:personality.setup,riskTolerance:personality.risk,switchingTendency:personality.switching},revision:PREVIEW_REVISION,openingPairs:openings.size,openingPlans:[...openings.values()].reduce((n,p)=>n+p.length,0)};
 }
 export function chooseOwnPreview({actions,sets,dex,r,profile,diagnostics=false}){
  const opts={selection:rating(profile?.battling?.teamSelection),risk:rating(profile?.personality?.riskTolerance),setup:rating(profile?.personality?.setupPreference),aggression:rating(profile?.personality?.aggression),switching:rating(profile?.personality?.switchingTendency)};
@@ -436,5 +355,5 @@ export function chooseOwnPreview({actions,sets,dex,r,profile,diagnostics=false})
  // when requested. Avoid retaining hundreds of projected boards per trainer.
  const diagnosticsRecomputed=diagnostics&&!full;
  if(diagnosticsRecomputed)full=rankOwnTeam(sets,dex,opts);
- return {actionId:chosen.actionId,metrics:{calls:0,fallbacks:0,hits:0,expanded:actions.length,retained:rows.length,responses:0,evaluated:full?full.rows.length:0,scenarios:full?.continuationEvaluations||0},...(diagnostics?{previewRevision:PREVIEW_REVISION,cacheHit:hit,diagnosticsRecomputed,cacheSize:cache.size,temperature:full.temperature,weights:full.weights,componentWeights:full.componentWeights,personality:full.personality,turn2Limits:full.turn2Limits,continuationEvaluations:full.continuationEvaluations,openingPairs:full.openingPairs,openingPlans:full.openingPlans,selected:full.rows.find(x=>x.actionId===chosen.actionId),candidates:full.rows.filter(x=>legal.has(x.actionId)).slice(0,12),roles:full.mons}: {})};
+ return {actionId:chosen.actionId,metrics:{calls:0,fallbacks:0,hits:0,expanded:actions.length,retained:rows.length,responses:0,evaluated:full?full.rows.length:0,scenarios:0},...(diagnostics?{previewRevision:PREVIEW_REVISION,cacheHit:hit,diagnosticsRecomputed,cacheSize:cache.size,temperature:full.temperature,weights:full.weights,componentWeights:full.componentWeights,personality:full.personality,openingPairs:full.openingPairs,openingPlans:full.openingPlans,selected:full.rows.find(x=>x.actionId===chosen.actionId),candidates:full.rows.filter(x=>legal.has(x.actionId)).slice(0,12),roles:full.mons}: {})};
 }

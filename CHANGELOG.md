@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.4.1.4
+- Remove Turn 2 continuation search, restoring full static reserve weight.
+- Fix personality lead-score shadowing and fail on invalid component weights.
+- Add exact weighted-score and mechanical invariance regressions.
+- Expand personality benchmarks to five-point rating curves and full opening/reserve diagnostics.
+
 ## v0.2.0-beta.2-alpha.6.4.1.3
 - Personality-dependent normalized preview weights and compact distribution cache.
 - Bounded own-side T2 continuation scoring with stay, reserve switch, forced replacement and T1 pivot branches.
