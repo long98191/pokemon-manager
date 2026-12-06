@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.4.1.3
+- Personality-dependent normalized preview weights and compact distribution cache.
+- Bounded own-side T2 continuation scoring with stay, reserve switch, forced replacement and T1 pivot branches.
+- Frozen 6.4.1.2 preview reference, personality benchmark and seven additional regression checks.
+
 ## v0.2.0-beta.2-alpha.6.4.1.2
 - Move-specific setup reliability and sustained offensive/speed/durability payoff.
 - Project allied damage, defensive protection, stat drops, recoil, recovery, item consumption and Choice lock.

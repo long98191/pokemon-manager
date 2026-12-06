@@ -1,0 +1,44 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {championsDex} from '../src/teams/champions-engine.mjs';
+import {rankOwnTeam,chooseOwnPreview} from '../src/ai/own-team-preview.mjs';
+import {rankOwnTeam as rankV3} from '../src/ai/own-team-preview-v3.mjs';
+const argv=process.argv.slice(2);
+if(argv.length&&(argv.length!==2||argv[0]!=='--out'||!argv[1]||argv[1].startsWith('--')))throw Error('Usage: --out filename.json');
+const out=argv[1]||'alpha6413-personality.json';
+const teams=JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8'));
+const neutral={selection:20,aggression:10,setup:10,risk:10,switching:10};
+const axes=['aggression','setup','risk','switching'];
+const cases=[{name:'legacy-6412',opts:neutral,legacy:true},{name:'neutral-no-turn2',opts:{...neutral,turn2:false}},{name:'neutral',opts:neutral},...axes.flatMap(axis=>[1,20].map(value=>({name:axis+'-'+value,opts:{...neutral,[axis]:value}}))),{name:'hyper-offense',opts:{...neutral,aggression:20,setup:1,switching:5}},{name:'setup-sweeper',opts:{...neutral,aggression:18,setup:20,switching:5}},{name:'defensive-pivot',opts:{...neutral,aggression:5,setup:15,switching:20,risk:5}}];
+const mean=xs=>xs.reduce((a,b)=>a+b,0)/Math.max(1,xs.length);
+const sum=(rows,fn)=>rows.reduce((n,x)=>n+x.probability*fn(x),0);
+const isAttack=a=>['attack','speeddrop','pivot'].includes(a.kind)&&!['partingshot','chillyreception','batonpass','thunderwave','stringshot'].includes(a.move);
+const tv=(a,b)=>.5*Object.keys(a).reduce((n,k)=>n+Math.abs(a[k]-(b[k]||0)),0);
+const byPair=(rows,start)=>{const result={};for(const x of rows){const key=x.slots.slice(start,start+2).join(',');result[key]=(result[key]||0)+x.probability;}return result;};
+function summarize(q){
+ const rows=q.rows,mons=q.mons,leadPairs=byPair(rows,0),reservePairs=byPair(rows,2);
+ const rankedPairs=p=>Object.entries(p).sort((a,b)=>b[1]-a[1]).map(([key,probability])=>({pokemon:key.split(',').map(i=>mons[Number(i)].name),probability}));
+ const counts={},moveRates={};for(const x of rows){const name=x.openingPlan.name;counts[name]=(counts[name]||0)+x.probability;for(const move of new Set(x.openingPlan.actions.map(a=>a.move)))moveRates[move]=(moveRates[move]||0)+x.probability;}
+ const stateMetric=(x,fn)=>x.turn2?x.turn2.outcomes.reduce((n,o)=>n+o.probability*fn(o.selected),0):0;
+ const rates={setup:sum(rows,x=>Number(x.openingPlan.setup)),statSetup:sum(rows,x=>Number(x.openingPlan.actions.some(a=>a.kind==='setup'))),protectedSetup:sum(rows,x=>Number(x.openingPlan.setup&&x.openingPlan.actions.some(a=>['redirect','fakeout','sleep'].includes(a.kind)))),doubleAttack:sum(rows,x=>Number(x.openingPlan.actions.every(isAttack))),attacksPerOpening:sum(rows,x=>x.openingPlan.actions.filter(isAttack).length),openingReliability:sum(rows,x=>x.openingPlan.components.reliability),openingSafety:sum(rows,x=>x.openingPlan.components.safety),immediateOffense:sum(rows,x=>x.openingPlan.components.offense),board:sum(rows,x=>x.openingPlan.components.board),reserveSupport:sum(rows,x=>x.details.reserve.support),reserveOffense:sum(rows,x=>x.details.reserve.offense),reserveDefense:sum(rows,x=>x.details.reserve.defense),reserveSustain:sum(rows,x=>x.details.reserve.sustain),supportBenchCount:sum(rows,x=>x.slots.slice(2).filter(i=>mons[i].redirect||mons[i].heal||mons[i].ability==='armortail'||mons[i].ability==='intimidate').length),pivotBenchCount:sum(rows,x=>x.slots.slice(2).filter(i=>mons[i].pivot).length),turn2Switch:sum(rows,x=>stateMetric(x,s=>Number(s.kind==='switch'))),turn1Pivot:sum(rows,x=>stateMetric(x,s=>Number(s.kind==='pivot'))),turn2StatSetup:sum(rows,x=>stateMetric(x,s=>Number(s.actions.some(a=>a.kind==='setup'))))};
+ return {rates,moveRates,openingModes:counts,leadPairs:rankedPairs(leadPairs),reservePairs:rankedPairs(reservePairs),pokemon:mons.map((m,i)=>({name:m.name,lead:sum(rows,x=>Number(x.slots.slice(0,2).includes(i))),reserve:sum(rows,x=>Number(x.slots.slice(2).includes(i))),bring:sum(rows,x=>Number(x.slots.includes(i)))})),top:rows.slice(0,5).map(x=>({lead:x.lead,reserve:x.reserve,probability:x.probability,score:x.finalScore,components:x.components,opening:x.openingPlan.actions,turn2:x.turn2?.outcomes.map(o=>({outcome:o.outcome,probability:o.probability,kind:o.selected.kind,reserve:o.selected.reserve,active:o.selected.active,actions:o.selected.actions,score:o.selected.score}))||null})),configurations:rows.map(x=>({actionId:x.actionId,slots:x.slots,lead:x.lead,reserve:x.reserve,probability:x.probability,score:x.finalScore,components:x.components,opening:x.openingPlan.actions,turn2Score:x.turn2?.score??null})),distribution:Object.fromEntries(rows.map(x=>[x.actionId,x.probability])),leadDistribution:leadPairs,reserveDistribution:reservePairs};
+}
+const results=[];
+for(const t of teams){
+ const profiles=[];
+ for(const c of cases){
+  const begin=performance.now(),q=(c.legacy?rankV3:rankOwnTeam)(t.sets,championsDex,c.opts),coldMs=performance.now()-begin;
+  if(q.rows.length!==90||new Set(q.rows.map(x=>x.actionId)).size!==90||q.rows.some(x=>!Number.isFinite(x.finalScore)||!Number.isFinite(x.probability)||x.probability<0)||Math.abs(sum(q.rows,()=>1)-1)>1e-9)throw Error('Invalid distribution '+t.title+' '+c.name);
+  let cachedMs=null;
+  if(!c.legacy&&c.opts.turn2!==false){const args={actions:q.rows.map(x=>({id:x.actionId})),sets:t.sets,dex:championsDex,r:()=>.5,profile:{battling:{teamSelection:20},personality:{aggression:c.opts.aggression,setupPreference:c.opts.setup,riskTolerance:c.opts.risk,switchingTendency:c.opts.switching}}};chooseOwnPreview(args);const start=performance.now();for(let i=0;i<1000;i++)chooseOwnPreview(args);cachedMs=(performance.now()-start)/1000;}
+  profiles.push({name:c.name,settings:c.opts,revision:q.revision,componentWeights:q.componentWeights,continuationEvaluations:q.continuationEvaluations||0,coldMs,cachedMs,...summarize(q)});
+ }
+ const compare=(lo,hi)=>({configurationTV:tv(lo.distribution,hi.distribution),leadTV:tv(lo.leadDistribution,hi.leadDistribution),reserveTV:tv(lo.reserveDistribution,hi.reserveDistribution),rateDeltas:Object.fromEntries(Object.keys(lo.rates).map(k=>[k,hi.rates[k]-lo.rates[k]]))});
+ const n=profiles.find(p=>p.name==='neutral');
+ for(const p of profiles)p.vsNeutral=compare(n,p);
+ const comparisons=axes.map(axis=>({axis,...compare(profiles.find(p=>p.name===axis+'-1'),profiles.find(p=>p.name===axis+'-20'))}));
+ results.push({title:t.title,url:t.url,profiles,comparisons});console.log('Completed '+t.title);
+}
+const expected={aggression:{lead:'immediateOffense',reserve:'reserveOffense',direction:1},setup:{lead:'setup',reserve:'reserveSupport',direction:1},risk:{lead:'openingReliability',reserve:null,direction:-1},switching:{lead:null,reserve:'reserveSustain',direction:1}};
+const summary=axes.map(axis=>{const rows=results.map(t=>t.comparisons.find(x=>x.axis===axis)),e=expected[axis],deltas=Object.fromEntries(Object.keys(rows[0].rateDeltas).map(k=>[k,mean(rows.map(x=>x.rateDeltas[k]))]));const check=k=>k?{metric:k,direction:e.direction,meanDelta:deltas[k],teamsInExpectedDirection:rows.filter(x=>x.rateDeltas[k]*e.direction>1e-9).length,passesAggregate:deltas[k]*e.direction>1e-9}:null;return {axis,configurationTV:mean(rows.map(x=>x.configurationTV)),leadTV:mean(rows.map(x=>x.leadTV)),reserveTV:mean(rows.map(x=>x.reserveTV)),rateDeltas:deltas,expectedLead:check(e.lead),expectedReserve:check(e.reserve)};});
+writeFileSync(out,JSON.stringify({version:'0.2.0-beta.2-alpha.6.4.1.3',benchmark:'preview-personality',node:process.version,teamSelection:20,notes:'Exact softmax probabilities, not observed battle outcomes. One attribute varied at a time. Directional checks are diagnostic, not guaranteed monotonic on every roster. Prediction Tendency inactive in own-only preview.',profiles:cases.map(c=>({name:c.name,...c.opts})),summary,results},null,2)+'\n','utf8');
+console.log('Personality benchmark saved to '+out);
