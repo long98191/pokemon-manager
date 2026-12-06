@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.4.2.1
+- Add public-only opponent profiling and independent own-plan-7 prediction with neutral attributes.
+- Add fast type-based directional matchup, lead/bring marginal aggregation, and Prediction Tendency-dependent opponent weighting.
+- Preserve own-plan-7 and existing opening choices; add attributes-own-only comparison policy, compact bounded caches and matchup benchmark.
+- Default attributes preview uses fast evaluation for now; detailed damage mode and automatic fidelity routing are deferred. No battle-turn changes or new dependencies.
+
 ### Alpha.6.4.1.6 maintenance
 - Remove frozen own-preview v3, v5 and v6 evaluator copies and historical comparison runs from current preview benchmarks; preserve the live own-plan-7 evaluator and regression tests.
 - Default personality reports to compact per-configuration diagnostics; retain full detail via --full.

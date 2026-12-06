@@ -177,7 +177,7 @@ npm run benchmark:doubles -- --games 400 --warmup 2 --a attributes --b champteam
 
 ## Alpha.6.4.1.6: own-team preview (current baseline)
 
-The default `attributes` doubles preview ranks 90 unordered lead/reserve configurations using only the registered own sets. Lead, synergy and reserves have fixed weights of 40%, 30% and 30%. Up to six shortlisted opening plans per lead pair are evaluated using abstract successful, pressured and disrupted outcomes. Productive capacity values useful stat boosts, speed control, HP costs and field duration, including reserve protection from Aurora Veil, Reflect and Light Screen. The evaluator is heuristic: it does not execute Showdown turns, observe the opponent, or perform Turn 2 search.
+The independent `attributes-own-only` doubles preview ranks 90 unordered lead/reserve configurations using only the registered own sets. Lead, synergy and reserves have fixed weights of 40%, 30% and 30%. Up to six shortlisted opening plans per lead pair are evaluated using abstract successful, pressured and disrupted outcomes. Productive capacity values useful stat boosts, speed control, HP costs and field duration, including reserve protection from Aurora Veil, Reflect and Light Screen. The evaluator is heuristic: it does not execute Showdown turns, observe the opponent, or perform Turn 2 search.
 
 Aggression, Setup Preference, Risk Tolerance and Switching Tendency modify normalized component weights; Prediction Tendency remains inactive in own-only preview. The cache stores up to 2048 compact distributions per Dex; detailed diagnostics are reconstructed when requested. Preview uses independent RNG. The separately selectable `attributes-preview-legacy` policy is retained for historical battle-policy comparisons, not as a dependency of the current preview benchmarks.
 
@@ -198,3 +198,15 @@ npm run benchmark:preview-personality -- --full --out alpha6416-personality-full
 ```
 
 These benchmarks measure heuristic utility and exact configuration distributions, not win rates. See `CHANGELOG.md` for earlier iterations and Git history for historical code and comparisons.
+
+## Alpha.6.4.2.1: fast opponent-aware preview
+
+Default `attributes` preview now uses opponent-fast-1; `attributes-own-only` preserves own-plan-7 for preview and shares the existing attributes battle-turn policy. The next phase will introduce full damage-based preview and automatic match-fidelity routing; this iteration uses fast type-based preview for all default matches. Battle mechanics and turn AI are unchanged.
+
+Public open sheets (default) supply species, moves, items and abilities. Full sheets additionally expose stat points and nature; other modes use deterministic role-based spreads. Closed sheets use a legal move-pool hypothesis, first species ability and no guessed held item. Incomplete/unusable public rosters fall back to own-only. Opponent prediction is independent of our sets and attributes: run own-plan-7 with neutral personality and Team Selection 10 on the inferred six, retain all 90 probabilities, aggregate lead-pair and bring marginals. No hidden sets or recursive prediction.
+
+Fast matchup uses cached directional type/STAB/base-power/accuracy, coarse offensive stat and bulk estimates, common static immunity/item/ability modifiers, and neutral-field attack pressure. Lead 40%, offense 25%, defensive/reserve 25%, speed 10%. Speed uses unambiguous entry weather and the already-selected own opening's room/tailwind outcomes; no opponent-specific opening search or weather-war simulation. Prediction Tendency 1/10/20 maps to 5/22.22/40% matchup influence, interpolated between anchors. Own utility uses the existing skill-adjusted finalScore and softmax temperature. No new attributes or dependencies.
+
+Run `npm run benchmark:preview-matchup -- --out alpha6421-preview-matchup.json` for 30 directional open-sheet matchups, five Prediction Tendency profiles each, 13,500 configurations, prediction/selection marginals, component matrices, adaptation TV, own utility tradeoff, and warm preview throughput. The report records monotonic matchup curves rather than requiring every roster to exhibit one. Add `--full` to include all opponent configuration rows. This is a preview benchmark, not a full battle throughput or win-rate test. Existing three own-only benchmarks still target the unchanged foundation.
+
+Use `npm run benchmark:doubles -- --preview-a attributes-own-only --preview-b attributes --a attributes --b attributes --games 20` for an actual battle comparison. All weights and fast heuristics are provisional; fast/full calibration is pending.
