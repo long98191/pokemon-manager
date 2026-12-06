@@ -1,6 +1,6 @@
 {
   "name": "pokemon-manager-mvp",
-  "version": "0.2.0-beta.2-alpha.6.4.1.4",
+  "version": "0.2.0-beta.2-alpha.6.4.1.5",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,7 +15,8 @@
     "singles": "node server.mjs --singles",
     "benchmark:doubles": "node scripts/benchmark-doubles.mjs",
     "benchmark:preview": "node scripts/benchmark-preview.mjs",
-    "benchmark:preview-personality": "node scripts/benchmark-preview-personality.mjs"
+    "benchmark:preview-personality": "node scripts/benchmark-preview-personality.mjs",
+    "benchmark:preview-setup": "node scripts/benchmark-preview-setup.mjs"
   },
   "dependencies": {
     "@pkmn/sim": "0.11.0",

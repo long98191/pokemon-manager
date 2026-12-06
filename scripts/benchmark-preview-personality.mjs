@@ -1,14 +1,14 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {championsDex} from '../src/teams/champions-engine.mjs';
 import {rankOwnTeam,chooseOwnPreview} from '../src/ai/own-team-preview.mjs';
-import {rankOwnTeam as rankV3} from '../src/ai/own-team-preview-v3.mjs';
+import {rankOwnTeam as rankV5} from '../src/ai/own-team-preview-v5.mjs';
 const argv=process.argv.slice(2);
 if(argv.length&&(argv.length!==2||argv[0]!=='--out'||!argv[1]||argv[1].startsWith('--')))throw Error('Usage: --out filename.json');
-const out=argv[1]||'alpha6414-personality.json';
+const out=argv[1]||'alpha6415-personality.json';
 const teams=JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8'));
 const neutral={selection:20,aggression:10,setup:10,risk:10,switching:10};
 const axes=['aggression','setup','risk','switching'];
-const cases=[{name:'legacy-6412',opts:neutral,legacy:true},{name:'neutral',opts:neutral},...axes.flatMap(axis=>[1,5,15,20].map(value=>({name:axis+'-'+value,opts:{...neutral,[axis]:value}}))),{name:'hyper-offense',opts:{...neutral,aggression:20,setup:1,switching:5}},{name:'setup-sweeper',opts:{...neutral,aggression:18,setup:20,switching:5}},{name:'defensive-pivot',opts:{...neutral,aggression:5,setup:15,switching:20,risk:5}}];
+const cases=[{name:'legacy-6414',opts:neutral,legacy:true},{name:'neutral',opts:neutral},...axes.flatMap(axis=>[1,5,15,20].map(value=>({name:axis+'-'+value,opts:{...neutral,[axis]:value}}))),{name:'hyper-offense',opts:{...neutral,aggression:20,setup:1,switching:5}},{name:'setup-sweeper',opts:{...neutral,aggression:18,setup:20,switching:5}},{name:'defensive-pivot',opts:{...neutral,aggression:5,setup:15,switching:20,risk:5}}];
 const mean=xs=>xs.reduce((a,b)=>a+b,0)/Math.max(1,xs.length);
 const sum=(rows,fn)=>rows.reduce((n,x)=>n+x.probability*fn(x),0);
 const isAttack=a=>['attack','speeddrop','pivot'].includes(a.kind)&&!['partingshot','chillyreception','batonpass','thunderwave','stringshot'].includes(a.move);
@@ -25,7 +25,7 @@ const results=[];
 for(const t of teams){
  const profiles=[];
  for(const c of cases){
-  const begin=performance.now(),q=(c.legacy?rankV3:rankOwnTeam)(t.sets,championsDex,c.opts),coldMs=performance.now()-begin;
+  const begin=performance.now(),q=(c.legacy?rankV5:rankOwnTeam)(t.sets,championsDex,c.opts),coldMs=performance.now()-begin;
   if(q.rows.length!==90||new Set(q.rows.map(x=>x.actionId)).size!==90||q.rows.some(x=>!Number.isFinite(x.finalScore)||!Number.isFinite(x.probability)||x.probability<0)||Math.abs(sum(q.rows,()=>1)-1)>1e-9)throw Error('Invalid distribution '+t.title+' '+c.name);
   const exact=(v,w)=>Object.entries(w).reduce((n,[k,x])=>n+x*v[k],0),close=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<1e-12;
   const nonzeroLeadScores=q.rows.filter(x=>x.components.lead>0).length;
@@ -45,5 +45,5 @@ for(const t of teams){
 const expected={aggression:{lead:'immediateOffense',reserve:'reserveOffense',direction:1},setup:{lead:'setup',reserve:'reserveSupport',direction:1},risk:{lead:'openingReliability',reserve:null,direction:-1},switching:{lead:null,reserve:'reserveSustain',direction:1}};
 const curves=axes.map(axis=>({axis,points:[1,5,10,15,20].map(rating=>{const points=results.map(t=>t.curves.find(c=>c.axis===axis).points.find(p=>p.rating===rating));return {rating,rates:Object.fromEntries(Object.keys(points[0].rates).map(k=>[k,mean(points.map(p=>p.rates[k]))])),configurationTV:mean(points.map(p=>p.vsNeutral.configurationTV)),leadTV:mean(points.map(p=>p.vsNeutral.leadTV)),reserveTV:mean(points.map(p=>p.vsNeutral.reserveTV))};})}));
 const summary=axes.map(axis=>{const rows=results.map(t=>t.comparisons.find(x=>x.axis===axis)),e=expected[axis],deltas=Object.fromEntries(Object.keys(rows[0].rateDeltas).map(k=>[k,mean(rows.map(x=>x.rateDeltas[k]))]));const check=k=>k?{metric:k,direction:e.direction,meanDelta:deltas[k],teamsInExpectedDirection:rows.filter(x=>x.rateDeltas[k]*e.direction>1e-9).length,passesAggregate:deltas[k]*e.direction>1e-9}:null;return {axis,configurationTV:mean(rows.map(x=>x.configurationTV)),leadTV:mean(rows.map(x=>x.leadTV)),reserveTV:mean(rows.map(x=>x.reserveTV)),rateDeltas:deltas,expectedLead:check(e.lead),expectedReserve:check(e.reserve)};});
-writeFileSync(out,JSON.stringify({version:'0.2.0-beta.2-alpha.6.4.1.4',benchmark:'preview-personality',node:process.version,teamSelection:20,notes:'Exact softmax probabilities, not observed battle outcomes. One attribute varied at a time (1,5,10,15,20); three mixed personalities and frozen 6.4.1.2 control. No Turn 2 evaluation. Directional checks are diagnostic, not guaranteed monotonic on every roster. Prediction Tendency inactive in own-only preview.',profiles:cases.map(c=>({name:c.name,...c.opts})),summary,curves,results},null,2)+'\n','utf8');
+writeFileSync(out,JSON.stringify({version:'0.2.0-beta.2-alpha.6.4.1.5',benchmark:'preview-personality',node:process.version,teamSelection:20,notes:'Exact softmax probabilities, not observed battle outcomes. One attribute varied at a time (1,5,10,15,20); three mixed personalities and frozen 6.4.1.4 control. No Turn 2 evaluation. Directional checks are diagnostic, not guaranteed monotonic on every roster. Prediction Tendency inactive in own-only preview.',profiles:cases.map(c=>({name:c.name,...c.opts})),summary,curves,results},null,2)+'\n','utf8');
 console.log('Personality benchmark saved to '+out);

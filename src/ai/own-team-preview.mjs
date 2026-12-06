@@ -1,6 +1,6 @@
-// Alpha.6.4.1.4: strictly opponent-independent preview. No observation of foes.
+// Alpha.6.4.1.5: strictly opponent-independent preview. No observation of foes.
 import {championsStats,knowledgeID as id} from './doubles-knowledge.mjs';
-export const PREVIEW_REVISION='own-plan-5';
+export const PREVIEW_REVISION='own-plan-6';
 export const FUTURE_PREVIEW_WEIGHTS=Object.freeze({lead:35/90,matchup:20/90,synergy:20/90,reserve:15/90});
 export const OWN_PREVIEW_WEIGHTS=Object.freeze({lead:.40,synergy:.30,reserve:.30});
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -27,6 +27,8 @@ const weighted=(values,weights)=>{
  if(!weights||Array.isArray(weights)||typeof weights!=='object')throw Error('Invalid preview component weights');
  let score=0;for(const [k,w] of Object.entries(weights)){if(!Object.hasOwn(values,k)||!Number.isFinite(values[k])||!Number.isFinite(w))throw Error('Invalid preview component '+k);score+=w*values[k];}return score;
 };
+// Common raw offensive-potential units; no opponent, no subsequent actions.
+export const PRODUCTIVE_CAPACITY=Object.freeze({horizon:4,rawReference:30000,gainScale:18000,absoluteScale:100000,baseLogit:-.62,absoluteWeight:.15,stabilityWeight:.35,capacityWeight:.65,boostRetention:.90,enemySpeedDropTurns:1.15,carrySupport:.34});
 const smooth=(x,scale)=>Math.max(0,x)/(Math.max(0,x)+scale);
 const mult=n=>n>=0?(2+n)/2:2/(2-n);
 const priorityGuard=a=>['armortail','queenlymajesty','dazzling'].includes(a);
@@ -87,7 +89,8 @@ function attackRaw(m,move,boosts={},weather=null){
  if(weather==='sun'&&type==='Water'||weather==='rain'&&type==='Fire')bp*=.5;
  return Math.max(0,bp*atk*(m.types.includes(type)?m.ability==='adaptability'?2:1.5:1)*accuracy*(spreadTargets.has(move.target)?1.25:1));
 }
-function offense(m,boosts={},weather=null,lock=null){return smooth(Math.max(0,...m.moves.filter(x=>x.category!=='Status'&&x.basePower>0&&x.id!=='fakeout'&&(!lock||x.id===lock)).map(x=>attackRaw(m,x,boosts,weather))),16000);}
+function offense(m,boosts={},weather=null,lock=null){return smooth(rawOffense(m,boosts,weather,lock),16000);}
+function rawOffense(m,boosts={},weather=null,lock=null){return Math.max(0,...m.moves.filter(x=>x.category!=='Status'&&x.basePower>0&&x.id!=='fakeout'&&(!lock||x.id===lock)).map(x=>attackRaw(m,x,boosts,weather)));}
 export function projectedSpeed(m,field={},boosts={},unburden=false){
  return m.speed*mult(boosts.spe||0)*(weatherSpeed[m.ability]===field.weather&&field.weather?2:1)*(field.tailwind?2:1)*(unburden?2:1);
 }
@@ -236,19 +239,96 @@ function boardValue(pair,state){
  const pressure=.60*Math.max(...p)+.40*Math.min(...p);
  return clamp(.49*pressure+.28*tempo+.23*bulk+.08*Number(state.field.veil)+.18*Number(state.field.perish));
 }
-function sustainedPayoff(pair,base,state){
- const damage=mean(pair.map((m,i)=>clamp((state.offense[i]-base.offense[i])/.20)*state.hp[i]));
- const speed=mean(pair.map((m,i)=>clamp((mobility(m,state.field,state.boosts[i],state.unburden[i])-mobility(m,base.field,base.boosts[i],base.unburden[i]))/.30)*(.4+.6*state.offense[i])*state.hp[i]));
- const durability=mean(pair.map((m,i)=>clamp(((mult(state.boosts[i].def||0)+mult(state.boosts[i].spd||0))/2-1)/.6)*state.hp[i]));
- const field=state.field;
- const special=Math.max(Number(field.veil)*.65,Number(field.perish&&pair.some((m,i)=>m.trap&&state.hp[i]>0))*.95);
- const cost=mean(pair.map((m,i)=>Math.max(0,base.offense[i]-state.offense[i])+.35*(1-state.hp[i])));
- const value=clamp(Math.max(special,.64*damage+.76*speed+.20*durability)-.60*cost);
- return {damage,speed,durability,special,cost,value};
+// A closed-form opportunity estimate, not a simulation of subsequent turns.
+// All field durations are discounted by the elapsed opening turn.
+const durationShare=turns=>clamp(Math.max(0,(turns||0)-1)/PRODUCTIVE_CAPACITY.horizon);
+const mix=(a,b,t)=>a+(b-a)*t;
+function productiveAttack(m,partner,boosts,weather,lock){
+ let best={raw:0,priority:0,move:null},priorityRaw=0;
+ for(const x of m.moves){
+  if(x.category==='Status'||x.basePower<=0||x.id==='fakeout'||lock&&x.id!==lock)continue;
+  // Discount recurrent self-drops and recoil, rather than assuming a
+  // one-shot attack is equally sustainable for every future opportunity.
+  const drops=x.selfBoosts||SELF_DROPS[x.id]||{},offKey=x.category==='Physical'?'atk':'spa';
+  const repeat=m.ability==='contrary'?1:1/(1+.12*Math.max(0,-(drops[offKey]||0)));
+  const recoil=x.recoil&&m.ability!=='rockhead'&&m.ability!=='magicguard'?.92:1;
+  const allySafe= !['allAdjacent','all'].includes(x.target)||(x.type==='Ground'&&partner.groundSafe)||partner.typeFactors?.[x.type]===0;
+  const raw=attackRaw(m,x,boosts,weather)*repeat*recoil*(allySafe?1:.78);
+  if(x.priority>0)priorityRaw=Math.max(priorityRaw,raw);
+  if(raw>best.raw)best={raw,priority:x.priority||0,move:x.id};
+ }
+ return {...best,priorityRaw};
 }
-export function openingPlans(a,b,leadWeights=COMPONENT_WEIGHTS.lead){
+function capacityFor(pair,state,i){
+ const m=pair[i],partner=pair[1-i],field=state.field,hp=state.hp[i],boosts=state.boosts[i],lock=state.locks?.[i]||null;
+ const cfg=PRODUCTIVE_CAPACITY,weatherShare=durationShare(field.weatherTurns);
+ const plain=productiveAttack(m,partner,{},null,lock),boosted=productiveAttack(m,partner,boosts,null,lock),weather=productiveAttack(m,partner,boosts,field.weather,lock);
+ const unboostedWeather=productiveAttack(m,partner,{},field.weather,lock);
+ const baseRaw=mix(plain.raw,unboostedWeather.raw,weatherShare);
+ const currentRaw=mix(boosted.raw,weather.raw,weatherShare);
+ // Positive personal boosts persist only while the beneficiary stays in.
+ // Negative stages and a Choice lock are not optimistically removed.
+ const retention=cfg.boostRetention*(.70+.30*hp);
+ const raw=mix(baseRaw,currentRaw,currentRaw>baseRaw?retention:1);
+ const statSpeed=projectedSpeed(m,{},boosts,state.unburden[i]),unboostedSpeed=m.speed;
+ const effectiveSpeed=mix(unboostedSpeed,statSpeed,statSpeed>unboostedSpeed?retention:1);
+ const wx=weatherSpeed[m.ability]===field.weather&&field.weather?2:1;
+ const normalSpeed=effectiveSpeed*mix(1,wx,weatherShare);
+ const normalCoverage=speedCoverage(normalSpeed);
+ const windCoverage=speedCoverage(normalSpeed*2);
+ const roomCoverage=speedCoverage(normalSpeed,true);
+ let speed=mix(normalCoverage,windCoverage,durationShare(field.tailwindTurns));
+ speed=mix(speed,roomCoverage,durationShare(field.roomTurns));
+ if(field.speedControl&&!field.room)speed=mix(speed,speedCoverage(normalSpeed*(field.tailwind?2:1)*1.5),cfg.enemySpeedDropTurns/cfg.horizon);
+ // Priority partially mitigates low Speed but conditional priority is not guaranteed.
+ const priorityCoverage=clamp(mix(boosted.priorityRaw,weather.priorityRaw,weatherShare)/Math.max(1,currentRaw));
+ speed=mix(speed,1,.20*priorityCoverage);
+ const def=(m.stats.def*mult(boosts.def||0)+m.stats.spd*mult(boosts.spd||0))/2;
+ const effectiveBulk=m.stats.hp*hp*def*mix(1,1.5,durationShare(field.veilTurns));
+ const survival=smooth(effectiveBulk,17000);
+ const opportunities=hp>0?cfg.horizon*(.25+.75*survival)*(.35+.65*hp):0;
+ const tempo=.68+.75*speed;
+ const capacity=raw*opportunities*tempo;
+ return {slot:i,name:m.name,rawBeforeBoost:baseRaw,rawAfterBoost:currentRaw,rawOffense:raw,rawBoostGain:currentRaw-baseRaw,retention,move:weatherShare>.5?weather.move:boosted.move,lock,hp,speedCoverage:speed,priorityCoverage,tempo,effectiveBulk,survival,opportunities,capacity};
+}
+function trappingCapacity(pair,state,slots){
+ if(!state.field.perish||!pair.some((m,i)=>m.trap&&state.hp[i]>0))return 0;
+ const trap=pair.findIndex((m,i)=>m.trap&&state.hp[i]>0),partner=pair[1-trap],other=slots[1-trap];
+ const protection=.45+.20*Number(pair[trap].guard)+.15*Number(partner.guard)+.10*Number(partner.redirect||partner.fake)+.10*Number(partner.heal||partner.pivot);
+ return PRODUCTIVE_CAPACITY.rawReference*Math.max(0,(state.field.perishTurns||0)-1)*Math.min(slots[trap].survival+.20,1)*(.65+.35*other.hp)*protection;
+}
+function capacitySnapshot(pair,state){
+ const slots=pair.map((_,i)=>capacityFor(pair,state,i)),trap=trappingCapacity(pair,state,slots);
+ return {slots,trap,total:slots.reduce((n,x)=>n+x.capacity,0)+trap};
+}
+function sustainedPayoff(pair,base,state,baseline=capacitySnapshot(pair,base)){
+ const cfg=PRODUCTIVE_CAPACITY,now=capacitySnapshot(pair,state);
+ const gain=now.total-baseline.total;
+ const gainScore=1/(1+Math.exp(-(cfg.baseLogit+gain/cfg.gainScale)));
+ const absolute=smooth(now.total,cfg.absoluteScale);
+ const value=mix(gainScore,absolute,cfg.absoluteWeight);
+ // Diagnostic decomposition of the capacity delta, in the same raw units.
+ // Telescoping differences: raw output, then tempo, then opportunities.
+ let damage=0,speed=0,durability=0;
+ const beneficiaries=now.slots.map((s,i)=>{
+  const before=baseline.slots[i],d=(s.rawOffense-before.rawOffense)*before.opportunities*before.tempo,
+  t=s.rawOffense*before.opportunities*(s.tempo-before.tempo),
+  h=s.rawOffense*s.tempo*(s.opportunities-before.opportunities);
+  damage+=d;speed+=t;durability+=h;
+  return {...s,baselineCapacity:before.capacity,capacityGain:s.capacity-before.capacity,damageGain:d,speedGain:t,durabilityGain:h,
+   personalSetup:Object.values(state.boosts[i]).some(n=>n>0)&&state.hp[i]>0};
+ });
+ return {damage,speed,durability,special:now.trap-baseline.trap,cost:Math.max(0,-gain),value,gain,gainScore,absolute,baselineCapacity:baseline.total,capacity:now.total,beneficiaries};
+}
+function boardStability(pair,state,base){
+ // Stability is a snapshot, not another reward for boosted stats or field
+ // effects. Productive capacity accounts for those effects and locks.
+ const neutral={...base,hp:state.hp,offense:base.offense.map((x,i)=>state.hp[i]>0?x:0)};
+ return boardValue(pair,neutral);
+}
+export function openingPlans(a,b,leadWeights=COMPONENT_WEIGHTS.lead,{all=false}={}){
  validateWeights(leadWeights,COMPONENT_WEIGHTS.lead);
- const pair=[a,b],initial=entryField(pair),base=projectOpening(pair,[{kind:'hold'},{kind:'hold'}],initial,true,false),baseValue=boardValue(pair,base),plans=[];
+ const pair=[a,b],initial=entryField(pair),base=projectOpening(pair,[{kind:'hold'},{kind:'hold'}],initial,true,false),baseValue=boardValue(pair,base),baseline=capacitySnapshot(pair,base),plans=[];
  for(const x of openingActions(a,initial.weather))for(const y of openingActions(b,initial.weather)){
   const actions=[x,y],main=actions.filter(z=>strategic.has(z.kind));
   if(actions.filter(z=>z.kind==='pivot').length>1)continue;
@@ -265,17 +345,20 @@ export function openingPlans(a,b,leadWeights=COMPONENT_WEIGHTS.lead){
   const expected=states.reduce((n,s)=>n+s.value*s.probability,0),delta=states[0].value-baseValue;
   const immediate=mean(states[0].actionOffense),intrinsic=.65*Math.max(a.power,b.power)+.35*Math.min(a.power,b.power);
   const offenseScore=.65*immediate+.35*intrinsic;
-  const payoff=sustainedPayoff(pair,base,states[0]);
-  const continuation=.85*reliability*payoff.value;
-  const board=clamp(.60*expected+.40*clamp(.40+2*(expected-baseValue))+continuation);
+  states.forEach(s=>{s.productiveCapacity=sustainedPayoff(pair,base,s,baseline);s.stability=boardStability(pair,s,base);});
+  const payoff=states[0].productiveCapacity;
+  const continuation=states.reduce((n,s)=>n+s.probability*s.productiveCapacity.value,0);
+  const stability=states.reduce((n,s)=>n+s.probability*s.stability,0);
+  const board=PRODUCTIVE_CAPACITY.stabilityWeight*stability+PRODUCTIVE_CAPACITY.capacityWeight*continuation;
   const safety=clamp(.60*mean(pair.map(m=>m.bulk))+.20*Number(pair.some(m=>m.guard))+.10*Number(pair.some(m=>m.sash))+.10*Number(actions.some(z=>z.kind==='redirect'||z.kind==='fakeout')));
   const components={offense:offenseScore,board,reliability,safety};
-  plans.push({name:planName(actions,states[0].field),actions:actions.map(z=>({kind:z.kind,move:z.move})),states,components,lead:weighted(components,leadWeights),baseValue,delta,continuation,payoff,reliabilityInfo,expectedBoard:expected,setup:isSetup});
+  plans.push({name:planName(actions,states[0].field),actions:actions.map(z=>({kind:z.kind,move:z.move})),states,components,lead:weighted(components,leadWeights),baseValue,delta,continuation,stability,payoff,reliabilityInfo,expectedBoard:expected,setup:isSetup});
  }
  // Keep the best opening of each mode, then fill to six, so an alternative
  // setup mode is not prematurely excluded by a similar attacking plan.
  plans.sort((x,y)=>y.lead-x.lead);
- const best=[],seen=new Set();for(const p of plans)if(!seen.has(p.name)&&best.length<6){seen.add(p.name);best.push(p);}
+ if(all&&plans.length)return plans;
+ const best=[],seen=new Set();for(const p of plans)if(best.length<6){const key=p.actions.some(a=>a.kind==='setup')?p.name+':'+p.actions.find(a=>a.kind==='setup').move+':'+(p.actions.find(a=>enable.has(a.kind))?.kind||'direct'):p.name;if(!seen.has(key)){seen.add(key);best.push(p);}}
  for(const p of plans)if(best.length<6&&!best.includes(p))best.push(p);
  const fallbackComponents={offense:0,board:baseValue,reliability:.5,safety:.5};
  return best.length?best:[{name:'Hold',actions:[{kind:'hold'},{kind:'hold'}],states:[{...base,probability:1,outcome:'successful'}],components:fallbackComponents,lead:weighted(fallbackComponents,leadWeights),baseValue,delta:0,expectedBoard:baseValue,setup:false}];
@@ -288,23 +371,31 @@ function reserveForState(m,pair,state){
  const need=Math.max(...carry),missing=1-Math.min(...state.hp),locked=state.locks?.some(Boolean)||false;
  const entry=clamp(.23*Number(m.ability==='hospitality')*(.25+.75*missing)+.24*Number(m.ability==='intimidate')*need+.24*Number(priorityGuard(m.ability))*need+.12*Number(m.weatherEntry&&m.weatherEntry===field.weather));
  const delayed=clamp(.26*Number(m.redirect)*need+.18*Number(m.fake)*need+.20*Number(m.heal)*(.35+.65*missing)+.12*Number(m.sleep||m.speedDrop)+.16*Number(m.room&&!field.room||m.tailwind&&!field.tailwind)+ .12*Number(m.pivot));
- const support=clamp(.25+entry+.65*delayed);
+ // Only successful, living setup beneficiaries create carry preservation value.
+ const beneficiaries=state.productiveCapacity?.beneficiaries||[];
+ const carryInvestment=Math.max(0,...beneficiaries.filter(b=>b.personalSetup).map(b=>smooth(b.capacityGain,PRODUCTIVE_CAPACITY.rawReference)));
+ const allyHealing=Number(m.ability==='hospitality'||m.moves.some(x=>['lifedew','healpulse','pollenpuff'].includes(x.id)));
+ const defensiveField=Number(m.veil&&(m.weatherEntry==='snow'||field.weather==='snow')||m.moves.some(x=>['reflect','lightscreen'].includes(x.id)));
+ const protection=smooth(.30*allyHealing+.28*Number(m.redirect)+.22*Number(priorityGuard(m.ability))+.20*Number(m.ability==='intimidate')+.18*defensiveField+.12*Number(m.fake||m.moves.some(x=>x.id==='encore')),.60);
+ const carrySupport=PRODUCTIVE_CAPACITY.carrySupport*carryInvestment*protection;
+ const support=clamp(.25+entry+.65*delayed+carrySupport);
  const nextField={...field,weather:m.weatherEntry||field.weather};
  const pressure=offense(m,{},nextField.weather);
  const offenseValue=clamp(.65*pressure+.35*mobility(m,nextField,{},false));
  const defense=clamp(.70*m.bulk+.15*Number(m.guard)+.15*Number(m.ability==='intimidate'||priorityGuard(m.ability)||m.redirect));
  const alternate=clamp(.30*m.power+.22*Number(m.room&&!field.room||m.tailwind&&!field.tailwind)+.18*Number(m.weatherEntry&&m.weatherEntry!==field.weather)+.14*Number(m.setup)+.12*Number(m.priority)+.10*Number(m.soundproof&&field.perish));
  const sustain=clamp(.20+(.26+.10*Number(locked))*Number(m.pivot)+.22*Number(m.heal)+.17*Number(m.ability==='hospitality')+.15*Number(m.guard));
- return {support,offense:offenseValue,defense,alternative:alternate,sustain,entry,delayed};
+ return {support,offense:offenseValue,defense,alternative:alternate,sustain,entry,delayed,carryInvestment,carrySupport};
 }
 export function evaluateReserves(pair,reserves,plan,weights=COMPONENT_WEIGHTS.reserve){
  validateWeights(weights,COMPONENT_WEIGHTS.reserve);
- const values={support:0,offense:0,defense:0,alternative:0,sustain:0,entry:0,delayed:0};
+ const values={support:0,offense:0,defense:0,alternative:0,sustain:0,entry:0,delayed:0,carryInvestment:0,carrySupport:0};
  for(const state of plan.states){const rs=reserves.map(m=>reserveForState(m,pair,state));
   for(const k of Object.keys(values)){const a=rs[0][k],b=rs[1][k];values[k]+=state.probability*((k==='support'||k==='offense'||k==='alternative')?.65*Math.max(a,b)+.35*Math.min(a,b):mean([a,b]));}
  }
  // Protect a trapping plan without requiring every reserve to be a trapper.
- if(plan.states.some(s=>s.field.perish)){values.support=clamp(values.support+.14*Number(reserves.some(m=>m.soundproof))+.12*Number(reserves.some(m=>m.pivot||m.heal)));}
+ const trapChance=plan.states.reduce((n,s)=>n+s.probability*Number(s.field.perish),0);
+ if(trapChance>0){values.support=clamp(values.support+trapChance*(.14*Number(reserves.some(m=>m.soundproof))+.12*Number(reserves.some(m=>m.pivot||m.heal))));}
  return {score:weighted(values,weights),components:values};
 }
 export function rankOwnTeam(sets,dex,opts={}){
@@ -341,7 +432,7 @@ export function rankOwnTeam(sets,dex,opts={}){
  const temperature=.018+.035*(1-clamp((selection-1)/19)),max=rows[0].finalScore;
  const weights=rows.map(x=>Math.exp((x.finalScore-max)/temperature)),total=weights.reduce((a,b)=>a+b,0);
  rows.forEach((x,i)=>x.probability=weights[i]/total);
- return {rows,mons,temperature,weights:OWN_PREVIEW_WEIGHTS,componentWeights:cw,personality:{aggression:personality.aggression,setupPreference:personality.setup,riskTolerance:personality.risk,switchingTendency:personality.switching},revision:PREVIEW_REVISION,openingPairs:openings.size,openingPlans:[...openings.values()].reduce((n,p)=>n+p.length,0)};
+ return {rows,mons,temperature,weights:OWN_PREVIEW_WEIGHTS,componentWeights:cw,personality:{aggression:personality.aggression,setupPreference:personality.setup,riskTolerance:personality.risk,switchingTendency:personality.switching},revision:PREVIEW_REVISION,capacityModel:PRODUCTIVE_CAPACITY,openingPairs:openings.size,openingPlans:[...openings.values()].reduce((n,p)=>n+p.length,0)};
 }
 export function chooseOwnPreview({actions,sets,dex,r,profile,diagnostics=false}){
  const opts={selection:rating(profile?.battling?.teamSelection),risk:rating(profile?.personality?.riskTolerance),setup:rating(profile?.personality?.setupPreference),aggression:rating(profile?.personality?.aggression),switching:rating(profile?.personality?.switchingTendency)};

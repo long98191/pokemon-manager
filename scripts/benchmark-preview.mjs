@@ -3,7 +3,7 @@ import {championsDex} from '../src/teams/champions-engine.mjs';
 import {rankOwnTeam,chooseOwnPreview} from '../src/ai/own-team-preview.mjs';
 const argv=process.argv.slice(2);
 if(argv.length&&(argv.length!==2||argv[0]!=='--out'||!argv[1]||argv[1].startsWith('--')))throw Error('Usage: --out filename.json');
-const out=argv[1]||'alpha6414-preview.json';
+const out=argv[1]||'alpha6415-preview.json';
 const teams=JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8'));
 const results=[];
 for(const t of teams){
@@ -23,7 +23,7 @@ for(const t of teams){
   pair.probability+=row.probability;leadPairs.set(key,pair);
   const rk=row.slots.slice(2).join(','),rp=reservePairs.get(rk)||{reserve:row.reserve,probability:0};rp.probability+=row.probability;reservePairs.set(rk,rp);
  }
- results.push({title:t.title,url:t.url,sets:t.sets,coldMs,cachedMs,temperature:rank.temperature,revision:rank.revision,personality:rank.personality,componentWeights:rank.componentWeights,openingPairs:rank.openingPairs,openingPlans:rank.openingPlans,weights:rank.weights,roles:rank.mons,validation:{uniqueConfigurations:90,nonzeroLeadScores:90,weightedFormulaPassed:true},reservePairs:[...reservePairs.values()].sort((a,b)=>b.probability-a.probability),pokemon:rank.mons.map((m,i)=>({name:m.name,lead:rank.rows.filter(x=>x.slots.slice(0,2).includes(i)).reduce((n,x)=>n+x.probability,0),reserve:rank.rows.filter(x=>x.slots.slice(2).includes(i)).reduce((n,x)=>n+x.probability,0),bring:rank.rows.filter(x=>x.slots.includes(i)).reduce((n,x)=>n+x.probability,0)})),top:rank.rows.slice(0,10),configurations:rank.rows,leadPairs:[...leadPairs.values()].sort((a,b)=>b.probability-a.probability),bring:rank.mons.map((m,i)=>({name:m.name,probability:rank.rows.filter(x=>x.slots.includes(i)).reduce((n,x)=>n+x.probability,0)}))});
+ results.push({title:t.title,url:t.url,sets:t.sets,coldMs,cachedMs,temperature:rank.temperature,revision:rank.revision,capacityModel:rank.capacityModel,personality:rank.personality,componentWeights:rank.componentWeights,openingPairs:rank.openingPairs,openingPlans:rank.openingPlans,weights:rank.weights,roles:rank.mons,validation:{uniqueConfigurations:90,nonzeroLeadScores:90,weightedFormulaPassed:true},reservePairs:[...reservePairs.values()].sort((a,b)=>b.probability-a.probability),pokemon:rank.mons.map((m,i)=>({name:m.name,lead:rank.rows.filter(x=>x.slots.slice(0,2).includes(i)).reduce((n,x)=>n+x.probability,0),reserve:rank.rows.filter(x=>x.slots.slice(2).includes(i)).reduce((n,x)=>n+x.probability,0),bring:rank.rows.filter(x=>x.slots.includes(i)).reduce((n,x)=>n+x.probability,0)})),top:rank.rows.slice(0,10),configurations:rank.rows,leadPairs:[...leadPairs.values()].sort((a,b)=>b.probability-a.probability),bring:rank.mons.map((m,i)=>({name:m.name,probability:rank.rows.filter(x=>x.slots.includes(i)).reduce((n,x)=>n+x.probability,0)}))});
 }
-writeFileSync(out,JSON.stringify({version:'0.2.0-beta.2-alpha.6.4.1.4',benchmark:'own-team-preview',teamSelection:20,personality:{aggression:10,riskTolerance:10,setupPreference:10,switchingTendency:10,predictionTendency:10},cachedIterations:1000,node:process.version,results},null,2)+'\n','utf8');
+writeFileSync(out,JSON.stringify({version:'0.2.0-beta.2-alpha.6.4.1.5',benchmark:'own-team-preview',teamSelection:20,personality:{aggression:10,riskTolerance:10,setupPreference:10,switchingTendency:10,predictionTendency:10},cachedIterations:1000,node:process.version,results},null,2)+'\n','utf8');
 console.log('Preview benchmark saved to '+out);

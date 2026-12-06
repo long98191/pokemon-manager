@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.4.1.5
+- Evaluate uncompressed setup gains through beneficiary-specific productive capacity and persistence.
+- Replace fixed field setup bonuses with duration, speed, bulk and trapping estimates.
+- Add carry preservation reserve support and diverse protected setup shortlist.
+- Freeze 6.4.1.4 control and add controlled setup benchmark; nine new regression checks.
+
 ## v0.2.0-beta.2-alpha.6.4.1.4
 - Remove Turn 2 continuation search, restoring full static reserve weight.
 - Fix personality lead-score shadowing and fail on invalid component weights.
