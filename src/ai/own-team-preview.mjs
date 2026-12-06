@@ -1,6 +1,6 @@
-// Alpha.6.4.1.5: strictly opponent-independent preview. No observation of foes.
+// Alpha.6.4.1.6: strictly opponent-independent preview. No observation of foes.
 import {championsStats,knowledgeID as id} from './doubles-knowledge.mjs';
-export const PREVIEW_REVISION='own-plan-6';
+export const PREVIEW_REVISION='own-plan-7';
 export const FUTURE_PREVIEW_WEIGHTS=Object.freeze({lead:35/90,matchup:20/90,synergy:20/90,reserve:15/90});
 export const OWN_PREVIEW_WEIGHTS=Object.freeze({lead:.40,synergy:.30,reserve:.30});
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -28,7 +28,7 @@ const weighted=(values,weights)=>{
  let score=0;for(const [k,w] of Object.entries(weights)){if(!Object.hasOwn(values,k)||!Number.isFinite(values[k])||!Number.isFinite(w))throw Error('Invalid preview component '+k);score+=w*values[k];}return score;
 };
 // Common raw offensive-potential units; no opponent, no subsequent actions.
-export const PRODUCTIVE_CAPACITY=Object.freeze({horizon:4,rawReference:30000,gainScale:18000,absoluteScale:100000,baseLogit:-.62,absoluteWeight:.15,stabilityWeight:.35,capacityWeight:.65,boostRetention:.90,enemySpeedDropTurns:1.15,carrySupport:.34});
+export const PRODUCTIVE_CAPACITY=Object.freeze({horizon:4,rawReference:30000,gainScale:18000,positiveGainScale:15000,offensiveSetupCredit:.32,offensiveSetupScale:15000,screenEntryShare:.65,screenGainScale:8000,absoluteScale:100000,baseLogit:-.62,absoluteWeight:.15,stabilityWeight:.35,capacityWeight:.65,boostRetention:.90,enemySpeedDropTurns:1.15,carrySupport:.34});
 const smooth=(x,scale)=>Math.max(0,x)/(Math.max(0,x)+scale);
 const mult=n=>n>=0?(2+n)/2:2/(2-n);
 const priorityGuard=a=>['armortail','queenlymajesty','dazzling'].includes(a);
@@ -65,8 +65,8 @@ export function describeTeam(sets,dex){
   const weather=weatherAbility[ability]||ids.map(x=>weatherMove[x]).find(Boolean)||null;
   const weatherBenefits={sun:clamp((weatherSpeed[ability]==='sun'?.85:0)+(has('solar beam')||has('solarbeam')?.25:0)+(attacks.some(m=>m.type==='Fire')?.25:0)+(has('weatherball')?.25:0)),rain:clamp((weatherSpeed[ability]==='rain'?.85:0)+(attacks.some(m=>m.type==='Water')?.3:0)+(has('hurricane')||has('thunder')?.25:0)),sand:clamp((weatherSpeed[ability]==='sand'?.85:0)+(sp.types.includes('Rock')?.2:0)),snow:clamp((weatherSpeed[ability]==='snow'?.85:0)+(has('blizzard')?.55:0)+(has('auroraveil')?.55:0)+(sp.types.includes('Ice')?.2:0))};
   const sleep=ids.some(x=>sleepMoves.includes(x)),speedDrop=ids.some(x=>speedControlMoves.includes(x));
-  const support=smooth(.20*fake+.24*redirect+.18*pivot+.22*tailwind+.22*room+.20*heal+.20*(ability==='intimidate')+.20*priorityGuard(ability)+.14*has('willowisp')+.20*has('auroraveil')+.13*has('encore')+.13*has('helpinghand')+.18*sleep+.15*speedDrop,.55);
-  return {name:s.species,types:sp.types,ability,originalAbility,mega,stats,offensiveStats,item:id(s.item),typeFactors:typeFactors(dex,sp.types),moves:moves.map(m=>({id:m.id,category:m.category,type:m.type,basePower:m.basePower||0,accuracy:m.accuracy,target:m.target,priority:m.priority||0,flags:m.flags||{},selfBoosts:m.self?.boosts||m.selfBoost?.boosts||SELF_DROPS[m.id]||null,recoil:m.recoil||RECOIL[m.id]||null,drain:m.drain||null})),setupMoves:ids.filter(x=>SETUP[x]),weatherEntry:weatherAbility[ability]||null,weatherMoves:ids.filter(x=>weatherMove[x]),sleep,speedDrop,speed,power,bulk,support,fake,redirect,pivot,guard,heal,setup,tailwind,room,slow,fast,weather,weatherBenefits,perish:has('perishsong'),trap:ability==='shadowtag',soundproof:ability==='soundproof',veil:has('auroraveil'),sash:id(s.item)==='focussash',priority:attacks.some(m=>m.priority>0&&m.id!=='fakeout'),attackTypes:[...new Set(attacks.map(m=>m.type))],physical:Math.max(0,...attacks.filter(m=>m.category==='Physical').map(raw)),special:Math.max(0,...attacks.filter(m=>m.category==='Special').map(raw)),earthquake:has('earthquake')||has('bulldoze'),groundSafe:sp.types.includes('Flying')||ability==='levitate'};
+  const support=smooth(.20*fake+.24*redirect+.18*pivot+.22*tailwind+.22*room+.20*heal+.20*(ability==='intimidate')+.20*priorityGuard(ability)+.14*has('willowisp')+.20*Number(has('auroraveil')||has('reflect')||has('lightscreen'))+.13*has('encore')+.13*has('helpinghand')+.18*sleep+.15*speedDrop,.55);
+  return {name:s.species,types:sp.types,ability,originalAbility,mega,stats,offensiveStats,item:id(s.item),typeFactors:typeFactors(dex,sp.types),moves:moves.map(m=>({id:m.id,category:m.category,type:m.type,basePower:m.basePower||0,accuracy:m.accuracy,target:m.target,priority:m.priority||0,flags:m.flags||{},selfBoosts:m.self?.boosts||m.selfBoost?.boosts||SELF_DROPS[m.id]||null,recoil:m.recoil||RECOIL[m.id]||null,drain:m.drain||null})),setupMoves:ids.filter(x=>SETUP[x]),weatherEntry:weatherAbility[ability]||null,weatherMoves:ids.filter(x=>weatherMove[x]),sleep,speedDrop,speed,power,bulk,support,fake,redirect,pivot,guard,heal,setup,tailwind,room,slow,fast,weather,weatherBenefits,perish:has('perishsong'),trap:ability==='shadowtag',soundproof:ability==='soundproof',veil:has('auroraveil'),screens:has('auroraveil')||has('reflect')||has('lightscreen'),sash:id(s.item)==='focussash',priority:attacks.some(m=>m.priority>0&&m.id!=='fakeout'),attackTypes:[...new Set(attacks.map(m=>m.type))],physical:Math.max(0,...attacks.filter(m=>m.category==='Physical').map(raw)),special:Math.max(0,...attacks.filter(m=>m.category==='Special').map(raw)),earthquake:has('earthquake')||has('bulldoze'),groundSafe:sp.types.includes('Flying')||ability==='levitate'};
  });
 }
 // Generic opponent-free offensive potential: no invented opposing HP or type.
@@ -103,7 +103,7 @@ export function pairValue(a,b){
  const dir=(x,y)=>({
   speedControl:.14*Number(x.tailwind)*y.power+.14*Number(x.room)*y.power*y.slow,
   weather:.23*(x.weather?y.weatherBenefits[x.weather]:0),
-  enabling:.10*Number(x.fake||x.redirect)*Number(y.setup||y.room||y.perish||y.veil)+.08*Number(priorityGuard(x.ability))*y.power,
+  enabling:.10*Number(x.fake||x.redirect)*Number(y.setup||y.room||y.perish||y.screens)+.08*Number(priorityGuard(x.ability))*y.power,
   pivot:.08*Number(x.pivot)*(.5*y.bulk+.5*y.power),
   sustain:.08*Number(x.heal)*y.power,
   perish:.23*Number(x.perish&&x.trap)*(.45*Number(y.guard)+.35*Number(y.fake||y.redirect||y.pivot)+.20*Number(y.soundproof)),
@@ -117,12 +117,12 @@ export function pairValue(a,b){
 function entryField(pair){
  // Simultaneous weather entry abilities resolve fastest first (slower setter wins).
  const setters=pair.filter(m=>m.weatherEntry).sort((a,b)=>b.speed-a.speed);
- return {weather:setters.at(-1)?.weatherEntry||null,weatherTurns:setters.length?5:0,tailwind:false,tailwindTurns:0,room:false,roomTurns:0,veil:false,veilTurns:0,perish:false,perishTurns:0};
+ return {weather:setters.at(-1)?.weatherEntry||null,weatherTurns:setters.length?5:0,tailwind:false,tailwindTurns:0,room:false,roomTurns:0,veil:false,veilTurns:0,reflectTurns:0,lightScreenTurns:0,perish:false,perishTurns:0};
 }
 function openingActions(m,weather){
  const rows=[];
  for(const x of m.moves){
-  const kind=SETUP[x.id]?'setup':x.id==='fakeout'?'fakeout':['ragepowder','followme'].includes(x.id)?'redirect':x.id==='tailwind'?'tailwind':x.id==='trickroom'?'room':x.id==='auroraveil'?'veil':weatherMove[x.id]?'weather':x.id==='perishsong'?'perish':speedControlMoves.includes(x.id)?'speeddrop':sleepMoves.includes(x.id)?'sleep':pivotMoves.includes(x.id)?'pivot':protection.includes(x.id)?'protect':x.category!=='Status'&&x.basePower>0?'attack':null;
+  const kind=SETUP[x.id]?'setup':x.id==='fakeout'?'fakeout':['ragepowder','followme'].includes(x.id)?'redirect':x.id==='tailwind'?'tailwind':x.id==='trickroom'?'room':['auroraveil','reflect','lightscreen'].includes(x.id)?'veil':weatherMove[x.id]?'weather':x.id==='perishsong'?'perish':speedControlMoves.includes(x.id)?'speeddrop':sleepMoves.includes(x.id)?'sleep':pivotMoves.includes(x.id)?'pivot':protection.includes(x.id)?'protect':x.category!=='Status'&&x.basePower>0?'attack':null;
   if(kind)rows.push({kind,move:x.id,moveData:x});
  }
  return rows.length?rows:[{kind:'hold',move:'hold'}];
@@ -134,7 +134,7 @@ function planName(actions,field){
  if(actions.some(a=>a.kind==='setup'))return 'Protected or direct setup';
  if(actions.some(a=>a.kind==='room'))return 'Trick Room';
  if(actions.some(a=>a.kind==='tailwind'))return 'Tailwind offense';
- if(actions.some(a=>a.kind==='veil'))return 'Aurora Veil';
+ if(actions.some(a=>a.kind==='veil'))return actions.some(a=>a.move==='auroraveil')?'Aurora Veil':'Defensive screen';
  if(actions.some(a=>a.kind==='weather')||field.weather)return 'Weather offense';
  if(actions.some(a=>a.kind==='pivot'))return 'Repositioning';
  if(actions.some(a=>a.kind==='speeddrop'))return 'Offensive speed control';
@@ -204,7 +204,7 @@ export function projectOpening(pair,actions,initial,success=true,pressured=false
   if(a.kind==='room'){field.room=!field.room;field.roomTurns=field.room?5:0;}
   if(a.kind==='weather'){field.weather=weatherMove[a.move];field.weatherTurns=5;}
   if(a.kind==='perish'&&pair.some((x,k)=>x.trap&&hp[k]>0)&&!field.perish){field.perish=true;field.perishTurns=4;}
-  if(a.kind==='veil'&&field.weather==='snow'){field.veil=true;field.veilTurns=m.item==='lightclay'?8:5;}
+  if(a.kind==='veil'){const turns=m.item==='lightclay'?8:5;if(a.move==='auroraveil'&&field.weather==='snow'){field.veil=true;field.veilTurns=turns;}if(a.move==='reflect')field.reflectTurns=turns;if(a.move==='lightscreen')field.lightScreenTurns=turns;}
   if(a.kind==='speeddrop'&&move?.category==='Status')field.speedControl=true;
   if(move&&move.category!=='Status'&&move.basePower>0){
    const attackBoosts={...boosts[i]};
@@ -243,6 +243,8 @@ function boardValue(pair,state){
 // All field durations are discounted by the elapsed opening turn.
 const durationShare=turns=>clamp(Math.max(0,(turns||0)-1)/PRODUCTIVE_CAPACITY.horizon);
 const mix=(a,b,t)=>a+(b-a)*t;
+// Screens do not stack with Veil; doubles mitigation is 2/3 damage.
+const screenShares=field=>[Math.max(durationShare(field.veilTurns),durationShare(field.reflectTurns)),Math.max(durationShare(field.veilTurns),durationShare(field.lightScreenTurns))];
 function productiveAttack(m,partner,boosts,weather,lock){
  let best={raw:0,priority:0,move:null},priorityRaw=0;
  for(const x of m.moves){
@@ -283,8 +285,9 @@ function capacityFor(pair,state,i){
  // Priority partially mitigates low Speed but conditional priority is not guaranteed.
  const priorityCoverage=clamp(mix(boosted.priorityRaw,weather.priorityRaw,weatherShare)/Math.max(1,currentRaw));
  speed=mix(speed,1,.20*priorityCoverage);
- const def=(m.stats.def*mult(boosts.def||0)+m.stats.spd*mult(boosts.spd||0))/2;
- const effectiveBulk=m.stats.hp*hp*def*mix(1,1.5,durationShare(field.veilTurns));
+ const [physicalScreen,specialScreen]=screenShares(field);
+ const def=(m.stats.def*mult(boosts.def||0)*mix(1,1.5,physicalScreen)+m.stats.spd*mult(boosts.spd||0)*mix(1,1.5,specialScreen))/2;
+ const effectiveBulk=m.stats.hp*hp*def;
  const survival=smooth(effectiveBulk,17000);
  const opportunities=hp>0?cfg.horizon*(.25+.75*survival)*(.35+.65*hp):0;
  const tempo=.68+.75*speed;
@@ -304,7 +307,7 @@ function capacitySnapshot(pair,state){
 function sustainedPayoff(pair,base,state,baseline=capacitySnapshot(pair,base)){
  const cfg=PRODUCTIVE_CAPACITY,now=capacitySnapshot(pair,state);
  const gain=now.total-baseline.total;
- const gainScore=1/(1+Math.exp(-(cfg.baseLogit+gain/cfg.gainScale)));
+ const gainScore=1/(1+Math.exp(-(cfg.baseLogit+gain/(gain>0?cfg.positiveGainScale:cfg.gainScale))));
  const absolute=smooth(now.total,cfg.absoluteScale);
  const value=mix(gainScore,absolute,cfg.absoluteWeight);
  // Diagnostic decomposition of the capacity delta, in the same raw units.
@@ -336,7 +339,7 @@ export function openingPlans(a,b,leadWeights=COMPONENT_WEIGHTS.lead,{all=false}=
   if(actions.every(z=>enable.has(z.kind)||z.kind==='protect'))continue;
   if(actions.some(z=>z.kind==='protect')&&!actions.some(z=>['allAdjacent','all'].includes(z.moveData?.target)||strategic.has(z.kind)))continue;
   if(actions.some(z=>z.kind==='perish')&&!pair.some(m=>m.trap))continue;
-  if(actions.some(z=>z.kind==='veil')&&initial.weather!=='snow'&&!actions.some(z=>z.move==='snowscape'))continue;
+  if(actions.some(z=>z.move==='auroraveil')&&initial.weather!=='snow'&&!actions.some(z=>z.move==='snowscape'))continue;
   if(actions.some(z=>z.kind==='weather'&&weatherMove[z.move]===initial.weather))continue;
   const reliabilityInfo=setupReliability(pair,actions,initial),reliability=reliabilityInfo.value,isSetup=main.length>0;
   const states=[projectOpening(pair,actions,initial,true,false),projectOpening(pair,actions,initial,true,true),projectOpening(pair,actions,initial,false,true)];
@@ -344,15 +347,19 @@ export function openingPlans(a,b,leadWeights=COMPONENT_WEIGHTS.lead,{all=false}=
   states.forEach((s,i)=>{s.probability=outcomeProbabilities[i];s.value=boardValue(pair,s);s.outcome=['successful','pressured','disrupted'][i];});
   const expected=states.reduce((n,s)=>n+s.value*s.probability,0),delta=states[0].value-baseValue;
   const immediate=mean(states[0].actionOffense),intrinsic=.65*Math.max(a.power,b.power)+.35*Math.min(a.power,b.power);
-  const offenseScore=.65*immediate+.35*intrinsic;
+  const immediateOffense=.65*immediate+.35*intrinsic;
   states.forEach(s=>{s.productiveCapacity=sustainedPayoff(pair,base,s,baseline);s.stability=boardStability(pair,s,base);});
+  // Bounded credit for deliberate offensive investment, weighted by outcomes.
+  // No credit for passive setup, unsuitable attack boosts or incidental item boosts.
+  const setupOffenseCredit=PRODUCTIVE_CAPACITY.offensiveSetupCredit*states.reduce((n,s)=>n+s.probability*mean(s.productiveCapacity.beneficiaries.filter((b,i)=>actions[i].kind==='setup'&&b.personalSetup&&b.rawBoostGain>0).map(b=>smooth(b.rawBoostGain,PRODUCTIVE_CAPACITY.offensiveSetupScale))),0);
+  const offenseScore=clamp(immediateOffense+Math.min(setupOffenseCredit,.65*(1-immediate)));
   const payoff=states[0].productiveCapacity;
   const continuation=states.reduce((n,s)=>n+s.probability*s.productiveCapacity.value,0);
   const stability=states.reduce((n,s)=>n+s.probability*s.stability,0);
   const board=PRODUCTIVE_CAPACITY.stabilityWeight*stability+PRODUCTIVE_CAPACITY.capacityWeight*continuation;
   const safety=clamp(.60*mean(pair.map(m=>m.bulk))+.20*Number(pair.some(m=>m.guard))+.10*Number(pair.some(m=>m.sash))+.10*Number(actions.some(z=>z.kind==='redirect'||z.kind==='fakeout')));
   const components={offense:offenseScore,board,reliability,safety};
-  plans.push({name:planName(actions,states[0].field),actions:actions.map(z=>({kind:z.kind,move:z.move})),states,components,lead:weighted(components,leadWeights),baseValue,delta,continuation,stability,payoff,reliabilityInfo,expectedBoard:expected,setup:isSetup});
+  plans.push({name:planName(actions,states[0].field),actions:actions.map(z=>({kind:z.kind,move:z.move})),states,components,lead:weighted(components,leadWeights),baseValue,delta,continuation,stability,payoff,reliabilityInfo,expectedBoard:expected,setup:isSetup,immediateOffense,setupOffenseCredit});
  }
  // Keep the best opening of each mode, then fill to six, so an alternative
  // setup mode is not prematurely excluded by a similar attacking plan.
@@ -365,6 +372,15 @@ export function openingPlans(a,b,leadWeights=COMPONENT_WEIGHTS.lead,{all=false}=
 }
 // Value a reserve's marginal entry benefit and delayed action options
 // against the current own board. No opponent-specific counter is assumed.
+// Analytical reserve entry opportunity; no simulated switch or second turn.
+function reserveScreenGain(m,pair,state){
+ const field=state.field;if(!screenShares(field).some(x=>x>0))return 0;
+ const next={...field};for(const key of ['veilTurns','reflectTurns','lightScreenTurns','weatherTurns','tailwindTurns','roomTurns'])next[key]=Math.max(0,(next[key]||0)-1);
+ const plain={...next,veilTurns:0,reflectTurns:0,lightScreenTurns:0};
+ const fresh={field:next,hp:[1,1],boosts:[{},{}],locks:[null,null],unburden:[false,false]};
+ const gains=pair.map(partner=>Math.max(0,capacityFor([m,partner],fresh,0).capacity-capacityFor([m,partner],{...fresh,field:plain},0).capacity));
+ return PRODUCTIVE_CAPACITY.screenEntryShare*mean(gains);
+}
 function reserveForState(m,pair,state){
  const field=state.field,boosted=pair.map((p,i)=>Object.values(state.boosts[i]).some(n=>n>0)?1:0);
  const carry=pair.map((p,i)=>state.offense[i]*(.7+.3*boosted[i])*(.65+.35*state.hp[i]));
@@ -378,18 +394,19 @@ function reserveForState(m,pair,state){
  const defensiveField=Number(m.veil&&(m.weatherEntry==='snow'||field.weather==='snow')||m.moves.some(x=>['reflect','lightscreen'].includes(x.id)));
  const protection=smooth(.30*allyHealing+.28*Number(m.redirect)+.22*Number(priorityGuard(m.ability))+.20*Number(m.ability==='intimidate')+.18*defensiveField+.12*Number(m.fake||m.moves.some(x=>x.id==='encore')),.60);
  const carrySupport=PRODUCTIVE_CAPACITY.carrySupport*carryInvestment*protection;
- const support=clamp(.25+entry+.65*delayed+carrySupport);
+ const screenCapacityGain=reserveScreenGain(m,pair,state),screenPreservation=smooth(screenCapacityGain,PRODUCTIVE_CAPACITY.screenGainScale);
+ const support=clamp(.25+entry+.65*delayed+carrySupport+.25*screenPreservation);
  const nextField={...field,weather:m.weatherEntry||field.weather};
  const pressure=offense(m,{},nextField.weather);
  const offenseValue=clamp(.65*pressure+.35*mobility(m,nextField,{},false));
- const defense=clamp(.70*m.bulk+.15*Number(m.guard)+.15*Number(m.ability==='intimidate'||priorityGuard(m.ability)||m.redirect));
+ const defense=clamp(.70*m.bulk+.15*Number(m.guard)+.15*Number(m.ability==='intimidate'||priorityGuard(m.ability)||m.redirect)+.25*screenPreservation);
  const alternate=clamp(.30*m.power+.22*Number(m.room&&!field.room||m.tailwind&&!field.tailwind)+.18*Number(m.weatherEntry&&m.weatherEntry!==field.weather)+.14*Number(m.setup)+.12*Number(m.priority)+.10*Number(m.soundproof&&field.perish));
- const sustain=clamp(.20+(.26+.10*Number(locked))*Number(m.pivot)+.22*Number(m.heal)+.17*Number(m.ability==='hospitality')+.15*Number(m.guard));
- return {support,offense:offenseValue,defense,alternative:alternate,sustain,entry,delayed,carryInvestment,carrySupport};
+ const sustain=clamp(.20+(.26+.10*Number(locked))*Number(m.pivot)+.22*Number(m.heal)+.17*Number(m.ability==='hospitality')+.15*Number(m.guard)+.15*screenPreservation);
+ return {support,offense:offenseValue,defense,alternative:alternate,sustain,entry,delayed,carryInvestment,carrySupport,screenCapacityGain,screenPreservation};
 }
 export function evaluateReserves(pair,reserves,plan,weights=COMPONENT_WEIGHTS.reserve){
  validateWeights(weights,COMPONENT_WEIGHTS.reserve);
- const values={support:0,offense:0,defense:0,alternative:0,sustain:0,entry:0,delayed:0,carryInvestment:0,carrySupport:0};
+ const values={support:0,offense:0,defense:0,alternative:0,sustain:0,entry:0,delayed:0,carryInvestment:0,carrySupport:0,screenCapacityGain:0,screenPreservation:0};
  for(const state of plan.states){const rs=reserves.map(m=>reserveForState(m,pair,state));
   for(const k of Object.keys(values)){const a=rs[0][k],b=rs[1][k];values[k]+=state.probability*((k==='support'||k==='offense'||k==='alternative')?.65*Math.max(a,b)+.35*Math.min(a,b):mean([a,b]));}
  }
@@ -398,13 +415,27 @@ export function evaluateReserves(pair,reserves,plan,weights=COMPONENT_WEIGHTS.re
  if(trapChance>0){values.support=clamp(values.support+trapChance*(.14*Number(reserves.some(m=>m.soundproof))+.12*Number(reserves.some(m=>m.pivot||m.heal))));}
  return {score:weighted(values,weights),components:values};
 }
+// Conditional plan probabilities are diagnostics, not runtime action selection.
+export function openingCategory(p){
+ if(p.actions.some(a=>a.kind==='veil'))return 'defensiveSetup';
+ if(p.actions.some(a=>a.kind==='setup'))return p.setupOffenseCredit>0?'offensiveSetup':p.payoff?.durability>0?'defensiveSetup':'otherSetup';
+ if(p.actions.some(a=>['tailwind','room','weather'].includes(a.kind)))return 'fieldSetup';
+ if(p.actions.every(a=>['attack','speeddrop','pivot'].includes(a.kind)&&!['thunderwave','stringshot','partingshot','chillyreception','batonpass'].includes(a.move)))return 'doubleAttack';
+ return 'other';
+}
+export function openingDiagnostics(candidates,temperature=.018){
+ const max=Math.max(...candidates.map(c=>c.finalScore)),weights=candidates.map(c=>Math.exp((c.finalScore-max)/temperature)),total=weights.reduce((a,b)=>a+b,0),bestByCategory={};
+ const plans=candidates.map((c,i)=>{const p=c.plan,category=openingCategory(p),score=c.finalScore,entry={category,actions:p.actions,score,conditionalProbability:weights[i]/total,immediateOffense:p.immediateOffense??p.components.offense,setupOffenseCredit:p.setupOffenseCredit||0,outcomes:p.states.map(s=>({outcome:s.outcome,probability:s.probability,capacityGain:s.productiveCapacity?.gain??0,capacityValue:s.productiveCapacity?.value??0,weightedCapacity:(s.productiveCapacity?.value??0)*s.probability}))};if(!bestByCategory[category]||score>bestByCategory[category].score)bestByCategory[category]={actions:p.actions,score};return entry;});
+ const gap=k=>bestByCategory[k]&&bestByCategory.doubleAttack?bestByCategory[k].score-bestByCategory.doubleAttack.score:null;
+ return {plans,bestByCategory,gaps:{offensiveSetup:gap('offensiveSetup'),defensiveSetup:gap('defensiveSetup')}};
+}
 export function rankOwnTeam(sets,dex,opts={}){
  const selection=rating(opts.selection??20),personality=previewPersonality(opts),cw=personality.weights;
  if(sets.length!==6)throw Error('Own preview requires six registered sets');
  const mons=describeTeam(sets,dex),pairs=new Map(),openings=new Map(),pair=(i,j)=>{const key=[i,j].sort().join(',');if(!pairs.has(key))pairs.set(key,pairValue(mons[i],mons[j]));return pairs.get(key);};
  const rows=[];
  for(let i=0;i<6;i++)for(let j=i+1;j<6;j++){
-  const pairKey=i+','+j,leadMons=[mons[i],mons[j]],plans=openingPlans(...leadMons,cw.lead);openings.set(pairKey,plans);
+  const pairKey=i+','+j,leadMons=[mons[i],mons[j]],plans=openingPlans(...leadMons,cw.lead),diagnosticPlans=opts.allPlanDiagnostics?openingPlans(...leadMons,cw.lead,{all:true}):plans;openings.set(pairKey,plans);
   for(let k=0;k<6;k++)for(let l=k+1;l<6;l++){
    if(new Set([i,j,k,l]).size!==4)continue;
    const [a,b,c,d]=[i,j,k,l].map(x=>mons[x]),four=[a,b,c,d],leadPair=pair(i,j);
@@ -414,7 +445,7 @@ export function rankOwnTeam(sets,dex,opts={}){
    const synergyParts={leadPair:leadPair.score,links:link,reservePair:pair(k,l).score,diversity,mega:megaValue};
    const synergy=clamp(weighted(synergyParts,COMPONENT_WEIGHTS.synergy)-.08*Math.max(0,megaCount-1));
    const pressure=.65*Math.max(a.power,b.power)+.35*Math.min(a.power,b.power);
-   const candidates=plans.map(plan=>{
+   const scorePlan=plan=>{
     const res=evaluateReserves(leadMons,[c,d],plan,cw.reserve),components={lead:plan.lead,synergy,reserve:res.score};
     const score=weighted(components,OWN_PREVIEW_WEIGHTS),confidence=clamp((selection-1)/19);
     const basic=.50*pressure+.30*mean(four.map(x=>x.power))+.20*mean(four.map(x=>x.bulk));
@@ -422,9 +453,10 @@ export function rankOwnTeam(sets,dex,opts={}){
     const styleDelta=score-neutralScore;
     const adjusted=confidence*score+(1-confidence)*(basic+styleDelta);
     return {plan,res,components,score,finalScore:adjusted,basic,confidence,styleDelta};
-   }).sort((a,b)=>b.finalScore-a.finalScore);
-   const best=candidates[0];
-   rows.push({slots:[i,j,k,l],actionId:'team '+[i,j,k,l].map(x=>x+1).join(''),lead:[a.name,b.name],reserve:[c.name,d.name],components:best.components,score:best.score,finalScore:best.finalScore,openingPlan:best.plan,details:{pressure,leadPair:leadPair.details,link,diversity,megaCount,synergy:synergyParts,reserve:best.res.components,alternativePlans:candidates.filter(x=>x!==best).map(x=>({name:x.plan.name,actions:x.plan.actions,score:x.finalScore,components:x.components,leadComponents:x.plan.components,payoff:x.plan.payoff,reliabilityInfo:x.plan.reliabilityInfo,continuation:x.plan.continuation,reserveComponents:x.res.components}))}});
+   };
+   const candidates=plans.map(scorePlan).sort((a,b)=>b.finalScore-a.finalScore);
+   const best=candidates[0],diagnosticCandidates=diagnosticPlans===plans?candidates:diagnosticPlans.map(scorePlan).sort((a,b)=>b.finalScore-a.finalScore);
+   rows.push({slots:[i,j,k,l],actionId:'team '+[i,j,k,l].map(x=>x+1).join(''),lead:[a.name,b.name],reserve:[c.name,d.name],components:best.components,score:best.score,finalScore:best.finalScore,openingPlan:best.plan,details:{openingDiagnostics:{...openingDiagnostics(diagnosticCandidates,.018+.035*(1-clamp((selection-1)/19))),scope:opts.allPlanDiagnostics?'all enumerated plans; diagnostic only':'shortlisted plans; diagnostic only'},pressure,leadPair:leadPair.details,link,diversity,megaCount,synergy:synergyParts,reserve:best.res.components,alternativePlans:candidates.filter(x=>x!==best).map(x=>({name:x.plan.name,actions:x.plan.actions,score:x.finalScore,components:x.components,leadComponents:x.plan.components,payoff:x.plan.payoff,reliabilityInfo:x.plan.reliabilityInfo,continuation:x.plan.continuation,reserveComponents:x.res.components}))}});
   }
  }
  rows.sort((a,b)=>b.finalScore-a.finalScore||a.actionId.localeCompare(b.actionId));

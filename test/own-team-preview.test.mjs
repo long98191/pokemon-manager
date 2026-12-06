@@ -53,3 +53,31 @@ test('carry support only rewards actual successful setup and suitable reserves',
 test('setup preference increases relative setup utility while aggression favors immediate damage',()=>{const gap=opts=>getPlan(roles[0],roles[2],'dragondance','fakeout',opts).lead-getPlan(roles[0],roles[2],'flareblitz','closecombat',opts).lead;assert.ok(gap({setup:20})>gap({setup:1}));assert.ok(gap({aggression:20})<gap({aggression:1}));});
 test('Clangorous Soul pays HP cost and retains multiple productive boosts',()=>{const [m]=describeTeam([make('Carry','Pressure',['Flare Blitz','Clangorous Soul'])],battleDex);const p=getPlan(m,roles[1],'clangoroussoul','ragepowder');close(p.states[0].hp[0],2/3);assert.ok(p.payoff.beneficiaries[0].rawBoostGain>0);assert.ok(p.states[0].boosts[0].spd===1);});
 test('Aurora Veil payoff depends on actual bulk and duration, not a fixed special constant',()=>{const [a,b,c]=describeTeam([make('Snow','Snow Warning',['Aurora Veil','Blizzard']),{...make('Clay','Snow Warning',['Aurora Veil','Blizzard']),item:'Light Clay'},make('Partner','Pressure',['Tackle'])],battleDex);const p=getPlan(a,c,'auroraveil','tackle'),q=getPlan(b,c,'auroraveil','tackle'),n=getPlan(a,c,'blizzard','tackle');assert.equal(p.payoff.special,0);assert.ok(p.payoff.beneficiaries[0].effectiveBulk>n.payoff.beneficiaries[0].effectiveBulk);assert.ok(p.payoff.durability>0);assert.ok(q.payoff.durability>=p.payoff.durability);});
+
+
+test('offensive setup credit is bounded and absent for unsuitable or incidental boosts',()=>{
+ const [special]=describeTeam([make('Special','Pressure',['Psychic','Swords Dance'])],battleDex);
+ const p=getPlan(roles[0],roles[2],'dragondance','fakeout'),q=getPlan(special,roles[2],'swordsdance','fakeout'),a=getPlan(roles[0],roles[2],'flareblitz','closecombat');
+ assert.ok(p.setupOffenseCredit>0&&p.components.offense>p.immediateOffense);close(q.setupOffenseCredit,0);close(a.setupOffenseCredit,0);
+ assert.ok(p.setupOffenseCredit<=PRODUCTIVE_CAPACITY.offensiveSetupCredit*p.components.reliability);
+});
+test('Reflect and Light Screen work without snow and preserve reserve capacity only when active',()=>{
+ const [r,l]=describeTeam([make('Reflect','Pressure',['Reflect','Tackle']),make('Light','Pressure',['Light Screen','Tackle'])],battleDex);
+ const pair=[r,roles[2]],p=getPlan(...pair,'reflect','fakeout'),q=getPlan(l,roles[2],'lightscreen','fakeout'),a=getPlan(...pair,'tackle','closecombat'),res=[roles[0],roles[4]];
+ assert.equal(p.states[0].field.reflectTurns,5);assert.equal(q.states[0].field.lightScreenTurns,5);
+ assert.ok(p.payoff.durability>0&&q.payoff.durability>0);
+ const screened=evaluateReserves(pair,res,p),unscreened=evaluateReserves(pair,res,a);
+ assert.ok(screened.components.screenCapacityGain>0&&screened.components.screenPreservation>0);close(unscreened.components.screenPreservation,0);
+ const disrupted={...p,states:[{...p.states[2],probability:1}]};close(evaluateReserves(pair,res,disrupted).components.screenPreservation,0);
+});
+test('Light Clay extends reserve protection and Veil still requires snow',()=>{
+ const [normal,clay,noSnow]=describeTeam([make('Snow','Snow Warning',['Aurora Veil','Blizzard']),{...make('Clay','Snow Warning',['Aurora Veil','Blizzard']),item:'Light Clay'},make('NoSnow','Pressure',['Aurora Veil','Tackle'])],battleDex);
+ const p=getPlan(normal,roles[2],'auroraveil','fakeout'),q=getPlan(clay,roles[2],'auroraveil','fakeout'),res=[roles[0],roles[4]];
+ assert.ok(evaluateReserves([clay,roles[2]],res,q).components.screenCapacityGain>=evaluateReserves([normal,roles[2]],res,p).components.screenCapacityGain);
+ assert.ok(!openingPlans(noSnow,roles[2],undefined,{all:true}).some(p=>p.actions.some(a=>a.move==='auroraveil')));
+});
+test('all-plan diagnostics normalize without changing runtime selection',()=>{
+ const team=[make('Carry','Pressure',['Flare Blitz','Dragon Dance']),make('Redirect','Hospitality',['Rage Powder','Matcha Gotcha']),make('Disrupt','Pressure',['Fake Out','Close Combat']),...sets.slice(3)];
+ const a=rankOwnTeam(team,battleDex),b=rankOwnTeam(team,battleDex,{allPlanDiagnostics:true});
+ for(let i=0;i<a.rows.length;i++){close(a.rows[i].probability,b.rows[i].probability);assert.equal(a.rows[i].actionId,b.rows[i].actionId);const d=b.rows[i].details.openingDiagnostics;close(d.plans.reduce((n,p)=>n+p.conditionalProbability,0),1);assert.ok(d.plans.every(p=>Number.isFinite(p.score)));}
+});

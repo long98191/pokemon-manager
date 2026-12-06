@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.4.1.6
+- Calibrate positive capacity gains and credit useful offensive setup without changing personality weights.
+- Model duration-limited reserve capacity preserved by Aurora Veil, Reflect and Light Screen.
+- Add conditional plan diagnostics, strategy gaps and outcome contributions; actual configuration policy remains max-shortlisted-plan.
+- Freeze 6.4.1.5 control and extend controlled setup fixtures and regression tests.
+
 ## v0.2.0-beta.2-alpha.6.4.1.5
 - Evaluate uncompressed setup gains through beneficiary-specific productive capacity and persistence.
 - Replace fixed field setup bonuses with duration, speed, bulk and trapping estimates.
