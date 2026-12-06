@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.4.1.6 maintenance
+- Remove frozen own-preview v3, v5 and v6 evaluator copies and historical comparison runs from current preview benchmarks; preserve the live own-plan-7 evaluator and regression tests.
+- Default personality reports to compact per-configuration diagnostics; retain full detail via --full.
+- Consolidate preview documentation and ignore generated preview benchmark JSON files.
+
 ## v0.2.0-beta.2-alpha.6.4.1.6
 - Calibrate positive capacity gains and credit useful offensive setup without changing personality weights.
 - Model duration-limited reserve capacity preserved by Aurora Veil, Reflect and Light Screen.

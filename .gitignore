@@ -6,3 +6,8 @@ saves/
 !.env.example
 npm-debug.log*
 .DS_Store
+
+# Generated team-preview benchmark reports
+/alpha*-preview*.json
+/alpha*-personality*.json
+/alpha*-setup*.json
