@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.4.2.1.1
+- Correct opponent-aware softmax temperature to preserve own-team distribution with constant matchup utility.
+- Infer preview-only spreads from public damaging categories, setup, support roles and effective Mega forms; preserve disclosed full sheets.
+- Benchmark predicted skill 10/15/20, entropy and exact-set reference similarity, genuine opponent-specific TV, constant-matchup control, component ablations and 300 unique cold-cache roster pairs.
+- Retain provisional influence anchors, default prediction skill, matchup weights, own-plan-7 and battle-turn AI; no new dependencies.
+
 ## v0.2.0-beta.2-alpha.6.4.2.1
 - Add public-only opponent profiling and independent own-plan-7 prediction with neutral attributes.
 - Add fast type-based directional matchup, lead/bring marginal aggregation, and Prediction Tendency-dependent opponent weighting.
