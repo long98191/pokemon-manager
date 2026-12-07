@@ -1,6 +1,7 @@
 # Changelog
 
 ### Benchmark maintenance (Alpha.6.4.2.1.1)
+- Permanently correct the shared preview fixtures: Logane Floette registers Floette-Eternal with Flower Veil and Floettite; UB_Slow Perish Incineroar holds Shuca Berry, retaining Kingambit's Chople Berry. Original Poképaste references and all other set data are preserved.
 - Add six-roster cross-battle Team Selection skill competition, balanced four-game seed blocks, compact selected native/expert diagnostics, checkpoint/resume and optional worker threads. Validate fixtures before execution; known fixture repairs require explicit opt-in. Runtime AI unchanged.
 
 ## v0.2.0-beta.2-alpha.6.4.2.1.1

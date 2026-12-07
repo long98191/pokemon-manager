@@ -401,10 +401,10 @@
         "level": 50
       },
       {
-        "species": "Floette-Mega",
-        "name": "Floette-Mega",
+        "species": "Floette-Eternal",
+        "name": "Floette-Eternal",
         "item": "Floettite",
-        "ability": "Fairy Aura",
+        "ability": "Flower Veil",
         "nature": "Modest",
         "evs": {
           "hp": 16,
@@ -631,7 +631,7 @@
       {
         "species": "Incineroar",
         "name": "Incineroar",
-        "item": "Chople Berry",
+        "item": "Shuca Berry",
         "ability": "Intimidate",
         "nature": "Careful",
         "evs": {

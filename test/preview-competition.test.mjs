@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {hash,rng} from '../src/util.mjs';
 import {parseCompetitionArgs,makeBlocks,canonicalAction,compactDistribution,scoreChoice,summarizeCompetition} from '../scripts/preview-competition-core.mjs';
@@ -24,4 +25,14 @@ test('common expert scores and regret are independent of native selection rating
  const native={rows:[{actionId:'a',finalScore:.7},{actionId:'b',finalScore:.6}],expectedOwn:.5,expectedMatchup:.5,expectedUtility:.65};
  const expert={rows:[{actionId:'b',finalScore:.8},{actionId:'a',finalScore:.5}]},r=scoreChoice(native,expert,'a');
  assert.equal(r.native.rank,1);assert.equal(r.expert.rank,2);assert.ok(Math.abs(r.expert.regret-.3)<1e-12);assert.throws(()=>scoreChoice(native,expert,'c'));
+});
+
+test('shared competition fixtures retain the approved Floette and Perish corrections',()=>{
+ const teams=JSON.parse(readFileSync(new URL('./fixtures/own-preview-teams.json',import.meta.url),'utf8'));
+ assert.equal(teams.length,6);
+ const floette=teams.find(t=>t.title==='Logane Floette').sets.find(s=>s.species==='Floette-Eternal');
+ assert.equal(floette.name,'Floette-Eternal');assert.equal(floette.ability,'Flower Veil');assert.equal(floette.item,'Floettite');
+ const perish=teams.find(t=>t.title==='UB_Slow Perish').sets;
+ assert.equal(perish.find(s=>s.species==='Incineroar').item,'Shuca Berry');assert.equal(perish.find(s=>s.species==='Kingambit').item,'Chople Berry');
+ for(const t of teams){assert.equal(t.sets.length,6);assert.equal(new Set(t.sets.map(s=>s.item)).size,6);}
 });
