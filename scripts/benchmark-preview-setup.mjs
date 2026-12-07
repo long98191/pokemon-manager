@@ -1,16 +1,15 @@
 import {readFileSync,writeFileSync} from 'node:fs';
+import {previewBenchmarkTeams} from './preview-benchmark-rosters.mjs';
 import {championsDex} from '../src/teams/champions-engine.mjs';
 import * as current from '../src/ai/own-team-preview.mjs';
 const argv=process.argv.slice(2);
 if(argv.length&&(argv.length!==2||argv[0]!=='--out'||!argv[1]||argv[1].startsWith('--')))throw Error('Usage: --out filename.json');
-const teams=JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8'));
+const teams=previewBenchmarkTeams(JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8')));
 const clone=x=>JSON.parse(JSON.stringify(x));
-const char=teams[1].sets,perish=teams[5].sets;
+const char=teams.find(t=>t.title==='TrnrRod Charizard X').sets;
 const cases=[
  {name:'Dragon Dance + Fake Out',sets:[char[0],char[4],char[3],char[5]],setup:'dragondance',helper:'fakeout'},
  {name:'Dragon Dance + redirection',sets:[char[0],char[3],char[4],char[5]],setup:'dragondance',helper:'ragepowder'},
- {name:'Clangorous Soul + redirection',sets:[perish[5],perish[2],perish[0],perish[3]],setup:'clangoroussoul',helper:'ragepowder'},
- {name:'Clangorous Soul + Fake Out',sets:[perish[5],perish[0],perish[2],perish[3]],setup:'clangoroussoul',helper:'fakeout'},
  {name:'Swords Dance + Fake Out',sets:[{...clone(char[1]),moves:['Kowtow Cleave','Iron Head','Sucker Punch','Swords Dance']},char[4],char[3],char[5]],setup:'swordsdance',helper:'fakeout'},
  {name:'Nasty Plot + Fake Out',sets:[{...clone(char[2]),moves:['Hydro Pump','Thunderbolt','Nasty Plot','Protect']},char[4],char[3],char[5]],setup:'nastyplot',helper:'fakeout'},
  {name:'Unsuitable physical boost on special attacker (negative control)',sets:[{...clone(char[2]),moves:['Hydro Pump','Thunderbolt','Swords Dance','Protect']},char[4],char[3],char[5]],setup:'swordsdance',helper:'fakeout',synthetic:true},

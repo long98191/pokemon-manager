@@ -4,7 +4,7 @@ import {rankOwnTeam,chooseOwnPreview,describeTeam} from '../src/ai/own-team-prev
 import {publicSheet} from '../src/ai/doubles-knowledge.mjs';
 import {publicPreviewRoster,inferOpponentSets,inferPreviewSpread} from '../src/ai/opponent-team-profile.mjs';
 import {fastPair,buildFastMatchupMatrix,opponentMarginals,prepareLeadMatchups,fastConfigurationMatchup} from '../src/ai/preview-matchup-fast.mjs';
-import {rankOpponentAwarePreview,chooseOpponentAwarePreview,opponentInfluence,ownPreviewOptions,blendPreviewRows,clearOpponentPreviewCaches} from '../src/ai/opponent-aware-preview.mjs';
+import {rankOpponentAwarePreview,chooseOpponentAwarePreview,opponentInfluence,ownPreviewOptions,blendPreviewRows,clearOpponentPreviewCaches,resolveMatchupWeights} from '../src/ai/opponent-aware-preview.mjs';
 const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const types=['Fire','Water','Grass','Electric','Ground','Flying','Normal','Ghost'];
 const table={Fire:{Water:1,Fire:2,Grass:2,Ground:1},Water:{Electric:1,Grass:1,Fire:2,Water:2},Grass:{Fire:1,Flying:1,Water:2,Ground:2,Grass:2},Electric:{Ground:1,Electric:2},Ground:{Water:1,Grass:1,Electric:3},Flying:{Ground:3,Electric:1},Ghost:{Normal:3,Ghost:1},Normal:{Ghost:3}};
@@ -75,4 +75,17 @@ test('prediction skill override separates prediction and final cache keys; expli
  clearOpponentPreviewCaches(dex);const x=chooseOpponentAwarePreview({...input,opponentSelection:10}),y=chooseOpponentAwarePreview({...input,opponentSelection:20}),z=chooseOpponentAwarePreview({...input,opponentSelection:20});
  assert.equal(x.cacheHit,false);assert.equal(y.cacheHit,false);assert.equal(z.cacheHit,true);assert.equal(y.actionId,z.actionId);assert.equal(y.opponent.selection,20);
  clearOpponentPreviewCaches(dex);assert.deepEqual(byId(rank(10,{opponentSelection:10})),byId(a));
+});
+
+test('benchmark weight override changes only matchup blend and separates chooser caches',()=>{
+ const custom={lead:.45,offense:.35,defense:.20,speed:0},current={lead:.40,offense:.25,defense:.25,speed:.10},a=rank(10),b=rank(10,{matchupWeights:custom});
+ assert.deepEqual(byId(a),byId(rank(10,{matchupWeights:current})));
+ assert.deepEqual(a.opponent,b.opponent);assert.deepEqual(a.matrix,b.matrix);
+ const rows=new Map(a.rows.map(r=>[r.actionId,r]));
+ for(const r of b.rows){const old=rows.get(r.actionId);assert.equal(r.ownScore,old.ownScore);assert.deepEqual(r.openingPlan,old.openingPlan);assert.deepEqual(r.matchupComponents,old.matchupComponents);close(r.matchupScore,Object.entries(custom).reduce((n,[k,w])=>n+w*r.matchupComponents[k],0));}
+ assert.notDeepEqual(byId(a),byId(b));close(b.rows.reduce((n,r)=>n+r.probability,0),1);
+ const input={sets:own,view:view(enemy),dex,profile:profile(10),actions:a.rows.map(r=>({id:r.actionId,slots:r.slots})),r:()=>.5,diagnostics:true};
+ clearOpponentPreviewCaches(dex);const x=chooseOpponentAwarePreview(input),y=chooseOpponentAwarePreview({...input,matchupWeights:custom}),z=chooseOpponentAwarePreview({...input,matchupWeights:custom}),w=chooseOpponentAwarePreview(input);
+ assert.equal(x.cacheHit,false);assert.equal(y.cacheHit,false);assert.equal(z.cacheHit,true);assert.equal(w.cacheHit,true);assert.equal(x.actionId,w.actionId);assert.equal(y.actionId,z.actionId);assert.deepEqual(y.matchupWeights,custom);
+ for(const bad of [{lead:1},{lead:.4,offense:.25,defense:.25,speed:.2},{lead:.4,offense:.25,defense:.45,speed:-.1}])assert.throws(()=>resolveMatchupWeights(bad));
 });

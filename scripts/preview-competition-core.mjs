@@ -1,19 +1,28 @@
 // Pure scheduling, scoring and reporting helpers for the cross-roster benchmark.
-export const BENCHMARK_REVISION='preview-competition-1';
+export const BENCHMARK_REVISION='preview-competition-2';
+export const WEIGHT_PROFILES=Object.freeze(Object.fromEntries(Object.entries({
+ current:{lead:.40,offense:.25,defense:.25,speed:.10},
+ 'reduced-speed':{lead:.40,offense:.30,defense:.25,speed:.05},
+ 'offensive-emphasis':{lead:.40,offense:.40,defense:.15,speed:.05},
+ 'lead-emphasis':{lead:.50,offense:.30,defense:.15,speed:.05},
+ 'no-speed':{lead:.45,offense:.35,defense:.20,speed:0}
+}).map(([k,v])=>[k,Object.freeze(v)])));
+
 export function parseCompetitionArgs(args){
- const defaults={'games-per-matchup':100,'selection-test':20,'selection-control':1,'battle-attributes':12,personality:10,'prediction-tendency':null,'opponent-selection':10,seed:2027,workers:1,out:'alpha64211-preview-competition.json'};
+ const defaults={'games-per-matchup':100,'selection-test':20,'selection-control':1,'battle-attributes':12,personality:10,'prediction-tendency':null,'opponent-selection':10,seed:2027,workers:1,'weights-test':'current','weights-control':'current',out:'alpha64212-preview-competition.json'};
  const flags=new Set(['resume','repair-fixtures','validate-only']),seen=new Set(),o={...defaults};
  for(let i=0;i<args.length;i++){
   const k=args[i].startsWith('--')?args[i].slice(2):'';if(!k||(!Object.hasOwn(defaults,k)&&!flags.has(k)))throw Error('Unknown option '+args[i]);
   if(seen.has(k))throw Error('Duplicate option --'+k);seen.add(k);
   if(flags.has(k)){o[k]=true;continue;}
   const v=args[++i];if(!v||v.startsWith('--'))throw Error('Missing value --'+k);
-  if(k==='out'){o[k]=v;continue;}
+  if(k==='out'||k==='weights-test'||k==='weights-control'){o[k]=v;continue;}
   if(!/^\d+$/.test(v))throw Error('Invalid integer --'+k);o[k]=Number(v);
  }
  o['prediction-tendency']??=o.personality;
  for(const k of ['selection-test','selection-control','battle-attributes','personality','prediction-tendency','opponent-selection'])if(o[k]<1||o[k]>20)throw Error('Rating out of range --'+k);
- if(o['selection-test']<=o['selection-control'])throw Error('Testing skill must exceed control skill');
+ for(const k of ['weights-test','weights-control'])if(!Object.hasOwn(WEIGHT_PROFILES,o[k]))throw Error('Unknown weight profile --'+k+': '+o[k]);
+ if(o['selection-test']<o['selection-control']||(o['selection-test']===o['selection-control']&&o['weights-test']===o['weights-control']))throw Error('Testing skill must exceed control skill, or equal skills must use different weight profiles');
  if(o['games-per-matchup']<2||o['games-per-matchup']>10000||o['games-per-matchup']%2)throw Error('Games per directional matchup must be even (2..10000)');
  if(o.seed>0xffffffff||o.workers<1||o.workers>32)throw Error('Seed or worker count out of range');
  return o;

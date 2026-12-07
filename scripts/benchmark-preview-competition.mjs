@@ -10,7 +10,8 @@ import {publicSheet} from '../src/ai/doubles-knowledge.mjs';
 import {BATTLING_ATTRIBUTES,PERSONALITY_ATTRIBUTES,normalizeBattlerProfile} from '../src/ai/battler-profile.mjs';
 import {rankOpponentAwarePreview,chooseOpponentAwarePreview,OPPONENT_PREVIEW_REVISION} from '../src/ai/opponent-aware-preview.mjs';
 import {hash,rng} from '../src/util.mjs';
-import {BENCHMARK_REVISION,parseCompetitionArgs,makeBlocks,canonicalAction,compactDistribution,scoreChoice,summarizeCompetition} from './preview-competition-core.mjs';
+import {previewBenchmarkTeams,PREVIEW_EXCLUDED_ROSTERS} from './preview-benchmark-rosters.mjs';
+import {BENCHMARK_REVISION,WEIGHT_PROFILES,parseCompetitionArgs,makeBlocks,canonicalAction,compactDistribution,scoreChoice,summarizeCompetition} from './preview-competition-core.mjs';
 const VERSION='0.2.0-beta.2-alpha.6.4.2.1.1',clone=x=>JSON.parse(JSON.stringify(x)),id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 function profile(o,selection){
@@ -58,7 +59,7 @@ function prepareTeam(t,repair){
 function loadTeams(o){
  const raw=JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8'));
  if(raw.length!==6||new Set(raw.map(t=>t.title)).size!==6)throw Error('Expected the six unique preview fixture rosters');
- const checked=raw.map(t=>({title:t.title,...prepareTeam(t,!!o['repair-fixtures'])}));
+ const checked=previewBenchmarkTeams(raw).map(t=>({title:t.title,...prepareTeam(t,!!o['repair-fixtures'])}));
  for(const t of checked){if(t.result)console.error('Validated '+t.title+(t.result.changes.length?' (explicit repairs: '+JSON.stringify(t.result.changes)+')':''));else console.error('Invalid '+t.title+': '+JSON.stringify(t.attempts));}
  if(checked.some(t=>!t.result))throw Error('Fixture preflight failed. No battles started. Review validator errors; --repair-fixtures permits only the documented known repairs.');
  return checked.map(t=>t.result);
@@ -67,8 +68,8 @@ function runner(teams,o){
  const ratings={test:o['selection-test'],control:o['selection-control']},profiles={test:profile(o,ratings.test),control:profile(o,ratings.control),expert:profile(o,20)},turnProfile=profile(o,o['battle-attributes']),cache=new Map();
  const views=teams.map(t=>({sheetMode:'open',opponent:{pokemon:publicSheet(t.sets,'open').map(sheet=>({species:sheet.species,sheet}))}}));
  function rank(team,opp,group){
-  const p=profiles[group],key=[team,opp,p.battling.teamSelection].join(':');if(cache.has(key))return cache.get(key);
-  const input={sets:teams[team].sets,view:views[opp],dex,profile:p,opponentSelection:o['opponent-selection']};
+  const p=profiles[group],weightName=group==='expert'?'current':o['weights-'+group],key=[team,opp,p.battling.teamSelection,weightName].join(':');if(cache.has(key))return cache.get(key);
+  const input={sets:teams[team].sets,view:views[opp],dex,profile:p,opponentSelection:o['opponent-selection'],matchupWeights:WEIGHT_PROFILES[weightName]};
   const distribution=compactDistribution(rankOpponentAwarePreview(input)),actions=distribution.rows.map(r=>({id:r.actionId,slots:r.slots}));
   const result={input,distribution,actions};cache.set(key,result);return result;
  }
@@ -76,7 +77,7 @@ function runner(teams,o){
   const start=performance.now(),r=rank(team,opp,group),playerId='R'+team;
   const chosen=chooseOpponentAwarePreview({...r.input,actions:r.actions,r:rng(hash(seed,playerId+'-preview'))});
   const previewMs=performance.now()-start,ref=rank(team,opp,'expert'),scores=scoreChoice(r.distribution,ref.distribution,chosen.actionId);
-  return {team,opponent:opp,group,skill:ratings[group],playerId,actionId:chosen.actionId,slots:scores.native.slots,scores,previewMs};
+  return {team,opponent:opp,group,skill:ratings[group],weightProfile:o['weights-'+group],playerId,actionId:chosen.actionId,slots:scores.native.slots,scores,previewMs};
  }
  async function runBlock(block){
   const records=[];
@@ -121,7 +122,7 @@ function checkpoint(path,header,blocks,resume){
 async function main(){
  const o=parseCompetitionArgs(process.argv.slice(2)),teams=loadTeams(o);
  if(o['validate-only']){console.log(JSON.stringify({validated:teams.length,teams:teams.map(t=>({title:t.title,changes:t.changes,sets:t.sets}))},null,2));return;}
- const config={gamesPerMatchup:o['games-per-matchup'],test:o['selection-test'],control:o['selection-control'],battleAttributes:o['battle-attributes'],personality:o.personality,predictionTendency:o['prediction-tendency'],opponentSelection:o['opponent-selection'],seed:o.seed,repairFixtures:!!o['repair-fixtures'],sheetMode:'open',policy:'attributes',tuning:'standard',previewRevision:OPPONENT_PREVIEW_REVISION,version:VERSION};
+ const config={gamesPerMatchup:o['games-per-matchup'],test:o['selection-test'],control:o['selection-control'],battleAttributes:o['battle-attributes'],personality:o.personality,predictionTendency:o['prediction-tendency'],opponentSelection:o['opponent-selection'],seed:o.seed,weightProfiles:{test:o['weights-test'],control:o['weights-control'],expertReference:'current'},matchupWeights:{test:WEIGHT_PROFILES[o['weights-test']],control:WEIGHT_PROFILES[o['weights-control']],expertReference:WEIGHT_PROFILES.current},excludedRosters:PREVIEW_EXCLUDED_ROSTERS,repairFixtures:!!o['repair-fixtures'],sheetMode:'open',policy:'attributes',tuning:'standard',previewRevision:OPPONENT_PREVIEW_REVISION,version:VERSION};
  const blocks=makeBlocks(teams.length,config.gamesPerMatchup,config.seed,hash),path=o.out+'.checkpoint.jsonl',header={revision:BENCHMARK_REVISION,fingerprint:sha([BENCHMARK_REVISION,config,teams.map(t=>[t.title,t.packed,t.changes])]),config};
  if(existsSync(o.out)&&!o.resume)throw Error('Report already exists; choose another --out or use --resume');
  const complete=checkpoint(path,header,blocks,!!o.resume),pending=blocks.filter(b=>!complete.has(b.id)),resumedBlocks=complete.size,start=performance.now(),errors=[];
@@ -146,7 +147,7 @@ async function main(){
   }));
  }
  const elapsedMs=performance.now()-start,ordered=blocks.filter(b=>complete.has(b.id)).map(b=>complete.get(b.id)),summary=summarizeCompetition(ordered,teams,rng(hash(o.seed,'inference')));
- const report={revision:BENCHMARK_REVISION,version:VERSION,format:DEVELOPMENT_FORMAT,config,profiles:{testPreview:profile(o,config.test),controlPreview:profile(o,config.control),expertReference:profile(o,20),sharedBattle:profile(o,config.battleAttributes)},node:process.version,cpu:cpus()[0]?.model,workers:o.workers,elapsedMs,resumedBlocks,completedBlocks:ordered.length,plannedBlocks:blocks.length,completed:ordered.length*4,plannedBattles:blocks.length*4,failures:errors.length,errors,complete:ordered.length===blocks.length&&!errors.length,checkpoint:path,fingerprint:header.fingerprint,notes:['Preview skill isolated by invoking the current selector with public sheets and normal roster-ID preview RNG, then passing its chosen legal action to the unchanged battle session as fixedPreview. Both battle profiles are identical.','Selected native and common expert scores are offline diagnostics; expert scores are never used to sample the control.','Timing includes benchmark preview/ranking work separately; battle latency includes fixed-preview session overhead, not normal runtime preview evaluation.','Point rates treat draws as half; raw win rates exclude draw points but include draws in denominator. Incomplete reports are descriptive only.','Conditional selection outcomes and within-stratum calibration correlations are descriptive, not causal.'],teams:teams.map(({packed,text,...t})=>t),...summary,records:ordered.flatMap(b=>b.records)};
+ const report={revision:BENCHMARK_REVISION,version:VERSION,format:DEVELOPMENT_FORMAT,config,profiles:{testPreview:profile(o,config.test),controlPreview:profile(o,config.control),expertReference:profile(o,20),sharedBattle:profile(o,config.battleAttributes)},node:process.version,cpu:cpus()[0]?.model,workers:o.workers,elapsedMs,resumedBlocks,completedBlocks:ordered.length,plannedBlocks:blocks.length,completed:ordered.length*4,plannedBattles:blocks.length*4,failures:errors.length,errors,complete:ordered.length===blocks.length&&!errors.length,checkpoint:path,fingerprint:header.fingerprint,notes:['Preview skill isolated by invoking the current selector with public sheets and normal roster-ID preview RNG, then passing its chosen legal action to the unchanged battle session as fixedPreview. Both battle profiles are identical.','Native scores use the assigned profile. Common expert scores always use Team Selection 20 and current production weights for comparability; reference scores never affect sampling.','Timing includes benchmark preview/ranking work separately; battle latency includes fixed-preview session overhead, not normal runtime preview evaluation.','Point rates treat draws as half; raw win rates exclude draw points but include draws in denominator. Incomplete reports are descriptive only.','Conditional selection outcomes and within-stratum calibration correlations are descriptive, not causal.'],teams:teams.map(({packed,text,...t})=>t),...summary,records:ordered.flatMap(b=>b.records)};
  if(!report.complete)report.paired=null;
  writeFileSync(o.out+'.tmp',JSON.stringify(report,null,2)+'\n');renameSync(o.out+'.tmp',o.out);
  console.log(JSON.stringify({out:o.out,complete:report.complete,completed:report.completed,planned:report.plannedBattles,overall:report.overall,paired:report.paired,failures:errors,elapsedMs},null,2));if(!report.complete)process.exitCode=1;

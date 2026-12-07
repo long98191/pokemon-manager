@@ -32,6 +32,12 @@ function influence(profile,override){
  if(override===undefined)return opponentInfluence(profile?.personality?.predictionTendency);
  if(!Number.isFinite(override)||override<0||override>=1)throw Error('Invalid opponent influence');return override;
 }
+// Explicit benchmark override; production callers omit this argument.
+export function resolveMatchupWeights(value=MATCHUP_WEIGHTS){
+ const keys=Object.keys(MATCHUP_WEIGHTS);
+ if(!value||typeof value!=='object'||Object.keys(value).length!==keys.length||keys.some(k=>!Object.hasOwn(value,k)||!Number.isFinite(value[k])||value[k]<0)||Math.abs(keys.reduce((s,k)=>s+value[k],0)-1)>1e-12)throw Error('Invalid matchup weights (four nonnegative weights summing to one)');
+ return keys.every(k=>value[k]===MATCHUP_WEIGHTS[k])?MATCHUP_WEIGHTS:Object.fromEntries(keys.map(k=>[k,value[k]]));
+}
 // Exposed for benchmark calibration only; never reads hidden enemy attributes.
 export function clearOpponentPreviewCaches(dex){stores.delete(dex);}
 export function blendPreviewRows(rows,lambda,baseTemperature){
@@ -47,8 +53,8 @@ export function blendPreviewRows(rows,lambda,baseTemperature){
  }
  return {rows:ranked,temperature};
 }
-export function rankOpponentAwarePreview({sets,view,dex,profile,opponentWeight,opponentSelection=DEFAULT_OPPONENT_SELECTION}){
- const lambda=influence(profile,opponentWeight),c=cacheFor(dex),{key:ownKey,ranked:own}=ownFor(sets,dex,profile,c),selection=rating(opponentSelection);
+export function rankOpponentAwarePreview({sets,view,dex,profile,opponentWeight,opponentSelection=DEFAULT_OPPONENT_SELECTION,matchupWeights}){
+ const weights=resolveMatchupWeights(matchupWeights),lambda=influence(profile,opponentWeight),c=cacheFor(dex),{key:ownKey,ranked:own}=ownFor(sets,dex,profile,c),selection=rating(opponentSelection);
  const fallback=reason=>({...own,previewRevision:PREVIEW_REVISION,mode:'own-only',fallback:reason,opponentWeight:0});
  if(lambda===0)return fallback('disabled');
  const roster=publicPreviewRoster(view);if(roster.length!==6)return fallback('incomplete public roster');
@@ -59,18 +65,18 @@ export function rankOpponentAwarePreview({sets,view,dex,profile,opponentWeight,o
   return own.rows.map(row=>fastConfigurationMatchup(row,own.mons,opp.ranked.mons,matrix,opp.marginals,leads));
  });
  const scored=own.rows.map((row,i)=>{
-  const m=matches[i];return {...row,ownScore:row.finalScore,ownProbability:row.probability,matchupScore:m.score,matchupComponents:m.components,teamDefense:m.teamDefense,reserveEntry:m.reserve};
+  const m=matches[i];return {...row,ownScore:row.finalScore,ownProbability:row.probability,matchupScore:weights===MATCHUP_WEIGHTS?m.score:Object.entries(weights).reduce((n,[k,w])=>n+w*m.components[k],0),matchupComponents:m.components,teamDefense:m.teamDefense,reserveEntry:m.reserve};
  });
  const {rows,temperature}=blendPreviewRows(scored,lambda,own.temperature);
- return {...own,rows,baseTemperature:own.temperature,temperature,previewRevision:OPPONENT_PREVIEW_REVISION,mode:'fast',opponentWeight:lambda,matchupWeights:MATCHUP_WEIGHTS,opponent:{selection,sets:opp.sets,sources:opp.sources,rows:opp.ranked.rows.map(({actionId,slots,lead,reserve,probability,finalScore})=>({actionId,slots,lead,reserve,probability,finalScore})),marginals:opp.marginals},matrix,work:{pairings:matrix.pairings,leadPairComparisons:225,damageCalls:0}};
+ return {...own,rows,baseTemperature:own.temperature,temperature,previewRevision:OPPONENT_PREVIEW_REVISION,mode:'fast',opponentWeight:lambda,matchupWeights:weights,opponent:{selection,sets:opp.sets,sources:opp.sources,rows:opp.ranked.rows.map(({actionId,slots,lead,reserve,probability,finalScore})=>({actionId,slots,lead,reserve,probability,finalScore})),marginals:opp.marginals},matrix,work:{pairings:matrix.pairings,leadPairComparisons:225,damageCalls:0}};
 }
-export function chooseOpponentAwarePreview({actions,sets,view,dex,r,profile,diagnostics=false,opponentWeight,opponentSelection=DEFAULT_OPPONENT_SELECTION}){
- const lambda=influence(profile,opponentWeight),roster=publicPreviewRoster(view),c=cacheFor(dex),selection=rating(opponentSelection);
+export function chooseOpponentAwarePreview({actions,sets,view,dex,r,profile,diagnostics=false,opponentWeight,opponentSelection=DEFAULT_OPPONENT_SELECTION,matchupWeights}){
+ const weights=resolveMatchupWeights(matchupWeights),lambda=influence(profile,opponentWeight),roster=publicPreviewRoster(view),c=cacheFor(dex),selection=rating(opponentSelection);
  const fallback=reason=>{const d=chooseOwnPreview({actions,sets,dex,r,profile,diagnostics});return {...d,...(diagnostics?{mode:'own-only',fallback:reason,opponentWeight:0,profile}:{})};};
  if(lambda===0||roster.length!==6)return fallback(lambda===0?'disabled':'incomplete public roster');
- const key=JSON.stringify([OPPONENT_PREVIEW_REVISION,OPPONENT_PROFILE_REVISION,PREVIEW_REVISION,FAST_MATCHUP_REVISION,sets,ownPreviewOptions(profile),roster,lambda,selection]),hit=c.final.has(key);
+ const key=JSON.stringify([OPPONENT_PREVIEW_REVISION,OPPONENT_PROFILE_REVISION,PREVIEW_REVISION,FAST_MATCHUP_REVISION,sets,ownPreviewOptions(profile),roster,lambda,selection,weights]),hit=c.final.has(key);
  let full=null;
- const compact=get(c,'final',key,()=>{full=rankOpponentAwarePreview({sets,view,dex,profile,opponentWeight:lambda,opponentSelection:selection});return {mode:full.mode,fallback:full.fallback,rows:full.rows.map(({actionId,probability})=>({actionId,probability}))};});
+ const compact=get(c,'final',key,()=>{full=rankOpponentAwarePreview({sets,view,dex,profile,opponentWeight:lambda,opponentSelection:selection,matchupWeights:weights});return {mode:full.mode,fallback:full.fallback,rows:full.rows.map(({actionId,probability})=>({actionId,probability}))};});
  if(compact.mode!=='fast')return fallback(compact.fallback);
  const legal=new Set(actions.map(a=>a.id)),equivalents=new Map(),allLegal=compact.rows.every(x=>legal.has(x.actionId));
  // Normal requests include canonical IDs. Only inspect ordered equivalents
@@ -83,6 +89,6 @@ export function chooseOpponentAwarePreview({actions,sets,view,dex,r,profile,diag
  const rows=allLegal?compact.rows:compact.rows.map(x=>({...x,legalId:legal.has(x.actionId)?x.actionId:equivalents.get(x.actionId)})).filter(x=>x.legalId);
  if(!rows.length)throw Error('No legal opponent-aware preview configuration');
  let u=r()*rows.reduce((n,x)=>n+x.probability,0),chosen=rows.at(-1);for(const x of rows){u-=x.probability;if(u<=0){chosen=x;break;}}
- const recomputed=diagnostics&&!full;if(recomputed)full=rankOpponentAwarePreview({sets,view,dex,profile,opponentWeight:lambda,opponentSelection:selection});
- return {actionId:chosen.legalId||chosen.actionId,metrics:{calls:0,fallbacks:0,hits:Number(hit),expanded:actions.length,retained:rows.length,responses:0,evaluated:hit?0:90,scenarios:0},...(diagnostics?{profile,previewRevision:OPPONENT_PREVIEW_REVISION,mode:'fast',cacheHit:hit,diagnosticsRecomputed:recomputed,cacheSize:c.final.size,temperature:full.temperature,baseTemperature:full.baseTemperature,opponentWeight:lambda,matchupWeights:MATCHUP_WEIGHTS,selected:full.rows.find(x=>x.actionId===chosen.actionId),candidates:full.rows.filter(x=>legal.has(x.actionId)||equivalents.has(x.actionId)).slice(0,12),opponent:full.opponent,matrix:full.matrix,work:full.work}:{})};
+ const recomputed=diagnostics&&!full;if(recomputed)full=rankOpponentAwarePreview({sets,view,dex,profile,opponentWeight:lambda,opponentSelection:selection,matchupWeights:weights});
+ return {actionId:chosen.legalId||chosen.actionId,metrics:{calls:0,fallbacks:0,hits:Number(hit),expanded:actions.length,retained:rows.length,responses:0,evaluated:hit?0:90,scenarios:0},...(diagnostics?{profile,previewRevision:OPPONENT_PREVIEW_REVISION,mode:'fast',cacheHit:hit,diagnosticsRecomputed:recomputed,cacheSize:c.final.size,temperature:full.temperature,baseTemperature:full.baseTemperature,opponentWeight:lambda,matchupWeights:weights,selected:full.rows.find(x=>x.actionId===chosen.actionId),candidates:full.rows.filter(x=>legal.has(x.actionId)||equivalents.has(x.actionId)).slice(0,12),opponent:full.opponent,matrix:full.matrix,work:full.work}:{})};
 }

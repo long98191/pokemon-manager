@@ -1,11 +1,12 @@
 import {readFileSync,writeFileSync} from 'node:fs';
+import {previewBenchmarkTeams} from './preview-benchmark-rosters.mjs';
 import {championsDex} from '../src/teams/champions-engine.mjs';
 import {rankOwnTeam,chooseOwnPreview} from '../src/ai/own-team-preview.mjs';
 const argv=process.argv.slice(2);
 const full=argv.includes('--full'),args=argv.filter(a=>a!=='--full');
 if(argv.filter(a=>a==='--full').length>1||args.length&&(args.length!==2||args[0]!=='--out'||!args[1]||args[1].startsWith('--')))throw Error('Usage: [--full] [--out filename.json]');
 const out=args[1]||'alpha6416-personality.json';
-const teams=JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8'));
+const teams=previewBenchmarkTeams(JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8')));
 const neutral={selection:20,aggression:10,setup:10,risk:10,switching:10};
 const axes=['aggression','setup','risk','switching'];
 const cases=[{name:'neutral',opts:neutral},...axes.flatMap(axis=>[1,5,15,20].map(value=>({name:axis+'-'+value,opts:{...neutral,[axis]:value}}))),{name:'hyper-offense',opts:{...neutral,aggression:20,setup:1,switching:5}},{name:'setup-sweeper',opts:{...neutral,aggression:18,setup:20,switching:5}},{name:'defensive-pivot',opts:{...neutral,aggression:5,setup:15,switching:20,risk:5}}];

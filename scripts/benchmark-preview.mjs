@@ -1,10 +1,11 @@
 import {readFileSync,writeFileSync} from 'node:fs';
+import {previewBenchmarkTeams} from './preview-benchmark-rosters.mjs';
 import {championsDex} from '../src/teams/champions-engine.mjs';
 import {rankOwnTeam,chooseOwnPreview} from '../src/ai/own-team-preview.mjs';
 const argv=process.argv.slice(2);
 if(argv.length&&(argv.length!==2||argv[0]!=='--out'||!argv[1]||argv[1].startsWith('--')))throw Error('Usage: --out filename.json');
 const out=argv[1]||'alpha6416-preview.json';
-const teams=JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8'));
+const teams=previewBenchmarkTeams(JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8')));
 const results=[];
 for(const t of teams){
  const start=performance.now(),rank=rankOwnTeam(t.sets,championsDex),coldMs=performance.now()-start;

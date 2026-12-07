@@ -2,12 +2,13 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {hash,rng} from '../src/util.mjs';
-import {parseCompetitionArgs,makeBlocks,canonicalAction,compactDistribution,scoreChoice,summarizeCompetition} from '../scripts/preview-competition-core.mjs';
-test('default skill experiment schedules 3000 games and 750 distinct seed blocks',()=>{
- const o=parseCompetitionArgs([]),blocks=makeBlocks(6,o['games-per-matchup'],o.seed,hash),games=blocks.flatMap(b=>b.games);
- assert.equal(blocks.length,750);assert.equal(games.length,3000);assert.equal(new Set(blocks.map(b=>b.seed)).size,750);assert.equal(new Set(games.map(g=>g.id)).size,3000);
- for(let i=0;i<6;i++){assert.equal(games.filter(g=>g.test===i).length,500);assert.equal(games.filter(g=>g.control===i).length,500);for(let j=0;j<6;j++)if(i!==j){const rows=games.filter(g=>g.test===i&&g.control===j);assert.equal(rows.length,100);assert.equal(rows.filter(g=>g.p1===i).length,50);}}
- assert.deepEqual(blocks,makeBlocks(6,100,o.seed,hash));
+import {previewBenchmarkTeams} from '../scripts/preview-benchmark-rosters.mjs';
+import {WEIGHT_PROFILES,parseCompetitionArgs,makeBlocks,canonicalAction,compactDistribution,scoreChoice,summarizeCompetition} from '../scripts/preview-competition-core.mjs';
+test('default skill experiment schedules 2000 games and 500 distinct seed blocks',()=>{
+ const o=parseCompetitionArgs([]),blocks=makeBlocks(5,o['games-per-matchup'],o.seed,hash),games=blocks.flatMap(b=>b.games);
+ assert.equal(blocks.length,500);assert.equal(games.length,2000);assert.equal(new Set(blocks.map(b=>b.seed)).size,500);assert.equal(new Set(games.map(g=>g.id)).size,2000);
+ for(let i=0;i<5;i++){assert.equal(games.filter(g=>g.test===i).length,400);assert.equal(games.filter(g=>g.control===i).length,400);for(let j=0;j<5;j++)if(i!==j){const rows=games.filter(g=>g.test===i&&g.control===j);assert.equal(rows.length,100);assert.equal(rows.filter(g=>g.p1===i).length,50);}}
+ assert.deepEqual(blocks,makeBlocks(5,100,o.seed,hash));
 });
 test('each block swaps both roster skill and simulator side',()=>{for(const b of makeBlocks(6,2,2027,hash)){assert.equal(b.games.length,4);assert.equal(b.games.filter(g=>g.test===b.a).length,2);assert.equal(b.games.filter(g=>g.p1===b.a).length,2);assert.equal(new Set(b.games.map(g=>g.test+':'+g.p1)).size,4);}});
 test('strict options and canonical choices',()=>{
@@ -35,4 +36,16 @@ test('shared competition fixtures retain the approved Floette and Perish correct
  const perish=teams.find(t=>t.title==='UB_Slow Perish').sets;
  assert.equal(perish.find(s=>s.species==='Incineroar').item,'Shuca Berry');assert.equal(perish.find(s=>s.species==='Kingambit').item,'Chople Berry');
  for(const t of teams){assert.equal(t.sets.length,6);assert.equal(new Set(t.sets.map(s=>s.item)).size,6);}
+});
+
+test('five preview rosters leave all six shared battle fixtures intact',()=>{
+ const all=JSON.parse(readFileSync(new URL('./fixtures/own-preview-teams.json',import.meta.url),'utf8')),selected=previewBenchmarkTeams(all);
+ assert.equal(all.length,6);assert.equal(selected.length,5);assert.ok(all.some(t=>t.title==='UB_Slow Perish'));assert.ok(!selected.some(t=>t.title==='UB_Slow Perish'));
+ assert.deepEqual(selected.map(t=>t.title),all.slice(0,5).map(t=>t.title));
+});
+test('controlled profile weights are normalized; direct comparison permits equal skill only for distinct weights',()=>{
+ assert.equal(Object.keys(WEIGHT_PROFILES).length,5);
+ for(const w of Object.values(WEIGHT_PROFILES))assert.ok(Math.abs(Object.values(w).reduce((a,b)=>a+b,0)-1)<1e-12);
+ assert.equal(parseCompetitionArgs(['--selection-control','20','--weights-test','no-speed'])['selection-control'],20);
+ assert.throws(()=>parseCompetitionArgs(['--selection-control','20']));assert.throws(()=>parseCompetitionArgs(['--weights-test','unknown']));
 });

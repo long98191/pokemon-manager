@@ -1,4 +1,5 @@
 import {readFileSync,writeFileSync} from 'node:fs';
+import {previewBenchmarkTeams} from './preview-benchmark-rosters.mjs';
 import {championsDex as dex} from '../src/teams/champions-engine.mjs';
 import {rankOwnTeam} from '../src/ai/own-team-preview.mjs';
 import {publicPreviewRoster} from '../src/ai/opponent-team-profile.mjs';
@@ -8,10 +9,10 @@ const argv=process.argv.slice(2);let full=false,out='alpha64211-preview-matchup.
 for(let i=0;i<argv.length;i++){const k=argv[i];if(seen.has(k))throw Error('Repeated option '+k);seen.add(k);
  if(k==='--full')full=true;else if(k==='--out'&&argv[i+1]&&!argv[i+1].startsWith('--'))out=argv[++i];
  else if(k==='--cold-matches'&&/^\d+$/.test(argv[i+1]||''))coldMatches=Number(argv[++i]);
- else throw Error('Usage: [--full] [--out filename.json] [--cold-matches 0..900]');
+ else throw Error('Usage: [--full] [--out filename.json] [--cold-matches 0..640]');
 }
-if(coldMatches>900)throw Error('Cold workload limited to 900 matches');
-const teams=JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8'));
+if(coldMatches>640)throw Error('Cold workload limited to 640 matches');
+const teams=previewBenchmarkTeams(JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8')));
 const makeView=sets=>({sheetMode:'open',opponent:{pokemon:publicSheet(sets).map(sheet=>({species:sheet.species,sheet}))}});
 const profile=predictionTendency=>({battling:{teamSelection:20},personality:{predictionTendency,aggression:10,setupPreference:10,riskTolerance:10,switchingTendency:10}});
 const sum=(rows,f)=>rows.reduce((n,x)=>n+x.probability*f(x),0);

@@ -18,7 +18,8 @@
     "benchmark:preview-personality": "node scripts/benchmark-preview-personality.mjs",
     "benchmark:preview-setup": "node scripts/benchmark-preview-setup.mjs",
     "benchmark:preview-matchup": "node scripts/benchmark-preview-matchup.mjs",
-    "benchmark:preview-competition": "node scripts/benchmark-preview-competition.mjs"
+    "benchmark:preview-competition": "node scripts/benchmark-preview-competition.mjs",
+    "benchmark:preview-weights": "node scripts/benchmark-preview-weights.mjs"
   },
   "dependencies": {
     "@pkmn/sim": "0.11.0",
