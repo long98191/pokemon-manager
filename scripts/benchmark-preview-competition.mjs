@@ -12,7 +12,7 @@ import {rankOpponentAwarePreview,chooseOpponentAwarePreview,OPPONENT_PREVIEW_REV
 import {hash,rng} from '../src/util.mjs';
 import {previewBenchmarkTeams,PREVIEW_EXCLUDED_ROSTERS} from './preview-benchmark-rosters.mjs';
 import {BENCHMARK_REVISION,WEIGHT_PROFILES,parseCompetitionArgs,makeBlocks,canonicalAction,compactDistribution,scoreChoice,summarizeCompetition} from './preview-competition-core.mjs';
-const VERSION='0.2.0-beta.2-alpha.6.4.2.1.1',clone=x=>JSON.parse(JSON.stringify(x)),id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const VERSION='0.2.0-beta.2-alpha.6.5.1',clone=x=>JSON.parse(JSON.stringify(x)),id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 function profile(o,selection){
  return normalizeBattlerProfile({battling:Object.fromEntries(BATTLING_ATTRIBUTES.map(k=>[k,k==='teamSelection'?selection:o['battle-attributes']])),personality:Object.fromEntries(PERSONALITY_ATTRIBUTES.map(k=>[k,k==='predictionTendency'?o['prediction-tendency']:o.personality]))});

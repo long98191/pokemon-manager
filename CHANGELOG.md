@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.5.1
+- Merge Speed Awareness and Mechanics Knowledge into Battle Knowledge (profile schema 3); migrate existing trainers and active team snapshots, preserve all other seeded ratings and legacy singles data.
+- Route both original competence coefficients through the merged rating without changing battle evaluation, preview logic or weights; update benchmark metadata and browser demo.
+
 ### Alpha.6.4.2.1.2 (benchmark-only calibration)
 - Temporarily exclude UB_Slow Perish from preview benchmarks; preserve all six fixtures for battle-AI testing.
 - Add five controlled component-weight profiles, paired skill comparisons and optional equal-skill head-to-head comparison; retain production weights and battle-turn evaluator.

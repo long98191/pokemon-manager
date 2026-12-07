@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {rng} from '../src/util.mjs';
-import {BATTLING_ATTRIBUTES,PERSONALITY_ATTRIBUTES,makeBattlerProfile,normalizeBattlerProfile,initBattlerProfiles,decisionConfig} from '../src/ai/battler-profile.mjs';
+import {BATTLER_PROFILE_VERSION,BATTLING_ATTRIBUTES,PERSONALITY_ATTRIBUTES,battleKnowledgeRating,makeBattlerProfile,normalizeBattlerProfile,initBattlerProfiles,decisionConfig} from '../src/ai/battler-profile.mjs';
 import {scoreAttributeFeatures,rankAttributeRows,weightedResponses,actsBefore} from '../src/ai/doubles-attribute-evaluation.mjs';
 import {chooseAttributeDoubles} from '../src/ai/doubles-attributes-agent.mjs';
 const profile=n=>normalizeBattlerProfile({battling:Object.fromEntries(BATTLING_ATTRIBUTES.map(k=>[k,n])),personality:Object.fromEntries(PERSONALITY_ATTRIBUTES.map(k=>[k,10]))});
@@ -15,5 +15,21 @@ const move={id:'tackle',name:'Tackle',exists:true,category:'Physical',target:'no
 const mon=(name)=>({species:name,name,hp:100,types:['Normal'],revealedMoves:['Tackle'],stats:{spe:100}});
 test('attribute policy evaluates legal joint choices and exposes actual weighted scores',()=>{const own=[mon('A'),mon('B')],opp=[mon('C'),mon('D')],view={phase:'move',own,activeOwn:own,activeOpp:opp,opponent:{pokemon:opp,sideConditions:{}},ownSideConditions:{},field:{conditions:{}}},parts=[{id:'move 1 1',kind:'move',slot:0,move:'tackle',label:'Tackle',targetLoc:1},{id:'move 1 2',kind:'move',slot:1,move:'tackle',label:'Tackle',targetLoc:2}],actions=[{id:'move 1 1, move 1 2',parts}],est={damage:()=>({damage:.2,ko:0}),metrics:()=>({calls:1,fallbacks:0,hits:0})},individual=(p)=>({targets:[{i:p.targetLoc-1,damage:.2,ko:0}],allyDamage:0,utility:0});const args={view,actions,sets:[],profile:profile(15),dex,est,individual,diagnostics:true};const a=chooseAttributeDoubles({...args,r:rng(4)});assert.equal(a.actionId,actions[0].id);assert.ok(Number.isFinite(a.candidates[0].score));assert.equal(a.candidates[0].score,Object.values(a.candidates[0].components).reduce((n,x)=>n+x,0));assert.deepEqual(a,chooseAttributeDoubles({...args,r:rng(4)}));});
 
-test('v1 migration removes three retired attributes without altering remaining ratings or legacy singles',()=>{const original={version:1,battling:{...profile(14).battling,resourceManagement:2,endgamePlanning:20},personality:{...profile(14).personality,resourceConservatism:19}};original.battling.tacticalCoordination=18;const legacy={attributes:{resources:17,endgame:13}},s={seed:42,trainers:[{id:'a',battlerProfile:original,aiProfile:legacy}],active:{teams:{a:{battlerProfile:original}}}};initBattlerProfiles(s);const p=s.trainers[0].battlerProfile;assert.equal(p.version,2);assert.equal(Object.keys(p.battling).length,7);assert.equal(Object.keys(p.personality).length,5);assert.equal(p.battling.tacticalCoordination,18);assert.equal(p.battling.damageCalculation,14);assert.equal(p.personality.aggression,10);assert.deepEqual(s.active.teams.a.battlerProfile,p);assert.equal(s.trainers[0].aiProfile,legacy);assert.deepEqual(normalizeBattlerProfile(p),p);});
+test('v1 migration removes three retired attributes without altering remaining ratings or legacy singles',()=>{const original={version:1,battling:{...profile(14).battling,resourceManagement:2,endgamePlanning:20},personality:{...profile(14).personality,resourceConservatism:19}};original.battling.tacticalCoordination=18;const legacy={attributes:{resources:17,endgame:13}},s={seed:42,trainers:[{id:'a',battlerProfile:original,aiProfile:legacy}],active:{teams:{a:{battlerProfile:original}}}};initBattlerProfiles(s);const p=s.trainers[0].battlerProfile;assert.equal(p.version,BATTLER_PROFILE_VERSION);assert.equal(Object.keys(p.battling).length,6);assert.equal(Object.keys(p.personality).length,5);assert.equal(p.battling.tacticalCoordination,18);assert.equal(p.battling.damageCalculation,14);assert.equal(p.personality.aggression,10);assert.deepEqual(s.active.teams.a.battlerProfile,p);assert.equal(s.trainers[0].aiProfile,legacy);assert.deepEqual(normalizeBattlerProfile(p),p);});
 test('retired ratings cannot affect legacy compatibility configuration',()=>{const p=profile(10),q={...p,battling:{...p.battling,resourceManagement:20,endgamePlanning:1},personality:{...p.personality,resourceConservatism:20}};assert.deepEqual(decisionConfig(p),decisionConfig(q));});
+
+test('v2 speed and mechanics ratings merge into battleKnowledge without changing other ratings',()=>{
+ const legacy={version:2,battling:{damageCalculation:16,speedAwareness:7,mechanicsKnowledge:18,prediction:3,switching:4,teamSelection:5,tacticalCoordination:6},personality:{aggression:1,riskTolerance:2,predictionTendency:3,switchingTendency:4,setupPreference:5}};
+ const original=JSON.stringify(legacy),p=normalizeBattlerProfile(legacy);
+ assert.equal(p.version,3);assert.deepEqual(p.battling,{damageCalculation:16,battleKnowledge:13,prediction:3,switching:4,teamSelection:5,tacticalCoordination:6});
+ assert.deepEqual(p.personality,legacy.personality);assert.equal(JSON.stringify(legacy),original);assert.deepEqual(normalizeBattlerProfile(p),p);
+ const s={seed:7,trainers:[{id:'a',battlerProfile:legacy}],active:{teams:{a:{battlerProfile:legacy}}}};initBattlerProfiles(s);assert.deepEqual(s.trainers[0].battlerProfile,p);assert.deepEqual(s.active.teams.a.battlerProfile,p);
+});
+test('merged rating migration handles partial or conflicting old profiles',()=>{
+ assert.equal(battleKnowledgeRating({speedAwareness:7}),7);assert.equal(battleKnowledgeRating({mechanicsKnowledge:18}),18);assert.equal(battleKnowledgeRating({}),10);assert.equal(battleKnowledgeRating({battleKnowledge:8,speedAwareness:20,mechanicsKnowledge:20}),8);
+ assert.equal(battleKnowledgeRating({speedAwareness:0,mechanicsKnowledge:25}),11);assert.equal(battleKnowledgeRating({speedAwareness:NaN,mechanicsKnowledge:12}),12);
+});
+test('both compatibility branches use the same battle knowledge without touching unrelated settings',()=>{
+ const p=profile(10),q={...p,battling:{...p.battling,battleKnowledge:20}},a=decisionConfig(p),z=decisionConfig(q);
+ assert.equal(z.speed,1);assert.equal(z.mechanics,1);assert.deepEqual({...z,speed:a.speed,mechanics:a.mechanics},a);
+});

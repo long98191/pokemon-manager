@@ -1,4 +1,5 @@
 // All alpha.5 tuning lives here. Existing profiles and legacy policies are unchanged.
+import {battleKnowledgeRating} from './battler-profile.mjs';
 export const DEFAULT_DOUBLES_TUNING=Object.freeze({
  skillFloor:.45,skillCurve:1.15,noviceNoise:.035,eliteNoise:.005,
  damagePrecisionFloor:.45,noviceResponseCap:2,eliteResponseCap:6,
@@ -22,8 +23,8 @@ export function resolveDoublesTuning(input='standard'){
  return t;
 }
 export function alpha5Config(profile,tuning){
- const t=resolveDoublesTuning(tuning),raw=k=>Math.max(0,Math.min(1,((profile?.battling?.[k]??10)-1)/19)),skill=k=>t.skillFloor+(1-t.skillFloor)*raw(k)**t.skillCurve,personality=k=>Math.max(0,Math.min(1,((profile?.personality?.[k]??10)-1)/19)),range=(a,b,k)=>Math.round(a+(b-a)*raw(k)**t.skillCurve);
- return {t,precision:t.damagePrecisionFloor+(1-t.damagePrecisionFloor)*skill('damageCalculation'),speed:skill('speedAwareness'),mechanics:skill('mechanicsKnowledge'),prediction:skill('prediction'),switching:skill('switching'),selection:skill('teamSelection'),coordination:skill('tacticalCoordination'),responseCap:range(t.noviceResponseCap,t.eliteResponseCap,'prediction'),beam:range(t.noviceBeam,t.eliteBeam,'tacticalCoordination'),previewCap:range(t.previewMin,90,'teamSelection'),noise:t.eliteNoise+(t.noviceNoise-t.eliteNoise)*(1-raw('damageCalculation')*.5-raw('tacticalCoordination')*.5),lookahead:t.lookaheadWeight>0,aggression:personality('aggression'),risk:personality('riskTolerance'),anticipation:personality('predictionTendency'),switchPreference:personality('switchingTendency'),setup:personality('setupPreference')};
+ const t=resolveDoublesTuning(tuning),raw=k=>Math.max(0,Math.min(1,(((k==='battleKnowledge'?battleKnowledgeRating(profile?.battling):profile?.battling?.[k])??10)-1)/19)),skill=k=>t.skillFloor+(1-t.skillFloor)*raw(k)**t.skillCurve,personality=k=>Math.max(0,Math.min(1,((profile?.personality?.[k]??10)-1)/19)),range=(a,b,k)=>Math.round(a+(b-a)*raw(k)**t.skillCurve);
+ return {t,precision:t.damagePrecisionFloor+(1-t.damagePrecisionFloor)*skill('damageCalculation'),speed:skill('battleKnowledge'),mechanics:skill('battleKnowledge'),prediction:skill('prediction'),switching:skill('switching'),selection:skill('teamSelection'),coordination:skill('tacticalCoordination'),responseCap:range(t.noviceResponseCap,t.eliteResponseCap,'prediction'),beam:range(t.noviceBeam,t.eliteBeam,'tacticalCoordination'),previewCap:range(t.previewMin,90,'teamSelection'),noise:t.eliteNoise+(t.noviceNoise-t.eliteNoise)*(1-raw('damageCalculation')*.5-raw('tacticalCoordination')*.5),lookahead:t.lookaheadWeight>0,aggression:personality('aggression'),risk:personality('riskTolerance'),anticipation:personality('predictionTendency'),switchPreference:personality('switchingTendency'),setup:personality('setupPreference')};
 }
 export function alpha5Weights(c){
  // Skill changes estimates/recognition, not preferences.

@@ -11,7 +11,7 @@ const tid=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const moves={dragonclaw:{id:'dragonclaw',exists:true,type:'Dragon',category:'Physical',basePower:80,target:'normal'},protect:{id:'protect',exists:true,type:'Normal',category:'Status',target:'self',priority:4}};
 const dex={species:{get:x=>species[tid(x)]||species.garchomp},items:{get:x=>tid(x)==='charizarditey'?{megaStone:'Charizard-Mega-Y'}:{}},natures:{get:x=>x==='Jolly'?{plus:'spe',minus:'spa'}:x==='Timid'?{plus:'spe',minus:'atk'}:{}},moves:{get:x=>moves[tid(x)]||{exists:false}},getImmunity:()=>true,getEffectiveness:()=>0};
 const sets=[{species:'Garchomp',moves:['Dragon Claw','Protect'],item:'Yache Berry',ability:'Rough Skin',evs:{hp:2,atk:32,spe:32},nature:'Jolly'},{species:'Charizard',moves:['Heat Wave'],item:'Charizardite Y',ability:'Blaze',evs:{hp:2,spa:32,spe:32},nature:'Timid'}];
-const profile={battling:{damageCalculation:20,speedAwareness:20,tacticalCoordination:20,prediction:20},personality:{}},config=alpha5Config(profile,resolveAlpha6Tuning());
+const profile={battling:{damageCalculation:20,battleKnowledge:20,tacticalCoordination:20,prediction:20},personality:{}},config=alpha5Config(profile,resolveAlpha6Tuning());
 const p=(name,hp=100,spe=100,extra={})=>({name,species:'Garchomp',hp,types:['Normal'],stats:{hp:150,spe},...extra});
 const attack=(side,slot,target,extra={})=>({side,slot,kind:'attack',move:'dragonclaw',targets:[{side:1-side,slot:target}],...extra});
 const run=(board,events,extra={})=>simulateSequence({board,events,config,damage:()=>({rolls:[.6],accuracy:1,damage:.6}),speed:(p,s,e,c)=>(p?.stats?.spe||0)*(c.sideConditions[s].Tailwind?2:1),...extra});

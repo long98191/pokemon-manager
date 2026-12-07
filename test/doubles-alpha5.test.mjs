@@ -4,7 +4,7 @@ import {alpha5Config,alpha5Weights,resolveDoublesTuning} from '../src/ai/doubles
 import {simulateSequence,observeProgress,hitOutcome} from '../src/ai/doubles-sequence.mjs';
 import {parseDoublesArgs} from '../src/ai/benchmark-options.mjs';
 import {selectBeam,jointScenarios,legalThreatMoves,chooseAlpha5} from '../src/ai/doubles-alpha5-agent.mjs';
-const keys=['damageCalculation','speedAwareness','mechanicsKnowledge','prediction','switching','teamSelection','tacticalCoordination'];
+const keys=['damageCalculation','battleKnowledge','prediction','switching','teamSelection','tacticalCoordination'];
 const profile=n=>({battling:Object.fromEntries(keys.map(k=>[k,n])),personality:{}});
 const config=alpha5Config(profile(20));
 const mon=(name,hp=100,spe=100)=>({name,species:name,hp,types:['Normal'],stats:{spe}});
@@ -23,3 +23,9 @@ test('learnset predictions exclude unavailable moves and never invent unrevealed
 test('alpha5 returns only supplied legal actions with finite scores',()=>{const a=mon('a'),b=mon('b'),m={id:'tackle',name:'Tackle',exists:true,basePower:40,category:'Physical',type:'Normal',target:'normal'},dex={species:{get:()=>({id:'x',types:['Normal'],baseStats:{atk:80,spa:50,spe:80}}),getMovePool:()=>new Set(['tackle'])},moves:{get:()=>m},getImmunity:()=>true,getEffectiveness:()=>0},view={phase:'move',perspective:'p1',own:[a],activeOwn:[a,null],activeOpp:[b,null],opponent:{pokemon:[b],sideConditions:{}},ownSideConditions:{},field:{conditions:{}},log:[]},actions=[{id:'move 1 1, pass',parts:[{id:'move 1 1',slot:0,kind:'move',move:'tackle',targetLoc:1},{id:'pass',slot:1,kind:'pass'}]}],est={damage:()=>({damage:.4,rolls:[.4],accuracy:1,ko:0}),metrics:()=>({calls:1,hits:0,fallbacks:0})},individual=p=>({score:p.kind==='pass'?0:.4,targets:p.kind==='pass'?[]:[{i:0,damage:.4,ko:0}],allyDamage:0});const result=chooseAlpha5({view,actions,sets:[],r:()=>.5,profile:profile(20),dex,est,individual,diagnostics:true});assert.equal(result.actionId,actions[0].id);assert.ok(Number.isFinite(result.candidates[0].finalScore));});
 
 test('removed ratings cannot affect alpha5.1 configuration or weights',()=>{const p=profile(10),q={...p,battling:{...p.battling,endgamePlanning:20,resourceManagement:1},personality:{resourceConservatism:20}};assert.deepEqual(alpha5Config(p),alpha5Config(q));assert.equal(alpha5Config(profile(1)).lookahead,alpha5Config(profile(20)).lookahead);assert.equal(alpha5Weights(alpha5Config(p)).resource,1);assert.equal(alpha5Config(p,{lookaheadWeight:0}).lookahead,false);assert.deepEqual(resolveDoublesTuning({lookaheadMin:15}),resolveDoublesTuning());});
+
+test('battle knowledge drives both existing competence branches and no others',()=>{
+ const a=alpha5Config(profile(10)),p=profile(10);p.battling.battleKnowledge=20;const b=alpha5Config(p);
+ assert.ok(b.speed>a.speed);assert.equal(b.speed,b.mechanics);assert.deepEqual({...b,speed:a.speed,mechanics:a.mechanics},a);
+ for(let n=1;n<=20;n++){const q=profile(12);q.battling.battleKnowledge=n;const legacy={...q,battling:{...q.battling,speedAwareness:n,mechanicsKnowledge:n}};delete legacy.battling.battleKnowledge;assert.deepEqual(alpha5Config(q),alpha5Config(legacy));}
+});
