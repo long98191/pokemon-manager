@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server.mjs",
     "demo": "node server.mjs --demo",
-    "test": "node --test test/career.test.mjs test/battle-infrastructure.test.mjs test/team-builder.test.mjs test/battle-presentation.test.mjs test/ai-utility.test.mjs test/doubles.test.mjs test/battler-attributes.test.mjs test/doubles-alpha5.test.mjs test/doubles-alpha6.test.mjs test/doubles-alpha62.test.mjs test/champteams-static.test.mjs test/own-team-preview.test.mjs test/opponent-aware-preview.test.mjs",
+    "test": "node --test test/career.test.mjs test/battle-infrastructure.test.mjs test/team-builder.test.mjs test/battle-presentation.test.mjs test/ai-utility.test.mjs test/doubles.test.mjs test/battler-attributes.test.mjs test/doubles-alpha5.test.mjs test/doubles-alpha6.test.mjs test/doubles-alpha62.test.mjs test/champteams-static.test.mjs test/own-team-preview.test.mjs test/opponent-aware-preview.test.mjs test/preview-competition.test.mjs",
     "test:showdown": "node --test test/showdown.integration.mjs test/ai.integration.mjs test/champions.integration.mjs",
     "benchmark:ai": "node scripts/benchmark-ai.mjs",
     "singles": "node server.mjs --singles",
@@ -17,7 +17,8 @@
     "benchmark:preview": "node scripts/benchmark-preview.mjs",
     "benchmark:preview-personality": "node scripts/benchmark-preview-personality.mjs",
     "benchmark:preview-setup": "node scripts/benchmark-preview-setup.mjs",
-    "benchmark:preview-matchup": "node scripts/benchmark-preview-matchup.mjs"
+    "benchmark:preview-matchup": "node scripts/benchmark-preview-matchup.mjs",
+    "benchmark:preview-competition": "node scripts/benchmark-preview-competition.mjs"
   },
   "dependencies": {
     "@pkmn/sim": "0.11.0",

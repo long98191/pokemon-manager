@@ -11,3 +11,6 @@ npm-debug.log*
 /alpha*-preview*.json
 /alpha*-personality*.json
 /alpha*-setup*.json
+
+# Resumable competition benchmark checkpoints
+/alpha*-preview*.json.checkpoint.jsonl

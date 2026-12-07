@@ -1,5 +1,8 @@
 # Changelog
 
+### Benchmark maintenance (Alpha.6.4.2.1.1)
+- Add six-roster cross-battle Team Selection skill competition, balanced four-game seed blocks, compact selected native/expert diagnostics, checkpoint/resume and optional worker threads. Validate fixtures before execution; known fixture repairs require explicit opt-in. Runtime AI unchanged.
+
 ## v0.2.0-beta.2-alpha.6.4.2.1.1
 - Correct opponent-aware softmax temperature to preserve own-team distribution with constant matchup utility.
 - Infer preview-only spreads from public damaging categories, setup, support roles and effective Mega forms; preserve disclosed full sheets.
