@@ -14,3 +14,9 @@ npm-debug.log*
 
 # Resumable competition benchmark checkpoints
 /alpha*-preview*.json.checkpoint.jsonl
+
+# Independent attribute benchmark reports and checkpoints
+/alpha*-attributes*.json
+/alpha*-attributes*.json.checkpoint.jsonl
+/alpha652-*.json
+/alpha652-*.json.checkpoint.jsonl

@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.2 (benchmark-only)
+- Add fixed-selection independent attribute sweeps, shared neutral integrity cell, all six fixtures, resumable worker execution, frozen decision comparisons and paired skill curves.
+- Optional benchmark observer and exhaustive diagnostic reference leave production decision logic unchanged.
+
 ## v0.2.0-beta.2-alpha.6.5.1
 - Merge Speed Awareness and Mechanics Knowledge into Battle Knowledge (profile schema 3); migrate existing trainers and active team snapshots, preserve all other seeded ratings and legacy singles data.
 - Route both original competence coefficients through the merged rating without changing battle evaluation, preview logic or weights; update benchmark metadata and browser demo.

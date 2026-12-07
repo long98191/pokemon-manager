@@ -133,7 +133,7 @@ function potential(remaining,dex){
  const matchup=(a,b)=>a.reduce((n,x)=>n+x.alive*Math.max(0,...b.map(y=>Math.max(0,...(x.p.types||[]).map(t=>typeMult(dex,t,y.p)))*y.alive)),0);
  return (matchup(own,foes)-matchup(foes,own))*.08+(own.reduce((n,x)=>n+x.hp,0)-foes.reduce((n,x)=>n+x.hp,0))*.15;
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={}}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false}){
  const c=alpha5Config(profile,resolveAlpha6Tuning(tuning)),weights=alpha5Weights(c);
  if(view.phase==='preview')return preview({view,actions,sets,dex,c,r,diagnostics,profile});
  const valid=actions.filter(a=>a.parts);if(!valid.length)return {actionId:actions[0].id,metrics:{...est.metrics(),expanded:actions.length,retained:1,responses:0,evaluated:0,scenarios:0}};
@@ -143,7 +143,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  for(const i of [0,1]){const x=z[i].x,y=z[1-i].x;if(events[1-i].kind==='protect')cheap+=x.allyDamage*.7;if(events[i].kind==='helpinghand'&&y.targets.length)cheap+=.2*y.targets.reduce((n,t)=>n+t.damage,0);}
  for(const i of [0,1]){const d=z[0].x.targets.find(t=>t.i===i),e=z[1].x.targets.find(t=>t.i===i);if(d&&e){const h=monHP(view.activeOpp[i]);cheap-=Math.max(0,d.damage+e.damage-h);if(d.damage<h&&e.damage<h&&d.damage+e.damage>=h)cheap+=.3;}}
  return {a,events,cheap};});
- const beam=selectBeam(rows,Math.min(c.beam,rows.length)),pred=view.forced?[[],[]]:predict(view,dex,est,c,last,sets),scenarios=view.forced?[{events:[],weight:1,variant:0,tieOrder:0,pair:0}]:jointScenarios(pred,c,view.sheetMode==='full');
+ const beam=selectBeam(rows,benchmarkExhaustive?rows.length:Math.min(c.beam,rows.length)),pred=view.forced?[[],[]]:predict(view,dex,est,c,last,sets),scenarios=view.forced?[{events:[],weight:1,variant:0,tieOrder:0,pair:0}]:jointScenarios(pred,c,view.sheetMode==='full');
  const enrich=p=>{if(!p)return p;const inf=inferredSpread(dex,p,sets);return {...p,stats:championsStats(dex,p.species,inf.sp,inf.nature),max:championsStats(dex,p.species,inf.sp,inf.nature).hp};};
  const reserves=[reserveCandidates(view,0),reserveCandidates(view,1).map(enrich)],board=[view.activeOwn,view.activeOpp.map(enrich)],trickRoom=!!(view.field.conditions['Trick Room']||view.field.conditions.TrickRoom);
  const damage=(p,q,e,targetSide,context)=>est.damage(p,q,dex.moves.get(e.move),e.side===1,targetSide===e.side,context);
@@ -160,5 +160,5 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
   return {actionId:a.id,label:a.label,score,noise,finalScore:score+noise,components,features:avg,cheap,...(diagnostics?{samples}:{})};
  }).sort((a,b)=>b.finalScore-a.finalScore||a.actionId.localeCompare(b.actionId));
  const best=scored[0],rawBest=[...scored].sort((a,b)=>b.score-a.score||a.actionId.localeCompare(b.actionId))[0];
- return {actionId:best.actionId,metrics:{...est.metrics(),expanded:actions.length,retained:beam.length,responses:pred.reduce((n,x)=>n+x.length,0),evaluated:beam.length,scenarios:beam.length*scenarios.length,noiseChanged:Number(best.actionId!==rawBest.actionId),stalled:Number(stalled)},...(diagnostics?{profile,config:c,weights,predictions:pred,speedEstimates:board.map((mons,side)=>mons.map(p=>p?[-1,0,1].map(v=>speedEstimate(dex,p,side,sets,v,view.field,side===0?view.ownSideConditions:view.opponent.sideConditions)):null)),history:{stagnant:history.stagnant,repeats:history.repeats},calculatorFailures:est.failures||[],candidates:scored.slice(0,12)}:{})};
+ return {actionId:best.actionId,metrics:{...est.metrics(),expanded:actions.length,retained:beam.length,responses:pred.reduce((n,x)=>n+x.length,0),evaluated:beam.length,scenarios:beam.length*scenarios.length,noiseChanged:Number(best.actionId!==rawBest.actionId),stalled:Number(stalled)},...(diagnostics?{profile,config:c,weights,predictions:pred,speedEstimates:board.map((mons,side)=>mons.map(p=>p?[-1,0,1].map(v=>speedEstimate(dex,p,side,sets,v,view.field,side===0?view.ownSideConditions:view.opponent.sideConditions)):null)),history:{stagnant:history.stagnant,repeats:history.repeats},calculatorFailures:est.failures||[],deterministicBest:rawBest.actionId,candidates:benchmarkExhaustive?scored:scored.slice(0,12),...(benchmarkCaptureDamage?{damageSamples:est.damageSamples||[]}: {})}:{})};
 }
