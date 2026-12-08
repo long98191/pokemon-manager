@@ -6,6 +6,9 @@ const legalSP=s=>Number.isInteger(s)&&s>=0&&s<=32;
 const stat=(base,sp,nature)=>Math.floor((base+20+sp)*nature/100);
 const empty=(species,source,reason)=>({species,source,candidates:[],unresolved:[reason]});
 const unique=a=>[...new Set(a)].sort();
+// Bound immutable candidate templates by Dex. Field changes never mutate them.
+const templates=new WeakMap();
+function candidateTemplate(dex,base,ns,sps){let m=templates.get(dex);if(!m){m=new Map();templates.set(dex,m);}const k=JSON.stringify([base,ns,sps]),cached=m.get(k);if(cached)return cached;const probability=1/(ns.length*sps.length),v=Object.freeze(ns.flatMap(nature=>sps.map(sp=>Object.freeze({sp,nature,speed:stat(base,sp,nature),probability}))));if(m.size>=256)m.delete(m.keys().next().value);m.set(k,v);return v;}
 function natureMultiplier(dex,nature){
  if(!nature)return null;const n=dex.natures.get(nature);if(!n||n.exists===false)return null;
  return n.plus==='spe'?110:n.minus==='spe'?90:100;
@@ -30,8 +33,8 @@ export function buildSpeedDistribution({dex,pokemon:p,side,mode='open',ownSet}){
  if(side==='opponent'&&mode==='full'&&(!legalSP(sp)||n===null)){unresolved.push('missing-full-sheet');source='incomplete-full-sheet';}
  if(side==='opponent'&&mode==='open'&&n===null)unresolved.push('missing-public-nature');
  // Equal mass across the three Speed-nature categories when unknown. Not usage data.
- const ns=n===null?[90,100,110]:[n],sps=legalSP(sp)?[sp]:Array.from({length:33},(_,i)=>i),probability=1/(ns.length*sps.length);
- return {species,source,candidates:ns.flatMap(nature=>sps.map(sp=>({sp,nature,speed:stat(base,sp,nature),probability}))),unresolved:unique(unresolved)};
+ const ns=n===null?[90,100,110]:[n],sps=legalSP(sp)?[sp]:Array.from({length:33},(_,i)=>i);
+ return {species,source,candidates:candidateTemplate(dex,base,ns,sps),unresolved:unique(unresolved)};
 }
 // Store SP and Nature separately so evidence survives a legitimate form change.
 // Do not use this for Transform (which copies an entirely different set of stats).
@@ -62,6 +65,7 @@ const weatherAbilities={chlorophyll:['sunnyday','desolateland'],swiftswim:['rain
 const boostAbilities=new Set(['chlorophyll','swiftswim','sandrush','slushrush','quickfeet','unburden','surgesurfer','slowstart']);
 const suppress=p=>flag(p.volatiles,'gastroacid')||flag(p.volatiles,'abilitysuppressed')||p.abilitySuppressed===true;
 const live=p=>p&&!p.fainted&&p.hp!==0;
+function currentEntryEvents(p,events){const ident=p.observationId||p.id;if(!ident)return [];const es=(events||[]).filter(e=>e.actorId===ident),entry=es.findLastIndex(e=>['switch','drag','replace'].includes(e.tag));return entry<0?[]:es.slice(entry+1);}
 function unburdenState(p,events,knownItem){
  if(knownItem.value)return false;
  if(p.unburdenActive===true||flag(p.volatiles,'unburden'))return true;
@@ -82,7 +86,7 @@ function unburdenState(p,events,knownItem){
 // not interpreted as absent. Raw protocol aliases are normalized.
 export function speedModifierContext({dex,pokemon:p,side,mode='open',field={},conditions={},board=[],events=[]}){
  const unresolved=[],effects=[],i=publicItem(p,side,mode),a=publicAbility(p,side,mode,dex),active=board.filter(x=>live(x.pokemon));
- const abilities=active.map(x=>({p:x.pokemon,...publicAbility(x.pokemon,x.side,mode,dex)}));
+ const abilities=active.map(x=>({p:x.pokemon,side:x.side,...publicAbility(x.pokemon,x.side,mode,dex)}));
  const gas=abilities.some(x=>x.value==='neutralizinggas'&&!suppress(x.p)),unknownGas=abilities.some(x=>!x.known&&Object.values(dex.species.get(x.p.species).abilities||{}).map(id).includes('neutralizinggas'));
  const rawStage=p.boosts?.spe??0,stage=Number.isInteger(rawStage)&&rawStage>=-6&&rawStage<=6?rawStage:0;
  if(stage!==rawStage)unresolved.push('invalid-speed-stage');
@@ -97,7 +101,7 @@ export function speedModifierContext({dex,pokemon:p,side,mode='open',field={},co
  const ability=abilitySuppressed?'':a.value;
  const itemSuppressed=flag(field.conditions,'magicroom')||flag(p.volatiles,'embargo')||ability==='klutz'||p.itemSuppressed===true;
  const item=itemSuppressed?'':i.value;
- const weatherSuppressed=abilities.some(x=>['airlock','cloudnine'].includes(x.value)&&!suppress(x.p)&&(!gas||publicItem(x.p,x.p===p?side:'opponent',mode).value==='abilityshield'));
+ const weatherSuppressed=abilities.some(x=>['airlock','cloudnine'].includes(x.value)&&!suppress(x.p)&&(!gas||publicItem(x.p,x.side,mode).value==='abilityshield'));
  if(abilities.some(x=>!x.known&&Object.values(dex.species.get(x.p.species).abilities||{}).map(id).some(k=>['airlock','cloudnine'].includes(k))))unresolved.push('unknown-weather-suppression');
  const weather=weatherSuppressed?'':id(field.weather);
  const terrain=Object.keys(field.conditions||{}).find(k=>id(k).endsWith('terrain')&&field.conditions[k]);
@@ -116,6 +120,13 @@ export function speedModifierContext({dex,pokemon:p,side,mode='open',field={},co
  if(ability==='protosynthesis'||ability==='quarkdrive')unresolved.push('unresolved-paradox-boost');
  if(flag(p.volatiles,'slowstart')&&ability!=='slowstart')unresolved.push('unresolved-slow-start');
  if(flag(p.volatiles,'powertrick')||flag(p.volatiles,'speedswap'))unresolved.push('unresolved-stat-copy');
+ const since=currentEntryEvents(p,events);
+ if(since.some(e=>e.tag==='-transform'))unresolved.push('transformed-stat');
+ const latestClear=since.findLastIndex(e=>e.tag==='-clearboost');
+ if(since.slice(latestClear+1).some(e=>['-copyboost','-swapboost'].includes(e.tag)))unresolved.push('unresolved-copied-boost');
+ // The observation tracker does not reconstruct all ability transitions.
+ const endAbility=since.findLastIndex(e=>e.tag==='-endability'),revealAbility=since.findLastIndex(e=>e.tag==='-ability');
+ if(endAbility>revealAbility&&!abilitySuppressed)unresolved.push('unresolved-ability-change');
  // Future mechanics with a direct simulator Speed hook must not silently
  // become "supported". Whitelisted handlers above are modelled explicitly.
  const abilityData=dex.abilities?.get?.(ability),itemData=dex.items?.get?.(item);
@@ -160,11 +171,11 @@ export function describeSpeedKnowledge(distribution){
 }
 export function observeSpeedBoard({dex,view,sets=[]}){
  const mode=view.sheetMode||'open',board=[...view.activeOwn.map(pokemon=>({pokemon,side:'own'})),...view.activeOpp.map(pokemon=>({pokemon,side:'opponent'}))].filter(x=>live(x.pokemon));
- const cache=new Map();
  function entry(p,side,slot){
  if(!live(p))return null;
  const ownSet=side==='own'?sets.find(s=>id(s.name||s.species)===id(p.name)||id(s.species)===id(dex.species.get(p.species).baseSpecies||p.species)):undefined;
- const base=buildSpeedDistribution({dex,pokemon:p,side,mode,ownSet});
+ let base=buildSpeedDistribution({dex,pokemon:p,side,mode,ownSet});
+ if(currentEntryEvents(p,view.battleEvents).some(e=>e.tag==='-transform'))base={...base,unresolved:unique([...base.unresolved,'transformed-stat'])};
  const context=speedModifierContext({dex,pokemon:p,side,mode,field:view.field,conditions:side==='own'?view.ownSideConditions:view.opponent.sideConditions,board,events:view.battleEvents});
  const effective=applySpeedModifiers(base,context);
  return {slot,name:p.name,species:p.species,base,effective};
