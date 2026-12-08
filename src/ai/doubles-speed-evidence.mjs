@@ -80,14 +80,16 @@ function propagate(domains,relations){
  }}return true;
 }
 export function solveSpeedConstraints(relations){
- let domains=new Map(),accepted=[],contradictions=[],narrowing=0;
+ let domains=new Map(),accepted=[],contradictions=[],narrowing=0;const registrations=new Map();
  for(const r of relations){
-  const trial=new Map(domains);
+  const reg=[[r.earlier,r.earlierRegistered],[r.later,r.laterRegistered]];
+ if(reg.some(([k,s])=>s&&registrations.has(k)&&id(s)!==id(registrations.get(k)))){contradictions.push({id:r.id,kind:r.kind,turn:r.turn,raw:r.raw,reason:'identity-changed'});continue;}
+ const trial=new Map(domains);
   for(const [i,k] of [r.earlier,r.later].entries())if(!trial.has(k))trial.set(k,r.domains[i].candidates);
   const before=[...trial.values()].reduce((n,x)=>n+x.length,0);
   if(!propagate(trial,[...accepted,r])){contradictions.push({id:r.id,kind:r.kind,turn:r.turn,raw:r.raw});continue;}
   const removed=before-[...trial.values()].reduce((n,x)=>n+x.length,0);if(removed)narrowing++;
-  domains=trial;accepted.push({...r,removed});
+  domains=trial;for(const [k,s] of reg)if(s)registrations.set(k,s);accepted.push({...r,removed});
  }
  return {domains,accepted,contradictions,narrowing};
 }
@@ -107,12 +109,12 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
     // Only same-ability activations after ALL four opening entries. The
     // ordinary Intimidate entry bracket is the first supported ability rule.
     const entries=initial.filter(x=>x.tag==='switch'),lastEntry=entries.at(-1);
-    const acts=initial.filter(x=>x.tag==='-ability'&&id(x.args[0])==='intimidate'&&x.sequence>(lastEntry?.sequence??Infinity));
+    const acts=initial.filter(x=>x.tag==='-ability'&&id(x.args[0])==='intimidate'&&!x.args.slice(1).some(a=>/^\[from\]|^\[of\]/i.test(a))&&x.sequence>(lastEntry?.sequence??Infinity));
     if(entries.length===4&&new Set(entries.map(x=>eventKey(x))).size===4&&acts.length>1){
      const first=acts[0],last=acts.at(-1),b=boardAt(first),sig=signature(b,first.before.field);
      const interval=initial.filter(x=>x.sequence>=first.sequence&&x.sequence<=last.sequence);
      const stable=!flag(first.before.field.conditions,'trickroom')&&interval.every(x=>signature(boardAt(x),x.before.field)===sig);
-     if(stable)for(let j=1;j<acts.length;j++)emit(acts[j-1],acts[j],b,false,'opening-intimidate');else inc(skipped,'entry-context-change');
+     if(stable&&acts.every(a=>b.get(eventKey(a))?.context.ability==='intimidate'))for(let j=1;j<acts.length;j++)emit(acts[j-1],acts[j],b,false,'opening-intimidate');else inc(skipped,'entry-context-change');
     }
     initialDone=true;
    }
@@ -150,7 +152,8 @@ export function observeHistoricalSpeed({dex,view,sets=[],baseline}){
  const original=baseline||observeSpeedBoard({dex,view,sets}),extracted=extractSpeedEvidence({dex,view,sets}),solved=solveSpeedConstraints(extracted.relations),applicationErrors=[];
  const enemy=view.perspective==='p1'?'p2':'p1';
  const opponent=original.opponent.map(x=>{
-  const candidates=x&&solved.domains.get(enemy+':'+x.observationId);if(!candidates||x.base.unresolved.length)return x;
+  const k=x&&enemy+':'+x.observationId,candidates=k&&solved.domains.get(k);if(!candidates||x.base.unresolved.length)return x;
+ const first=solved.accepted.find(r=>r.earlier===k||r.later===k),registered=first?.[first.earlier===k?'earlierRegistered':'laterRegistered'];if(registered&&id(registered)!==id(x.registeredSpecies)){applicationErrors.push({id:x.observationId,species:x.species,reason:'identity-changed'});return x;}
   const allowed=new Set(candidates.map(investment)),base=filterDistribution(x.base,allowed),effective=filterDistribution(x.effective,allowed);
   if(!base||!effective){applicationErrors.push({id:x.observationId,species:x.species});return x;}
   return {...x,base,effective};
