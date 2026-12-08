@@ -1,4 +1,4 @@
-import {findRegisteredForm} from '../battle/form-identity.mjs';
+import {findRegisteredForm,sameSpeciesFamily} from '../battle/form-identity.mjs';
 // Public open-sheet knowledge. Never expose the opponent's chosen four,
 // SP or actual stats in ordinary open-sheet mode. Nature is public.
 export const knowledgeID=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -9,7 +9,7 @@ export function publicSheet(sets,mode='open'){
 }
 export function attachSheet(view,sheet,dex){
  const find=p=>findRegisteredForm(dex,p,sheet);
- const add=p=>{if(!p)return p;const s=find(p);if(!s)return p;const form=dex.species.get(p.species);return {...p,registeredSpecies:s.species,sheet:s,...((form.isMega||form.forme?.startsWith('Mega'))&&!p.revealedAbility?{revealedAbility:form.abilities?.[0]}:{})};};
+ const add=p=>{if(!p)return p;const s=find(p);if(!s)return p;const form=dex.species.get(p.species);return {...p,registeredSpecies:s.species,sheet:s,...(!p.transformed&&(form.isMega||form.forme?.startsWith('Mega'))&&!p.revealedAbility?{revealedAbility:form.abilities?.[0]}:{})};};
  return {...view,activeOpp:view.activeOpp.map(add),opponent:{...view.opponent,pokemon:view.opponent.pokemon.map(add)}};
 }
 export const effectiveItem=p=>p?.itemRemoved?'':kid(p?.item!==undefined?p.item:p?.revealedItem||p?.sheet?.item);
@@ -54,8 +54,8 @@ export function megaForm(dex,p,part,sets=[],side=0){
  const item=dex.items.get(effectiveItem(p)),stone=item.megaStone,base=dex.species.get(p.species);
  let name=typeof part.megaSpecies==='string'?part.megaSpecies:typeof stone==='string'?stone:stone?.[base.name]||stone?.[base.id];
  if(!name){const forms=base.otherFormes||[];name=forms.find(x=>kid(dex.species.get(x).requiredItem)===effectiveItem(p));}
- if(!name||base.isMega||p.mega)return null;const sp=dex.species.get(name);if(!sp.exists||!sp.baseStats||(sp.baseSpecies&&kid(sp.baseSpecies)!==kid(base.name)))return null;
- const own=side===0&&sets.find(s=>kid(s.name||s.species)===kid(p.name)||kid(s.species)===kid(p.species)),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets);
+ if(!name||base.isMega||p.mega||p.transformed)return null;const sp=dex.species.get(name);if(!sp.exists||!sp.baseStats||(sp.baseSpecies&&!sameSpeciesFamily(dex,sp.name,base.name)))return null;
+ const own=side===0&&findRegisteredForm(dex,p,sets),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets);
  return {...p,species:sp.name,types:sp.types,ability:kid(sp.abilities?.[0]),revealedAbility:kid(sp.abilities?.[0]),stats:championsStats(dex,sp.name,inf.sp,inf.nature),mega:true};
 }
 export function weatherForAbility(p){return ({drought:'SunnyDay',drizzle:'RainDance',sandstream:'Sandstorm',snowwarning:'Snow'})[effectiveAbility(p)]||null;}

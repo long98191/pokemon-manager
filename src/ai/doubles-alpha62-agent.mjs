@@ -14,7 +14,8 @@ function learnset(dex,p){
  cache.set(key,moves);return moves;
 }
 export function legalThreatMoves(dex,p,targets,c){
- if(p.sheet?.moves)return p.sheet.moves.map(x=>dex.moves.get(x)).filter(m=>m.exists).map(move=>({move,source:'open sheet'}));
+ if(p.transformed){const known=(p.transformedMoves||[]).map(x=>dex.moves.get(x)).filter(m=>m.exists);if(known.length)return known.map(move=>({move,source:'observed transformed move'}));}
+ if(p.sheet?.moves&&!p.transformed)return p.sheet.moves.map(x=>dex.moves.get(x)).filter(m=>m.exists).map(move=>({move,source:'open sheet'}));
  const known=(p.revealedMoves||[]).map(x=>dex.moves.get(x)).filter(m=>m.exists&&m.category!=='Status');
  if(new Set((p.revealedMoves||[]).map(id)).size>=4)return known.map(move=>({move,source:'revealed'}));
  const sp=species(dex,p),types=p.types||sp.types||[],physical=(sp.baseStats?.atk||0)>=(sp.baseStats?.spa||0);

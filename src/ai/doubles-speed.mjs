@@ -1,7 +1,7 @@
 // Alpha.6.5.3.1: standalone public-information Speed model. No chooser calls.
 import {knowledgeID as id} from './doubles-knowledge.mjs';
 import {findRegisteredForm} from '../battle/form-identity.mjs';
-export const SPEED_REVISION='legal-speed-1.1';
+export const SPEED_REVISION='legal-speed-1.2';
 const has=(o,k)=>Object.hasOwn(o||{},k),flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&!!v);
 const legalSP=s=>Number.isInteger(s)&&s>=0&&s<=32;
 const stat=(base,sp,nature)=>Math.floor((base+20+sp)*nature/100);
@@ -20,7 +20,7 @@ export function buildSpeedDistribution({dex,pokemon:p,side,mode='open',ownSet}){
  if(!p||p.fainted||!Number.isFinite(base))return empty(species,'unavailable','unavailable-pokemon');
  const unresolved=[];
  if(flag(p.volatiles,'transform')||p.transformed)unresolved.push('transformed-stat');
- if(flag(p.volatiles,'illusion'))unresolved.push('illusion');
+ if(flag(p.volatiles,'illusion')||p.identityUncertain)unresolved.push('illusion');
  const sheet=side==='opponent'&&mode!=='closed'?p.sheet:null;
  let source=side==='own'?'own':mode==='full'?'full-sheet':mode==='open'?'open-sheet':'closed-sheet';
  let n=natureMultiplier(dex,side==='own'?ownSet?.nature:sheet?.nature),sp=side==='own'?ownSet?.evs?.spe??(ownSet?0:undefined):mode==='full'&&sheet?.sp?(sheet.sp.spe??0):undefined;

@@ -1,5 +1,8 @@
 # Changelog
 
+### Alpha.6.5.3.1.2
+- Generalize dynamic forms using protocol transitions and Dex form origins; preserve registration through temporary/persistent forms and switching, isolate Transform and repair Illusion reveal identity. Add representative regressions and pinned Dex protocol audit.
+
 ### Alpha.6.5.3.1.1
 - Preserve current observed battle form separately from registered/request species; match registered public sheets through form changes without ambiguous guesses.
 - Add Aegislash and Floette form regressions, keep strict oracle checks and identify conditional Speed observations. Bump battle runtime and checkpoint revisions.
