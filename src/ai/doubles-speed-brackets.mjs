@@ -2,8 +2,8 @@
 // pkmn/ps@a0d35250e9c928f525ef19e9ac3141601a8eda45.
 // Battle#getCallback aliases ability onStart to onSwitchIn; resolvePriority
 // reads onSwitchInOrder/Priority (NOT onStartPriority). fieldEvent sorts
-// once by order, priority, speed, then subOrder. We conservatively require
-// matching subOrder too. No callback is executed and no hidden state is read.
+// once by order, priority, speed, then subOrder. Different subOrders can
+// share an ordering bracket: they break ties AFTER Speed. No callback executes.
 import {knowledgeID as id} from './doubles-knowledge.mjs';
 const actorRE=/^(p[12])([ab]): /;
 const fromRE=/^\[from\]\s*(?:(ability|item|move):\s*)?(.+)$/i;
@@ -36,7 +36,16 @@ function bracket(effect,cb,category,defaultSubOrder=0){
  if(!exists(effect))return null;
  const order=effect[cb+'Order']||4294967296,priority=effect[cb+'Priority']||0,subOrder=effect[cb+'SubOrder']||defaultSubOrder;
  if(![order,priority,subOrder].every(Number.isFinite))return null;
- return {category,callback:cb,order,priority,subOrder,key:[category,order,priority,subOrder].join(':')};
+ return {category,callback:cb,order,priority,subOrder,key:[category,order,priority].join(':')};
+}
+// Explicit source attribution is mandatory for effects on somebody else.
+ // Direct self-announcements and the known self-only entry boosts are safe.
+const selfBoostEntry=new Set(['download','intrepidsword','dauntlessshield','embodyaspect','embodyaspectcornerstone','embodyaspecthearthflame','embodyaspectwellspring','embodyaspectteal']);
+export function entryAnnouncementEligible(a){
+ if(!a?.holder)return false;
+ if(a.tag==='-ability')return !a.from;
+ if(a.from)return !!a.of||a.tag==='-boost'&&selfBoostEntry.has(a.effect);
+ return ['-activate','-start'].includes(a.tag);
 }
 export function entryAbilityBracket(dex,ability){
  const a=get(dex,'ability',ability);
@@ -48,7 +57,13 @@ const tags=new Set(['-heal','-damage','-status','-curestatus','-boost','-unboost
 const flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&!!v);
 export function residualAnnouncement(dex,e,actor,field,weatherTick){
  if(!tags.has(e.tag)||!actor)return null;
- const p=publicEffect(e);if(!p||!p.holder||p.holder.actorId!==e.actorId||p.holder.side!==e.side)return null;
+ const actorHolder=actorAt(e,e.actor),perish=e.tag==='-start'&&/^perish[0-3]$/i.test(e.args[0]||'')&&Object.keys(actor.p.volatiles||{}).some(k=>/^perish[1-3]$/i.test(k)||id(k)==='perishsong');
+ const p=perish?{effect:'perishsong',type:'condition',holder:actorHolder}:publicEffect(e);if(!p||!p.holder)return null;
+ // Leech Seed's damage is sorted by the seeded holder; the heal recipient
+ // and its [of] source are not independently ordered residual callbacks.
+ const seedDamage=p.effect==='leechseed'&&e.tag==='-damage'&&flag(actor.p.volatiles,'leechseed');
+ if(!seedDamage&&(p.holder.actorId!==e.actorId||p.holder.side!==e.side))return null;
+ if(p.effect==='leechseed'&&e.tag!=='-damage')return null;
  let effect=p.effect,type=p.type,category='residual',cb='onResidual',sub=0;
  const mon=actor.p,ctx=actor.context,weather=id(field.weather);
  if(type==='item'){if(ctx.item!==effect)return null;sub=8;}
@@ -64,7 +79,7 @@ export function residualAnnouncement(dex,e,actor,field,weatherTick){
   // onFieldResidual invokes eachEvent('Weather'), a nested per-Pokémon
   // speed sort, not the same bracket as an ordinary onResidual callback.
   if(e.tag!=='-damage')return null;category='weather-tick:'+weather;cb='onWeather';type='condition';sub=0;
- }else if(flag(mon.volatiles,effect)){
+ }else if(perish||flag(mon.volatiles,effect)){
   type='condition';sub=2;
  }else return null;
  const d=get(dex,type,effect);

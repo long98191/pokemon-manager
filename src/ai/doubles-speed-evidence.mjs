@@ -3,13 +3,13 @@
 import {knowledgeID as id} from './doubles-knowledge.mjs';
 import {findRegisteredForm} from '../battle/form-identity.mjs';
 import {buildSpeedDistribution,rebaseSpeedDistribution,speedModifierContext,effectiveSpeed,aggregateSpeed,observeSpeedBoard,compareSpeedDistributions} from './doubles-speed.mjs';
-import {abilityAnnouncement,entryAbilityBracket,residualAnnouncement} from './doubles-speed-brackets.mjs';
+import {abilityAnnouncement,entryAnnouncementEligible,entryAbilityBracket,residualAnnouncement} from './doubles-speed-brackets.mjs';
 export const SPEED_EVIDENCE_REVISION='speed-evidence-2';
 const sides=['p1','p2'],key=(side,p)=>side+':'+p.id,investment=c=>c.nature+':'+c.sp;
 const flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&!!v);
 const orderAbilities=new Set(['prankster','galewings','triage','stall','myceliummight','quickdraw','dancer']);
 const orderItems=new Set(['quickclaw','custapberry','laggingtail','fullincense']);
-const orderVolatiles=new Set(['quash','afteryou','round','pledge','custapberry','quickclaw','quickdraw','dancer','instruct','lockedmove','twoturnmove','mustrecharge','recharge','truant']);
+const orderVolatiles=new Set(['quash','afteryou','round','pledge','custapberry','quickclaw','quickdraw','dancer','instruct','lockedmove','twoturnmove','mustrecharge','recharge','truant','encore','disable','torment','taunt','imprison']);
 const direct=e=>e.tag==='move'&&!e.args.slice(1).some(x=>/^\[from\]|^\[still\]/i.test(x));
 const moveData=(dex,e)=>dex.moves.get(e.args[0]||'');
 const alive=p=>p&&!p.fainted;
@@ -57,7 +57,7 @@ function signature(board,field,actors=null){
  return JSON.stringify([flag(field?.conditions,'trickroom'),[...board].filter(([k])=>!actors||actors.includes(k)).sort(([a],[b])=>a.localeCompare(b)).map(([k,x])=>[k,x.p.species,x.p.identityUncertain,x.p.transformed,x.context.stage,x.context.multiplier,x.context.par,x.context.ability,x.context.item,x.context.unresolved, Object.keys(x.p.volatiles||{}).filter(v=>orderVolatiles.has(id(v))).sort()])]);
 }
 function unsafeOrdering(dex,board,actors){
- return [...board].some(([k,x])=>x.context.ability==='dancer'||actors.includes(k)&&(x.context.unresolved.length||orderAbilities.has(x.context.ability)||orderItems.has(x.context.item)||dex.abilities?.get?.(x.context.ability)?.onModifyPriority||dex.abilities?.get?.(x.context.ability)?.onFractionalPriority||dex.items?.get?.(x.context.item)?.onFractionalPriority||Object.keys(x.p.volatiles||{}).some(v=>orderVolatiles.has(id(v)))));
+ return [...board].some(([k,x])=>{const ability=dex.abilities?.get?.(x.context.ability),item=dex.items?.get?.(x.context.item),global=['onAnyModifyPriority','onAllyModifyPriority','onFoeModifyPriority','onSourceModifyPriority','onAnyFractionalPriority'];return x.context.ability==='dancer'||global.some(h=>ability?.[h]||item?.[h])||actors.includes(k)&&(x.context.unresolved.length||orderAbilities.has(x.context.ability)||orderItems.has(x.context.item)||dex.abilities?.get?.(x.context.ability)?.onModifyPriority||dex.abilities?.get?.(x.context.ability)?.onFractionalPriority||dex.items?.get?.(x.context.item)?.onFractionalPriority||Object.keys(x.p.volatiles||{}).some(v=>orderVolatiles.has(id(v))));});
 }
 function eventKey(e){return e.side&&e.actorId?e.side+':'+e.actorId:null;}
 function relation(e1,e2,board,room,kind,metadata={},rawSpeed=false){
@@ -132,7 +132,7 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
    const x=board.get(k),br=entryAbilityBracket(dex,a.effect);
    // Source must be the entrant's actual public natural/registered ability
    // at the batch start, not a later acquired ability or nested reaction.
-   if(!x||x.context.ability!==a.effect||a.tag==='-ability'&&a.from||!br){
+   if(!x||x.context.ability!==a.effect||!entryAnnouncementEligible(a)||!br){
     reject('entry-handler-unresolved',a.event,null,'entry-ability',board,{ability:a.effect});continue;
    }
    seen.add(k);usedAnnouncements.add(e.sequence);actors.push({...a,bracket:br});
@@ -144,7 +144,7 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
    // the cached stat or handler association. Weather/terrain changes *inside*
    // this batch don't reorder the already-sorted SwitchIn handlers.
    const interval=tail.filter(e=>e.sequence<=b.event.sequence);
-   if(interval.some(e=>pair.includes(eventKey(e))&&['detailschange','-formechange','-mega','-transform','replace','faint','-endability','-item','-enditem'].includes(e.tag)&&!abilityAnnouncement(e))||interval.some(e=>e.tag==='-ability'&&pair.includes(eventKey(e))&&id(e.args[0])!==board.get(eventKey(e))?.context.ability)){
+   if(interval.some(e=>pair.includes(eventKey(e))&&(['detailschange','-formechange','-mega','-transform','replace','faint','-endability','-enditem'].includes(e.tag)||e.tag==='-item'&&!abilityAnnouncement(e)))||interval.some(e=>e.tag==='-ability'&&pair.includes(eventKey(e))&&id(e.args[0])!==board.get(eventKey(e))?.context.ability)){
     reject('entry-context-change',a.event,b.event,'entry-ability',board,meta);continue;
    }
    emit(a.event,b.event,board,false,opening?kindFor(a,b):'replacement-ability',meta,true);
