@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.3.2 (shadow only)
+- Derive persistent Speed investment constraints from conservative public move order and opening Intimidate order; propagate relational constraints, retain ties and roll back contradictions.
+- Add historical inference benchmark with offline investment checks, matched calibration and replay; residual order remains unvalidated and deferred. No production AI change.
+
 ### Alpha.6.5.3.1.2
 - Generalize dynamic forms using protocol transitions and Dex form origins; preserve registration through temporary/persistent forms and switching, isolate Transform and repair Illusion reveal identity. Add representative regressions and pinned Dex protocol audit.
 

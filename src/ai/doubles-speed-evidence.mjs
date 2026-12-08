@@ -56,8 +56,8 @@ function eventBoard(dex,ctx,view,sets,sheets,events){
 function signature(board,field){
  return JSON.stringify([flag(field?.conditions,'trickroom'),[...board].sort(([a],[b])=>a.localeCompare(b)).map(([k,x])=>[k,x.p.species,x.p.identityUncertain,x.p.transformed,x.context.stage,x.context.multiplier,x.context.par,x.context.ability,x.context.item,x.context.unresolved, Object.keys(x.p.volatiles||{}).filter(v=>orderVolatiles.has(id(v))).sort()])]);
 }
-function unsafeOrdering(board){
- return [...board.values()].some(x=>x.context.unresolved.length||orderAbilities.has(x.context.ability)||orderItems.has(x.context.item)||Object.keys(x.p.volatiles||{}).some(v=>orderVolatiles.has(id(v))));
+function unsafeOrdering(dex,board,actors){
+ return [...board].some(([k,x])=>x.context.ability==='dancer'||actors.includes(k)&&(x.context.unresolved.length||orderAbilities.has(x.context.ability)||orderItems.has(x.context.item)||dex.abilities?.get?.(x.context.ability)?.onModifyPriority||dex.abilities?.get?.(x.context.ability)?.onFractionalPriority||dex.items?.get?.(x.context.item)?.onFractionalPriority||Object.keys(x.p.volatiles||{}).some(v=>orderVolatiles.has(id(v)))));
 }
 function eventKey(e){return e.side&&e.actorId?e.side+':'+e.actorId:null;}
 function relation(e1,e2,board,room,kind){
@@ -92,7 +92,8 @@ export function solveSpeedConstraints(relations){
  return {domains,accepted,contradictions,narrowing};
 }
 export function extractSpeedEvidence({dex,view,sets=[]}){
- const events=view.battleEvents||[],sheets=sheetEntries(view),relations=[],skipped={};
+ const events=view.battleEvents||[],sheets=sheetEntries(view),relations=[],skipped={},cache=new Map();
+ const boardAt=(e,after=false)=>{const k=e.sequence+':'+Number(after);if(!cache.has(k)){const ctx=after?e.after:e.before;cache.set(k,eventBoard(dex,ctx,view,sets,sheets,events.filter(x=>after?x.sequence<=e.sequence:x.sequence<e.sequence)));}return cache.get(k);};
  // Reconstruct chronologically from immutable public events. A complete
  // replay is intentional in this diagnostic cycle; retries cannot double-count.
  let turnEvents=[],turnStart=null,initial=[],initialDone=false;
@@ -100,7 +101,7 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
   const r=relation(a,b,board,room,kind);if(r)relations.push(r);else inc(skipped,'unresolved-or-own-only');
  }
  for(let i=0;i<events.length;i++){
-  const e=events[i],prefix=events.slice(0,i);
+  const e=events[i];
   if(e.tag==='turn'){
    if(!initialDone){
     // Only same-ability activations after ALL four opening entries. The
@@ -108,9 +109,9 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
     const entries=initial.filter(x=>x.tag==='switch'),lastEntry=entries.at(-1);
     const acts=initial.filter(x=>x.tag==='-ability'&&id(x.args[0])==='intimidate'&&x.sequence>(lastEntry?.sequence??Infinity));
     if(entries.length===4&&new Set(entries.map(x=>eventKey(x))).size===4&&acts.length>1){
-     const first=acts[0],last=acts.at(-1),b=eventBoard(dex,first.before,view,sets,sheets,events.filter(x=>x.sequence<first.sequence)),sig=signature(b,first.before.field);
+     const first=acts[0],last=acts.at(-1),b=boardAt(first),sig=signature(b,first.before.field);
      const interval=initial.filter(x=>x.sequence>=first.sequence&&x.sequence<=last.sequence);
-     const stable=!flag(first.before.field.conditions,'trickroom')&&interval.every(x=>signature(eventBoard(dex,x.before,view,sets,sheets,events.filter(y=>y.sequence<x.sequence)),x.before.field)===sig);
+     const stable=!flag(first.before.field.conditions,'trickroom')&&interval.every(x=>signature(boardAt(x),x.before.field)===sig);
      if(stable)for(let j=1;j<acts.length;j++)emit(acts[j-1],acts[j],b,false,'opening-intimidate');else inc(skipped,'entry-context-change');
     }
     initialDone=true;
@@ -126,11 +127,11 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
    const ma=moveData(dex,earlier),mb=moveData(dex,e);
    if(!direct(earlier)||!ma.exists||!mb.exists||!Number.isInteger(ma.priority)||ma.priority!==mb.priority||ma.onModifyPriority||mb.onModifyPriority){inc(skipped,'priority-or-called-move');continue;}
    if(turnEvents.some(x=>x.tag==='move'&&(!direct(x)||orderMoves.has(id(x.args[0])))||x.tag==='cant'||x.tag==='-activate'&&/quick claw|quick draw|custap|dancer|quash|after you/i.test(x.raw))){inc(skipped,'nonstandard-order');continue;}
-   const b=eventBoard(dex,turnStart.after,view,sets,sheets,events.filter(x=>x.sequence<=turnStart.sequence)),sig=signature(b,turnStart.after.field);
+   const b=boardAt(turnStart,true),sig=signature(b,turnStart.after.field);
    // Deliberately skip any turn prefix with changes in effective ordering
    // context. Dynamic queue rescheduling needs a separately validated rule.
-   if(unsafeOrdering(b)||turnEvents.some(x=>['switch','drag','replace','swap','-transform','-endability','-copyboost','-swapboost'].includes(x.tag))){inc(skipped,'ambiguous-turn-order');continue;}
-   if(!turnEvents.every(x=>signature(eventBoard(dex,x.before,view,sets,sheets,events.filter(y=>y.sequence<x.sequence)),x.before.field)===sig)){inc(skipped,'turn-context-change');continue;}
+   if(unsafeOrdering(dex,b,[eventKey(earlier),eventKey(e)])||turnEvents.some(x=>['switch','drag','replace','swap','-transform','-endability','-copyboost','-swapboost'].includes(x.tag))){inc(skipped,'ambiguous-turn-order');continue;}
+   if(!turnEvents.every(x=>signature(boardAt(x),x.before.field)===sig)){inc(skipped,'turn-context-change');continue;}
    emit(earlier,e,b,flag(turnStart.after.field.conditions,'trickroom'),'move-order');
   }
   // Residual ordering is not automatically inferred from the protocol.
@@ -155,6 +156,6 @@ export function observeHistoricalSpeed({dex,view,sets=[],baseline}){
   return {...x,base,effective};
  });
  const comparisons=original.own.flatMap(a=>a?opponent.flatMap(b=>b?[{ownSlot:a.slot,opponentSlot:b.slot,...compareSpeedDistributions(a.effective,b.effective,{trickRoom:original.trickRoom})}]:[]):[]);
- const domains=[...solved.domains].map(([id,candidates])=>({id,candidates:normalize(candidates),registeredSpecies:solved.accepted.find(r=>r.earlier===id||r.later===id)?.[solved.accepted.find(r=>r.earlier===id||r.later===id).earlier===id?'earlierRegistered':'laterRegistered']}));
+ const domains=[...solved.domains].map(([id,candidates])=>{const r=solved.accepted.find(r=>r.earlier===id||r.later===id);return {id,candidates:normalize(candidates),registeredSpecies:r?.[r.earlier===id?'earlierRegistered':'laterRegistered']};});
  return {board:{...original,opponent,comparisons},revision:SPEED_EVIDENCE_REVISION,domains,evidence:solved.accepted.map(({domains,...r})=>r),contradictions:solved.contradictions,narrowing:solved.narrowing,skipped:extracted.skipped,applicationErrors};
 }
