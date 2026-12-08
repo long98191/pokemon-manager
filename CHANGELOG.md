@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.3.1.1
+- Preserve current observed battle form separately from registered/request species; match registered public sheets through form changes without ambiguous guesses.
+- Add Aegislash and Floette form regressions, keep strict oracle checks and identify conditional Speed observations. Bump battle runtime and checkpoint revisions.
+
 ### Alpha.6.5.3.1 (shadow-only)
 - Add legal Speed investment distributions, form rebasing, effective Speed modifiers and exact equal-priority comparison probabilities, with unresolved-effect diagnostics.
 - Add isolated simulator-reference Speed benchmark and optional matched action replay. Production chooser, version and attribute weights unchanged.

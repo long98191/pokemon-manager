@@ -1,6 +1,7 @@
 // Alpha.6.5.3.1: standalone public-information Speed model. No chooser calls.
 import {knowledgeID as id} from './doubles-knowledge.mjs';
-export const SPEED_REVISION='legal-speed-1';
+import {findRegisteredForm} from '../battle/form-identity.mjs';
+export const SPEED_REVISION='legal-speed-1.1';
 const has=(o,k)=>Object.hasOwn(o||{},k),flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&!!v);
 const legalSP=s=>Number.isInteger(s)&&s>=0&&s<=32;
 const stat=(base,sp,nature)=>Math.floor((base+20+sp)*nature/100);
@@ -173,12 +174,12 @@ export function observeSpeedBoard({dex,view,sets=[]}){
  const mode=view.sheetMode||'open',board=[...view.activeOwn.map(pokemon=>({pokemon,side:'own'})),...view.activeOpp.map(pokemon=>({pokemon,side:'opponent'}))].filter(x=>live(x.pokemon));
  function entry(p,side,slot){
  if(!live(p))return null;
- const ownSet=side==='own'?sets.find(s=>id(s.name||s.species)===id(p.name)||id(s.species)===id(dex.species.get(p.species).baseSpecies||p.species)):undefined;
+ const ownSet=side==='own'?findRegisteredForm(dex,p,sets):undefined;
  let base=buildSpeedDistribution({dex,pokemon:p,side,mode,ownSet});
  if(currentEntryEvents(p,view.battleEvents).some(e=>e.tag==='-transform'))base={...base,unresolved:unique([...base.unresolved,'transformed-stat'])};
  const context=speedModifierContext({dex,pokemon:p,side,mode,field:view.field,conditions:side==='own'?view.ownSideConditions:view.opponent.sideConditions,board,events:view.battleEvents});
  const effective=applySpeedModifiers(base,context);
- return {slot,name:p.name,species:p.species,base,effective};
+ return {slot,name:p.name,species:p.species,registeredSpecies:p.registeredSpecies||p.sheet?.species||p.species,observationId:p.observationId||p.id,sheetSpecies:p.sheet?.species,nature:p.sheet?.nature,base,effective};
  }
  const own=view.activeOwn.map((p,i)=>entry(p,'own',i)),opponent=view.activeOpp.map((p,i)=>entry(p,'opponent',i)),trickRoom=flag(view.field?.conditions,'trickroom');
  const comparisons=own.flatMap(a=>a?opponent.flatMap(b=>b?[{ownSlot:a.slot,opponentSlot:b.slot,...compareSpeedDistributions(a.effective,b.effective,{trickRoom})}]:[]):[]);

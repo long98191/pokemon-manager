@@ -1,5 +1,6 @@
 import {condition,speciesOf} from './requests.mjs';
 import {eventBefore,eventAfter} from './doubles-events.mjs';
+import {sameSpeciesFamily,speciesFamily} from './form-identity.mjs';
 const moveKey=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const clean=x=>String(x||'').replace(/^(move|ability|item): /,'');
 const identName=x=>String(x||'').split(': ').slice(1).join(': ');
@@ -12,7 +13,7 @@ export class DoublesObservation{
  }
  applyLine(line){const [,tag,a,b,c,...tail]=line.split('|'),side=String(a||'').slice(0,2),slot=String(a||'')[2]==='b'?1:0,board=this.board[side];
  if(tag==='turn'){this.turn=Number(a);return;}
- if(tag==='poke'&&side===this.enemy){const species=speciesOf(b);this.roster.push({id:'opp-'+this.roster.length,species,types:this.types(species),hp:null,seen:false,revealedMoves:[],boosts:{},volatiles:{}});return;}
+ if(tag==='poke'&&side===this.enemy){const species=speciesOf(b);this.roster.push({id:'opp-'+this.roster.length,species,registeredSpecies:species,types:this.types(species),hp:null,seen:false,revealedMoves:[],boosts:{},volatiles:{}});return;}
  if(tag==='-weather'){this.field.weather=a==='none'?null:a;return;}
  if(tag==='-clearallboost'){for(const p of Object.values(this.board).flat())if(p)p.boosts={};return;}
  if(tag==='-fieldstart'||tag==='-fieldend'){if(tag==='-fieldstart')this.field.conditions[clean(a)]=true;else delete this.field.conditions[clean(a)];return;}
@@ -22,11 +23,12 @@ export class DoublesObservation{
  if(['switch','drag','replace'].includes(tag)){
  const old=board[slot];if(old){old.active=false;old.boosts={};old.volatiles={};old.hpLastSeen=true;}
  const species=speciesOf(b),name=identName(a);
- const ownKey=name+'|'+(this.dex.species.get(species).baseSpecies||species);
- let p=side===this.enemy?this.roster.find(x=>x.name===name&&!x.active)||this.roster.find(x=>x.species===species&&!x.active):null;
+ const ownKey=name+'|'+speciesFamily(this.dex,species);
+ const available=this.roster.filter(x=>!x.active),named=available.filter(x=>x.name===name&&sameSpeciesFamily(this.dex,x.registeredSpecies||x.species,species)),exact=available.filter(x=>!x.seen&&moveKey(x.registeredSpecies||x.species)===moveKey(species)),family=available.filter(x=>!x.seen&&sameSpeciesFamily(this.dex,x.registeredSpecies||x.species,species));
+ let p=side===this.enemy?(named.length===1?named[0]:exact.length===1?exact[0]:family.length===1?family[0]:null):null;
  if(side===this.side)p=this.ownIdentities.get(ownKey)||null;
- if(!p){p={id:side+'-'+slot+'-'+this.turn+'-'+name,species,revealedMoves:[],boosts:{},volatiles:{}};if(side===this.enemy)this.roster.push(p);else this.ownIdentities.set(ownKey,p);}
- p.observationId=p.id;
+ if(!p){p={id:side+'-'+slot+'-'+this.turn+'-'+name,species,registeredSpecies:species,revealedMoves:[],boosts:{},volatiles:{}};if(side===this.enemy)this.roster.push(p);else this.ownIdentities.set(ownKey,p);}
+ p.observationId=p.id;p.registeredSpecies??=species;
  Object.assign(p,{species,name,types:this.types(species),level:Number(String(b).match(/, L(\d+)/)?.[1]||50),...condition(c),seen:true,active:true,hpLastSeen:false,boosts:{},volatiles:{},slot,lastMove:'',enteredTurn:tag==='replace'?(p.enteredTurn??this.turn):this.turn,moveUses:p.moveUses||{}});board[slot]=p;return;
  }
  const p=board[slot];if(!p)return;
@@ -46,7 +48,7 @@ export class DoublesObservation{
  for(const t of [c,...tail])if(t?.startsWith('[from] ability: ')&&!tail.some(x=>x.startsWith('[of]')))p.revealedAbility=t.slice(16);
  }
  snapshot(req){
- const own=(req.side?.pokemon||[]).map((p,i)=>{const species=speciesOf(p.details),observed=this.board[this.side].find(x=>x?.name===identName(p.ident));return {...(observed||{}),id:'own-'+i,teamSlot:i,name:identName(p.ident),species,types:observed?.types||this.types(species),level:50,...condition(p.condition),active:!!p.active,itemRemoved:!p.item,item:p.item||'',itemName:p.item?this.dex.items.get(p.item).name:'',ability:p.ability||p.baseAbility||'',stats:p.stats,moves:p.moves||[],boosts:observed?.boosts||{},volatiles:observed?.volatiles||{}};});
+ const own=(req.side?.pokemon||[]).map((p,i)=>{const requestSpecies=speciesOf(p.details),matches=this.board[this.side].filter(x=>x?.name===identName(p.ident)&&sameSpeciesFamily(this.dex,x.species,requestSpecies)),observed=p.active&&matches.length===1?matches[0]:null,species=observed?.species||requestSpecies;return {...(observed||{}),id:'own-'+i,teamSlot:i,name:identName(p.ident),registeredSpecies:observed?.registeredSpecies||requestSpecies,requestSpecies,species,types:observed?.types||this.types(species),level:50,...condition(p.condition),active:!!p.active,itemRemoved:!p.item,item:p.item||'',itemName:p.item?this.dex.items.get(p.item).name:'',ability:p.ability||p.baseAbility||'',stats:p.stats,moves:p.moves||[],boosts:observed?.boosts||{},volatiles:observed?.volatiles||{}};});
  // Private request order is authoritative, including fainted slots. Never compact
  // the active array or shift a surviving slot-B Pokémon into slot A.
  const activeOwn=[0,1].map(i=>own[i]?.active?own[i]:null);

@@ -1,3 +1,4 @@
+import {findRegisteredForm} from '../battle/form-identity.mjs';
 // Public open-sheet knowledge. Never expose the opponent's chosen four,
 // SP or actual stats in ordinary open-sheet mode. Nature is public.
 export const knowledgeID=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -7,8 +8,8 @@ export function publicSheet(sets,mode='open'){
  return resolveSheetMode(mode)==='closed'?[]:sets.map(s=>({species:s.species,name:s.name||s.species,moves:(s.moves||[]).map(kid),moveNames:[...(s.moves||[])],item:kid(s.item),itemName:s.item||'',ability:kid(s.ability),abilityName:s.ability||'',nature:s.nature||'Serious',...(mode==='full'?{sp:{...s.evs}}:{})}));
 }
 export function attachSheet(view,sheet,dex){
- const find=p=>sheet.find(s=>kid(s.species)===kid(p.species)||kid(s.species)===kid(dex.species.get(p.species).baseSpecies));
- const add=p=>{if(!p)return p;const s=find(p);if(!s)return p;const form=dex.species.get(p.species);return {...p,sheet:s,...((form.isMega||form.forme?.startsWith('Mega'))&&!p.revealedAbility?{revealedAbility:form.abilities?.[0]}:{})};};
+ const find=p=>findRegisteredForm(dex,p,sheet);
+ const add=p=>{if(!p)return p;const s=find(p);if(!s)return p;const form=dex.species.get(p.species);return {...p,registeredSpecies:s.species,sheet:s,...((form.isMega||form.forme?.startsWith('Mega'))&&!p.revealedAbility?{revealedAbility:form.abilities?.[0]}:{})};};
  return {...view,activeOpp:view.activeOpp.map(add),opponent:{...view.opponent,pokemon:view.opponent.pokemon.map(add)}};
 }
 export const effectiveItem=p=>p?.itemRemoved?'':kid(p?.item!==undefined?p.item:p?.revealedItem||p?.sheet?.item);
