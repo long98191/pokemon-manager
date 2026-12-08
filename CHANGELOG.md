@@ -1,6 +1,7 @@
 # Changelog
 
 ### Alpha.6.5.3.2.1 (shadow only)
+- Hotfix: reconstruct effective action Speed at each runSwitch insertion, including Choice Scarf and Trick Room; validate signed cached handler Speed independently. Retain the failing Frisk/Pressure scenario as a regression.
 - Expand historical evidence to all compatible move pairs, pair-specific dispatch snapshots, public ability announcements with pinned handler metadata, and complete residual phases. Log skipped pairs, context and bracket details.
 - Audit true joint relations as well as candidate preservation; compare expanded inference to frozen 6.5.3.2 on matched observations. Add synthetic regressions and pinned-engine mechanical fixtures for entry/residual ordering, including Trick Room and forced replacements. Production chooser and attribute weights unchanged.
 

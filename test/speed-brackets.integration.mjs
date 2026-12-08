@@ -54,7 +54,9 @@ async function battleFixture(a,b,run){
       if(i<0||j<=i)return false;
       const a=list[i],b=list[j];
       if(!weather&&(a.order!==e.bracket.order||a.priority!==e.bracket.priority||b.order!==e.otherBracket.order||b.priority!==e.otherBracket.priority))return false;
-      return entry? a.raw===x&&b.raw===y&&Math.ceil(a.speed)===x&&Math.ceil(b.speed)===y:a.speed===(e.trickRoom?-x:x)&&b.speed===(e.trickRoom?-y:y);
+      // SwitchIn subtracts a fractional field-position tie-break from cached
+      // action Speed. Ceil recovers the signed integer, including Trick Room.
+      return entry?Math.ceil(a.speed)===(e.trickRoom?-x:x)&&Math.ceil(b.speed)===(e.trickRoom?-y:y):a.speed===(e.trickRoom?-x:x)&&b.speed===(e.trickRoom?-y:y);
      });
     });
     assert.ok(found,'no matching actual sorted handler pair: '+JSON.stringify({raw:e.raw,kind:e.kind,bracket:e.bracket,x,y}));
@@ -75,7 +77,7 @@ test('pinned SwitchIn metadata inventory and actual mixed public ability order',
   }
   assert.ok(checked>10);
   const r=observe();for(const name of ['frisk','pressure','intimidate','drought'])assert.ok(r.announcements[name],name);
-  assert.ok(r.relations.some(e=>e.abilities?.includes('frisk')&&e.abilities.includes('pressure')));
+  const edge=r.relations.find(e=>e.abilities?.join(',')==='frisk,pressure');assert.ok(edge,'Scarf Frisk must precede Pressure');assert.equal(edge.earlierSpeeds['100:32'],228);assert.equal(edge.laterSpeeds['100:20'],160);assert.equal(edge.speedBasis,'cached-entry-effective');
  });
 });
 test('different weather and terrain setter announcements share compatible entry brackets',async()=>{

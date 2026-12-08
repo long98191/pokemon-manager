@@ -4,7 +4,7 @@ import {knowledgeID as id} from './doubles-knowledge.mjs';
 import {findRegisteredForm} from '../battle/form-identity.mjs';
 import {buildSpeedDistribution,rebaseSpeedDistribution,speedModifierContext,effectiveSpeed,aggregateSpeed,observeSpeedBoard,compareSpeedDistributions} from './doubles-speed.mjs';
 import {abilityAnnouncement,entryAnnouncementEligible,entryAbilityBracket,residualAnnouncement} from './doubles-speed-brackets.mjs';
-export const SPEED_EVIDENCE_REVISION='speed-evidence-2';
+export const SPEED_EVIDENCE_REVISION='speed-evidence-2.1';
 const sides=['p1','p2'],key=(side,p)=>side+':'+p.id,investment=c=>c.nature+':'+c.sp;
 const flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&!!v);
 const orderAbilities=new Set(['prankster','galewings','triage','stall','myceliummight','quickdraw','dancer']);
@@ -60,10 +60,10 @@ function unsafeOrdering(dex,board,actors){
  return [...board].some(([k,x])=>{const ability=dex.abilities?.get?.(x.context.ability),item=dex.items?.get?.(x.context.item),global=['onAnyModifyPriority','onAllyModifyPriority','onFoeModifyPriority','onSourceModifyPriority','onAnyFractionalPriority'];return x.context.ability==='dancer'||global.some(h=>ability?.[h]||item?.[h])||actors.includes(k)&&(x.context.unresolved.length||orderAbilities.has(x.context.ability)||orderItems.has(x.context.item)||dex.abilities?.get?.(x.context.ability)?.onModifyPriority||dex.abilities?.get?.(x.context.ability)?.onFractionalPriority||dex.items?.get?.(x.context.item)?.onFractionalPriority||Object.keys(x.p.volatiles||{}).some(v=>orderVolatiles.has(id(v))));});
 }
 function eventKey(e){return e.side&&e.actorId?e.side+':'+e.actorId:null;}
-function relation(e1,e2,board,room,kind,metadata={},rawSpeed=false){
+function relation(e1,e2,board,room,kind,metadata={}){
  const a=eventKey(e1),b=eventKey(e2),x=board.get(a),y=board.get(b);
  if(!a||!b||a===b||!x||!y||x.side==='own'&&y.side==='own'||x.domain.unresolved.length||y.domain.unresolved.length||x.current.unresolved.length||y.current.unresolved.length||x.context.unresolved.length||y.context.unresolved.length||!x.current.candidates.length||!y.current.candidates.length)return null;
- const map=z=>Object.fromEntries(z.current.candidates.map(c=>[investment(c),rawSpeed?c.speed:effectiveSpeed(c.speed,z.context)]));
+ const map=z=>Object.fromEntries(z.current.candidates.map(c=>[investment(c),effectiveSpeed(c.speed,z.context)]));
  return {id:kind+':'+e1.sequence+':'+e2.sequence,kind,turn:e2.turn,earlier:a,later:b,earlierSpecies:x.p.species,laterSpecies:y.p.species,earlierRegistered:x.p.registeredSpecies,laterRegistered:y.p.registeredSpecies,events:[e1.sequence,e2.sequence],raw:[e1.raw,e2.raw],trickRoom:room,earlierSpeeds:map(x),laterSpeeds:map(y),domains:[x.domain,y.domain],relation:room?'<=':'>=',...metadata};
 }
 const supports=(r,a,b)=>{const x=r.earlierSpeeds[investment(a)],y=r.laterSpeeds[investment(b)];return Number.isFinite(x)&&Number.isFinite(y)&&(r.trickRoom?x<=y:x>=y);};
@@ -106,8 +106,8 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
   inc(skipped,reason);
   rejected.push({reason,kind,turn:b?.turn??a?.turn,events:[a?.sequence,b?.sequence].filter(Number.isFinite),raw:[a?.raw,b?.raw].filter(Boolean),actors:[a,b].filter(Boolean).map(e=>({id:eventKey(e),actor:e.actor,context:contextSummary(board,eventKey(e))})),...meta});
  }
- function emit(a,b,board,room,kind,meta={},rawSpeed=false){
-  const r=relation(a,b,board,room,kind,meta,rawSpeed);
+ function emit(a,b,board,room,kind,meta={}){
+  const r=relation(a,b,board,room,kind,meta);
   if(r)relations.push(r);else reject('unresolved-or-own-only',a,b,kind,board,meta);
  }
  // All announcement forms are classified, even non-entry announcements.
@@ -120,11 +120,16 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
   if(keys.size!==entries.length||keys.has(null))return;
   // runSwitch drains consecutive runSwitch actions. Ordinary voluntary switches
   // run separately; only opening and contiguous forced replacements of fainted
-  // slots are eligible. For later replacements restrict to first-ever entrants:
-  // cached entry Speed is setSpecies's raw Speed, not live effective Speed.
+  // slots are eligible. For later replacements still restrict to first-ever entrants.
+  // switchIn queues runSwitch via BattleQueue.insertChoice, which calls
+  // choice.pokemon.updateSpeed() immediately, after the public switch line.
+  // The later fieldEvent uses that cached ACTION Speed, not storedStats.spe.
+  // Reconstruct each entrant's own insertion-time board, not the completed
+  // board or the board after weather/terrain abilities have fired.
   if(!opening&&entries.some(e=>!e.before.board[e.side]?.[e.slot]?.fainted||events.some(x=>x.sequence<e.sequence&&['switch','drag','replace'].includes(x.tag)&&eventKey(x)===eventKey(e))))return;
   if(opening&&entries.length!==4)return;
-  const board=boardAt(last,true),seen=new Set();
+  const board=boardAt(last,true),seen=new Set(),entryBoard=new Map(),entryEvents=new Map();
+  for(const e of entries){const k=eventKey(e),x=boardAt(e,true).get(k);if(x){entryBoard.set(k,x);entryEvents.set(k,e);}}
   for(const e of tail){
    const a=abilityAnnouncement(e,dex);if(!a)continue;
    const k=eventKey(a.event);
@@ -138,7 +143,7 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
    seen.add(k);usedAnnouncements.add(e.sequence);actors.push({...a,bracket:br});
   }
   for(let i=0;i<actors.length;i++)for(let j=i+1;j<actors.length;j++){
-   const a=actors[i],b=actors[j],pair=[eventKey(a.event),eventKey(b.event)],meta={bracket:a.bracket,otherBracket:b.bracket,abilities:[a.effect,b.effect],batch:entries.map(e=>e.sequence),speedBasis:'cached-entry-raw'};
+   const a=actors[i],b=actors[j],pair=[eventKey(a.event),eventKey(b.event)],meta={bracket:a.bracket,otherBracket:b.bracket,abilities:[a.effect,b.effect],batch:entries.map(e=>e.sequence),speedBasis:'cached-entry-effective',entrySnapshots:pair.map(k=>{const e=entryEvents.get(k);return {sequence:e?.sequence??null,context:contextSummary(entryBoard,k),trickRoom:e?flag(e.after.field.conditions,'trickroom'):null};})};
    if(a.bracket.key!==b.bracket.key){reject('different-entry-bracket',a.event,b.event,'entry-ability',board,meta);continue;}
    // A new form/ability/identity before either entry announcement can invalidate
    // the cached stat or handler association. Weather/terrain changes *inside*
@@ -147,7 +152,12 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
    if(interval.some(e=>pair.includes(eventKey(e))&&(['detailschange','-formechange','-mega','-transform','replace','faint','-endability','-enditem'].includes(e.tag)||e.tag==='-item'&&!abilityAnnouncement(e,dex)))||interval.some(e=>e.tag==='-ability'&&pair.includes(eventKey(e))&&id(e.args[0])!==board.get(eventKey(e))?.context.ability)){
     reject('entry-context-change',a.event,b.event,'entry-ability',board,meta);continue;
    }
-   emit(a.event,b.event,board,false,opening?kindFor(a,b):'replacement-ability',meta,true);
+   // Both cached action Speeds must use the same sign convention. If Trick
+   // Room changed between insertions, this weak inequality cannot represent
+   // the comparison. A change inside the sorted handler batch is irrelevant.
+   const [first,second]=meta.entrySnapshots;
+   if(!first.context||!second.context||first.trickRoom!==second.trickRoom){reject('entry-snapshot-unresolved',a.event,b.event,'entry-ability',entryBoard,meta);continue;}
+   emit(a.event,b.event,entryBoard,first.trickRoom,opening?kindFor(a,b):'replacement-ability',meta);
   }
  }
  function residualBatch(segment,marker,end){
