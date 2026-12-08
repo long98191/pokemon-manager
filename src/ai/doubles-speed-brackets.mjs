@@ -16,15 +16,19 @@ export function publicEffect(e){
  const fields=[e.actor,...e.args].filter(x=>typeof x==='string');
  const from=fields.map(x=>fromRE.exec(x)).find(Boolean);
  const explicit=e.tag==='-ability'?['','ability',e.args[0]]:effectRE.exec(e.args[0]||'');
- const effect=from||explicit;
+ const effect=e.tag==='-ability'?explicit:from||explicit;
  if(!effect||!effect[2])return null;
  const type=(effect[1]||'condition').toLowerCase(),effectId=id(effect[2]),of=fields.find(x=>x.startsWith('[of] '))?.slice(5);
  if(!effectId)return null;
- const holder=actorAt(e,of||e.actor);
+ const holder=actorAt(e,e.tag==='-ability'?e.actor:of||e.actor);
  return {type,effect:effectId,holder,of:of||null,from:!!from,tag:e.tag};
 }
-export function abilityAnnouncement(e){
- const p=publicEffect(e);if(p?.type!=='ability')return null;
+export function abilityAnnouncement(e,dex){
+ let p=publicEffect(e);
+ // Some abilities announce an unprefixed volatile name (e.g. Slow Start).
+ // Only an exact existing ability name can be inventoried this way.
+ if(!p&&['-start','-activate','-end'].includes(e.tag)&&dex?.abilities?.get?.(e.args[0])?.exists===true)p={type:'ability',effect:id(e.args[0]),holder:actorAt(e,e.actor),of:null,from:false,tag:e.tag};
+ if(p?.type!=='ability')return null;
  // Preserve every explicit announcement for audit, even if the source or
  // callback is not attributable to a Speed-ordered activation bracket.
  return {...p,event:p.holder?{...e,...p.holder}:e};
@@ -42,7 +46,7 @@ function bracket(effect,cb,category,defaultSubOrder=0){
  // Direct self-announcements and the known self-only entry boosts are safe.
 const selfBoostEntry=new Set(['download','intrepidsword','dauntlessshield','embodyaspect','embodyaspectcornerstone','embodyaspecthearthflame','embodyaspectwellspring','embodyaspectteal']);
 export function entryAnnouncementEligible(a){
- if(!a?.holder)return false;
+ if(!a?.holder||a.event.args.includes('[silent]'))return false;
  if(a.tag==='-ability')return !a.from;
  if(a.from)return !!a.of||a.tag==='-boost'&&selfBoostEntry.has(a.effect);
  return ['-activate','-start'].includes(a.tag);

@@ -112,7 +112,7 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
  }
  // All announcement forms are classified, even non-entry announcements.
  // An announcement is not by itself evidence of a speed-sorted callback.
- const abilityEvents=events.map(e=>({e,a:abilityAnnouncement(e)})).filter(x=>x.a);
+ const abilityEvents=events.map(e=>({e,a:abilityAnnouncement(e,dex)})).filter(x=>x.a);
  for(const {a} of abilityEvents)inc(announcements,a.effect);
  function entryBatch(entries,tail,opening){
   if(entries.length<2)return;
@@ -126,7 +126,7 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
   if(opening&&entries.length!==4)return;
   const board=boardAt(last,true),seen=new Set();
   for(const e of tail){
-   const a=abilityAnnouncement(e);if(!a)continue;
+   const a=abilityAnnouncement(e,dex);if(!a)continue;
    const k=eventKey(a.event);
    if(!keys.has(k)||seen.has(k))continue;
    const x=board.get(k),br=entryAbilityBracket(dex,a.effect);
@@ -144,7 +144,7 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
    // the cached stat or handler association. Weather/terrain changes *inside*
    // this batch don't reorder the already-sorted SwitchIn handlers.
    const interval=tail.filter(e=>e.sequence<=b.event.sequence);
-   if(interval.some(e=>pair.includes(eventKey(e))&&(['detailschange','-formechange','-mega','-transform','replace','faint','-endability','-enditem'].includes(e.tag)||e.tag==='-item'&&!abilityAnnouncement(e)))||interval.some(e=>e.tag==='-ability'&&pair.includes(eventKey(e))&&id(e.args[0])!==board.get(eventKey(e))?.context.ability)){
+   if(interval.some(e=>pair.includes(eventKey(e))&&(['detailschange','-formechange','-mega','-transform','replace','faint','-endability','-enditem'].includes(e.tag)||e.tag==='-item'&&!abilityAnnouncement(e,dex)))||interval.some(e=>e.tag==='-ability'&&pair.includes(eventKey(e))&&id(e.args[0])!==board.get(eventKey(e))?.context.ability)){
     reject('entry-context-change',a.event,b.event,'entry-ability',board,meta);continue;
    }
    emit(a.event,b.event,board,false,opening?kindFor(a,b):'replacement-ability',meta,true);
@@ -159,7 +159,8 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
    if(e.tag==='-weather'&&!e.args.includes('[upkeep]'))weatherTick=false;
    if(!['-heal','-damage','-boost','-unboost','-status','-curestatus','-activate','-start','-end'].includes(e.tag))continue;
    const a=residualAnnouncement(dex,e,board.get(eventKey(e)),field,weatherTick);
-   if(!a){if(e.tag==='-heal'||e.tag==='-damage'||abilityAnnouncement(e))reject('residual-handler-unresolved',e,null,'residual-order',board);continue;}
+   if(!a){if(e.tag==='-heal'||e.tag==='-damage'||abilityAnnouncement(e,dex))reject('residual-handler-unresolved',e,null,'residual-order',board);continue;}
+   if(a.bracket.category==='residual')weatherTick=false;
    inc(residualCandidates,a.type+':'+a.effect);
    const k=eventKey(e)+':'+a.bracket.key+':'+a.effect;if(seen.has(k))continue;seen.add(k);acts.push(a);
    if(a.type==='ability')usedAnnouncements.add(e.sequence);
@@ -169,7 +170,7 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
    if(eventKey(a.event)===eventKey(b.event))continue;
    if(a.bracket.key!==b.bracket.key){reject('different-residual-bracket',a.event,b.event,'residual-order',board,meta);continue;}
    const pair=[eventKey(a.event),eventKey(b.event)];
-   if(segment.some(e=>e.sequence<=b.event.sequence&&hazardousTags.has(e.tag)&&pair.includes(eventKey(e)))){
+   if(segment.some(e=>e.sequence<=b.event.sequence&&pair.includes(eventKey(e))&&(hazardousTags.has(e.tag)||['-ability','-item','-enditem','detailschange','-formechange','-mega'].includes(e.tag)))){
     reject('residual-identity-change',a.event,b.event,'residual-order',board,meta);continue;
    }
    emit(a.event,b.event,board,room,'residual-order',meta);
@@ -255,6 +256,7 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
   entryBatch(entries,tail,false);i=j-1;
  }
  for(const {e,a} of abilityEvents)if(!usedAnnouncements.has(e.sequence))reject('ability-not-in-verified-bracket',a.event,null,'ability-announcement',null,{ability:a.effect,tag:a.tag});
+ relations.sort((a,b)=>a.events[1]-b.events[1]||a.events[0]-b.events[0]);
  return {relations,skipped,rejected,announcements,residualCandidates};
 }
 function filterDistribution(d,allowed){
