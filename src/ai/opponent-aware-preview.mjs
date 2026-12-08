@@ -2,7 +2,7 @@
 import {rankOwnTeam,chooseOwnPreview,PREVIEW_REVISION} from './own-team-preview.mjs';
 import {publicPreviewRoster,inferOpponentSets,OPPONENT_PROFILE_REVISION} from './opponent-team-profile.mjs';
 import {buildFastMatchupMatrix,opponentMarginals,prepareLeadMatchups,fastConfigurationMatchup,FAST_MATCHUP_REVISION,MATCHUP_WEIGHTS} from './preview-matchup-fast.mjs';
-export const OPPONENT_PREVIEW_REVISION='opponent-fast-2';
+export const OPPONENT_PREVIEW_REVISION='opponent-fast-3';
 export const DEFAULT_OPPONENT_SELECTION=10;
 const rating=x=>Number.isFinite(x)?Math.max(1,Math.min(20,Math.round(x))):10;
 export const opponentInfluence=x=>{const r=rating(x);return r<=10?.05+(r-1)/9*(2/9-.05):2/9+(r-10)/10*(.4-2/9);};

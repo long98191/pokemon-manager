@@ -35,7 +35,8 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  async function decide(){
  if(done||!req||req.wait)return;
  const revision=rev,rawView=tracker.snapshot(req),policyForView=rawView.phase==='preview'?(previewByPlayer[player.id]||requestedPolicy):requestedPolicy,view=policyForView==='attributes-v5'?rawView:attachSheet(rawView,sheets[1-i],championsDex),{actions,slots}=doublesActions(req,view,rejected,confirmedTrapped);
- if(!rawView.forced&&rawView.phase==='move')byPlayer[player.id].knownTrapBlocks+=(req.active||[]).filter((a,j)=>a?.maybeTrapped&&!a.trapped&&knownShadowTagTrap(a,view.activeOwn[j],view.activeOpp,view.activeOwn)).length;
+ const trapSlots=rawView.phase==='move'?(req.active||[]).flatMap((a,j)=>a?.maybeTrapped&&!a.trapped&&knownShadowTagTrap(a,view.activeOwn[j],view.activeOpp,view.activeOwn)?[j]:[]):[];
+ byPlayer[player.id].knownTrapBlocks+=trapSlots.length;
  if(!actions.length)throw Error('No legal doubles actions');
  Object.assign(view,{actions,slots,choiceError:error,formatId:DEVELOPMENT_FORMAT,sheetMode,names:{p1:a.name,p2:b.name},canForfeit:true,debug:diagnostics?traces.filter(t=>t.turn<view.turn).slice(-30):null});
  let choice;
@@ -52,7 +53,7 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  stats.decisionTimes.push(ms);pstat.decisionTimes.push(ms);
  if(selected?.slots)pstat.selection={id:choice,slots:selected.slots,species:selected.slots.map(j=>view.own[j]?.species)};
  for(const p of selected?.parts||[]){if(p.kind==='switch')pstat[view.forced?'forcedSwitches':'voluntarySwitches']++;if(p.mega)pstat.mega++;if(p.kind==='move'){const m=championsDex.moves.get(p.move);if(['protect','detect','spikyshield','kingsshield','banefulbunker','silktrap','burningbulwark'].includes(m.id))pstat.protects++;if(m.heal)pstat.recovery++;if(m.category!=='Status')pstat.attacks++;}}
- if(onBenchmarkDecision&&view.phase!=='preview')onBenchmarkDecision({playerId:player.id,side,view,actions,sets:sets[i],history,profile,decision:d,selected,ms});
+ if(onBenchmarkDecision&&view.phase!=='preview')onBenchmarkDecision({playerId:player.id,side,view,actions,sets:sets[i],history,profile,decision:d,selected,ms,trapSlots,requestFlags:(req.active||[]).map(a=>({trapped:!!a?.trapped,maybeTrapped:!!a?.maybeTrapped}))});
  if(diagnostics){const trace={side,player:player.id,turn:view.turn,phase:view.phase,policy,sheetMode,ms,decision:d};traces.push(trace);if(traces.length>100)traces.shift();onUpdate?.({...trace,observation:{own:view.own,activeOwn:view.activeOwn,activeOpp:view.activeOpp,opponent:view.opponent,field:view.field,slots:view.slots}});}
  }
  if(done||revision!==rev)return;
@@ -61,8 +62,8 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  }
  for await(const chunk of stream){if(done)break;for(const line of chunk.split('\n')){
  if(line.startsWith('|request|')){req=JSON.parse(line.slice(9));rev++;if(!error){rejected=new Set();confirmedTrapped=new Set();retries=0;last=null;}if(req&&!req.wait)schedule();}
- else if(line.startsWith('|error|')){error=line.slice(7);stats.errors++;byPlayer[player.id].errors++;if(!/^\[(Invalid|Unavailable) choice\]/i.test(error)||++retries>8)throw Error(error+' [side '+side+', turn '+tracker.turn+', submitted '+JSON.stringify(last)+']');if(last)rejected.add(last);for(const slot of trappedSlotsFromError(error,last,req))confirmedTrapped.add(slot);
- const failure={turn:tracker.turn,side,playerId:player.id,choice:last,error,confirmedTrapped:[...confirmedTrapped],requestFlags:(req?.active||[]).map(a=>({trapped:!!a?.trapped,maybeTrapped:!!a?.maybeTrapped})),publicOpponents:tracker.board[tracker.enemy].map(p=>p?{species:p.species,ability:p.revealedAbility}:null)};byPlayer[player.id].rejections.push(failure);onChoiceRejection?.(failure);rev++;if(/^\[Invalid choice\]/i.test(error))schedule();}
+ else if(line.startsWith('|error|')){error=line.slice(7);stats.errors++;byPlayer[player.id].errors++;if(last)rejected.add(last);for(const slot of trappedSlotsFromError(error,last,req))confirmedTrapped.add(slot);
+ const failure={turn:tracker.turn,side,playerId:player.id,choice:last,error,confirmedTrapped:[...confirmedTrapped],requestFlags:(req?.active||[]).map(a=>({trapped:!!a?.trapped,maybeTrapped:!!a?.maybeTrapped})),publicOpponents:tracker.board[tracker.enemy].map(p=>p?{species:p.species,ability:p.revealedAbility}:null)};byPlayer[player.id].rejections.push(failure);onChoiceRejection?.(failure);if(!/^\[(Invalid|Unavailable) choice\]/i.test(error)||++retries>8)throw Error(error+' [side '+side+', turn '+tracker.turn+', submitted '+JSON.stringify(last)+']');rev++;if(/^\[Invalid choice\]/i.test(error))schedule();}
  else{tracker.ingest(line);if(/^\|(turn|switch|drag|move)\|/.test(line)){error=null;rejected=new Set();confirmedTrapped=new Set();retries=0;last=null;}}
  }touch();}
  });

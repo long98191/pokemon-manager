@@ -89,3 +89,5 @@ test('benchmark weight override changes only matchup blend and separates chooser
  assert.equal(x.cacheHit,false);assert.equal(y.cacheHit,false);assert.equal(z.cacheHit,true);assert.equal(w.cacheHit,true);assert.equal(x.actionId,w.actionId);assert.equal(y.actionId,z.actionId);assert.deepEqual(y.matchupWeights,custom);
  for(const bad of [{lead:1},{lead:.4,offense:.25,defense:.25,speed:.2},{lead:.4,offense:.25,defense:.45,speed:-.1}])assert.throws(()=>resolveMatchupWeights(bad));
 });
+
+test('public Nature changes the inferred nature without exposing hidden SP',()=>{const input=enemy.map(s=>({...s,nature:'Brave'})),roster=publicPreviewRoster(view(input));assert.ok(roster.every(p=>p.nature==='Brave'&&p.sp===undefined));assert.ok(inferOpponentSets(roster,dex).sets.every(s=>s.nature==='Brave'));assert.ok(publicPreviewRoster(view(input,'closed')).every(p=>p.nature===undefined));});
