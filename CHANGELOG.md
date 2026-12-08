@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.3.2.1 (shadow only)
+- Expand historical evidence to all compatible move pairs, pair-specific dispatch snapshots, public ability announcements with pinned handler metadata, and complete residual phases. Log skipped pairs, context and bracket details.
+- Audit true joint relations as well as candidate preservation; compare expanded inference to frozen 6.5.3.2 on matched observations. Add synthetic regressions and pinned-engine mechanical fixtures for entry/residual ordering, including Trick Room and forced replacements. Production chooser and attribute weights unchanged.
+
 ### Alpha.6.5.3.2 (shadow only)
 - Derive persistent Speed investment constraints from conservative public move order and opening Intimidate order; propagate relational constraints, retain ties and roll back contradictions.
 - Add historical inference benchmark with offline investment checks, matched calibration and replay; residual order remains unvalidated and deferred. No production AI change.
