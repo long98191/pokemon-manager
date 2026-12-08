@@ -7,21 +7,21 @@ import {showdownValidate} from '../teams/validator.mjs';
 import {DEVELOPMENT_FORMAT} from '../teams/formats.mjs';
 import {rng,hash} from '../util.mjs';
 import {DoublesObservation} from './doubles-observation.mjs';
-import {doublesActions} from './doubles-requests.mjs';
+import {doublesActions,trappedSlotsFromError,knownShadowTagTrap} from './doubles-requests.mjs';
 import {battlerProfileFor} from '../ai/battler-profile.mjs';
 import {chooseDoubles} from '../ai/doubles-agent.mjs';
-export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeoutMs=30000,agents={},diagnostics=false,tuningByPlayer={},previewByPlayer={},fixedPreview={},onBenchmarkDecision,sheetMode=process.env.POKEMON_TEAM_SHEET||'open'}){
+export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeoutMs=30000,agents={},diagnostics=false,tuningByPlayer={},previewByPlayer={},fixedPreview={},onBenchmarkDecision,onChoiceRejection,sheetMode=process.env.POKEMON_TEAM_SHEET||'open'}){
  const started=performance.now(),players=[a,b],sides=['p1','p2'],packed=players.map(p=>showdownValidate(p.team,DEVELOPMENT_FORMAT)),sets=packed.map(p=>ChampionsTeams.unpack(p));
  sheetMode=resolveSheetMode(sheetMode);
  const sheets=sets.map(s=>publicSheet(s,sheetMode));
  const streams=ChampionsStreams.getPlayerStreams(new ChampionsStreams.BattleStream({},championsDex)),log=[],traces=[],jobs=[];
  const metricKeys=['decisions','damageCalls','approximateCalls','cacheHits','expanded','retained','responses','decisionMs','errors','evaluated','scenarios','noiseChanged','stalled','voluntarySwitches','forcedSwitches','protects','recovery','mega','attacks'];
- const byPlayer=Object.fromEntries(players.map(p=>[p.id,{...Object.fromEntries(metricKeys.map(k=>[k,0])),decisionTimes:[],selection:null}]));
+ const byPlayer=Object.fromEntries(players.map(p=>[p.id,{...Object.fromEntries(metricKeys.map(k=>[k,0])),decisionTimes:[],selection:null,rejections:[],knownTrapBlocks:0}]));
  const stats={byPlayer,evaluated:0,scenarios:0,noiseChanged:0,stalled:0,decisions:0,damageCalls:0,approximateCalls:0,cacheHits:0,expanded:0,retained:0,responses:0,decisionMs:0,decisionTimes:[],errors:0};
  let turn=0,done=false,timer,waiting=0,forfeit=false,resolve,reject,cancel;
  const result=new Promise((r,j)=>{resolve=r;reject=j;});result.catch(()=>{});
  const cancelled=new Promise(r=>{cancel=r;});
- function finish(error,winner){if(done)return;done=true;clearTimeout(timer);cancel();if(error)reject(error);else resolve({winner,turns:turn,log:[...log],formatId:DEVELOPMENT_FORMAT,aiVersion:'beta.2-alpha.6.5.1',sheetMode,forfeit,aiStats:{...stats},simulationMs:performance.now()-started});}
+ function finish(error,winner){if(done)return;done=true;clearTimeout(timer);cancel();if(error)reject(error);else resolve({winner,turns:turn,log:[...log],formatId:DEVELOPMENT_FORMAT,aiVersion:'beta.2-alpha.6.5.2.1',sheetMode,forfeit,aiStats:{...stats},simulationMs:performance.now()-started});}
  function touch(){clearTimeout(timer);if(!done&&!waiting)timer=setTimeout(()=>finish(Error('Doubles simulation timed out')),timeoutMs);}
  const watch=fn=>jobs.push(fn().catch(e=>finish(e)));
  watch(async()=>{for await(const _ of streams.omniscient){}});
@@ -30,11 +30,12 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  const player=players[i],stream=streams[side],r=rng(hash(seed,player.id)),previewR=rng(hash(seed,player.id+'-preview')),tracker=new DoublesObservation(side,championsDex);
  const profile=battlerProfileFor(player,0),requestedPolicy=agents[player.id]||process.env.POKEMON_DOUBLES_AI||'attributes',tuning=['attributes','attributes-v61','attributes-v5','attributes-preview-legacy','attributes-own-only'].includes(requestedPolicy)||['attributes','attributes-v61','attributes-v5','attributes-preview-legacy','attributes-own-only'].includes(previewByPlayer[player.id])?(requestedPolicy==='attributes-v5'?resolveDoublesTuning:resolveAlpha6Tuning)(tuningByPlayer[player.id]??(process.env.POKEMON_AI_TUNING_FILE?JSON.parse(readFileSync(process.env.POKEMON_AI_TUNING_FILE,'utf8')):process.env.POKEMON_AI_TUNING||'standard')):undefined;
  let history={};
- let req,rev=0,scheduled=false,rejected=new Set(),last=null,error=null,retries=0;
+ let req,rev=0,scheduled=false,rejected=new Set(),confirmedTrapped=new Set(),last=null,error=null,retries=0;
  function schedule(){if(scheduled||done)return;scheduled=true;setImmediate(()=>{scheduled=false;void decide().catch(e=>finish(e));});}
  async function decide(){
  if(done||!req||req.wait)return;
- const revision=rev,rawView=tracker.snapshot(req),policyForView=rawView.phase==='preview'?(previewByPlayer[player.id]||requestedPolicy):requestedPolicy,view=policyForView==='attributes-v5'?rawView:attachSheet(rawView,sheets[1-i],championsDex),{actions,slots}=doublesActions(req,view,rejected);
+ const revision=rev,rawView=tracker.snapshot(req),policyForView=rawView.phase==='preview'?(previewByPlayer[player.id]||requestedPolicy):requestedPolicy,view=policyForView==='attributes-v5'?rawView:attachSheet(rawView,sheets[1-i],championsDex),{actions,slots}=doublesActions(req,view,rejected,confirmedTrapped);
+ if(!rawView.forced&&rawView.phase==='move')byPlayer[player.id].knownTrapBlocks+=(req.active||[]).filter((a,j)=>a?.maybeTrapped&&!a.trapped&&knownShadowTagTrap(a,view.activeOwn[j],view.activeOpp,view.activeOwn)).length;
  if(!actions.length)throw Error('No legal doubles actions');
  Object.assign(view,{actions,slots,choiceError:error,formatId:DEVELOPMENT_FORMAT,sheetMode,names:{p1:a.name,p2:b.name},canForfeit:true,debug:diagnostics?traces.filter(t=>t.turn<view.turn).slice(-30):null});
  let choice;
@@ -59,9 +60,10 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  if(!actions.some(a=>a.id===choice))throw Error('Unavailable joint choice');last=choice;await stream.write(choice);touch();
  }
  for await(const chunk of stream){if(done)break;for(const line of chunk.split('\n')){
- if(line.startsWith('|request|')){req=JSON.parse(line.slice(9));rev++;if(!error){rejected=new Set();retries=0;last=null;}if(req&&!req.wait)schedule();}
- else if(line.startsWith('|error|')){error=line.slice(7);stats.errors++;byPlayer[player.id].errors++;if(!/^\[(Invalid|Unavailable) choice\]/i.test(error)||++retries>8)throw Error(error+' [side '+side+', turn '+tracker.turn+', submitted '+JSON.stringify(last)+']');if(last)rejected.add(last);rev++;if(/^\[Invalid choice\]/i.test(error))schedule();}
- else{tracker.ingest(line);if(/^\|(turn|switch|drag|move)\|/.test(line)){error=null;rejected=new Set();retries=0;last=null;}}
+ if(line.startsWith('|request|')){req=JSON.parse(line.slice(9));rev++;if(!error){rejected=new Set();confirmedTrapped=new Set();retries=0;last=null;}if(req&&!req.wait)schedule();}
+ else if(line.startsWith('|error|')){error=line.slice(7);stats.errors++;byPlayer[player.id].errors++;if(!/^\[(Invalid|Unavailable) choice\]/i.test(error)||++retries>8)throw Error(error+' [side '+side+', turn '+tracker.turn+', submitted '+JSON.stringify(last)+']');if(last)rejected.add(last);for(const slot of trappedSlotsFromError(error,last,req))confirmedTrapped.add(slot);
+ const failure={turn:tracker.turn,side,playerId:player.id,choice:last,error,confirmedTrapped:[...confirmedTrapped],requestFlags:(req?.active||[]).map(a=>({trapped:!!a?.trapped,maybeTrapped:!!a?.maybeTrapped})),publicOpponents:tracker.board[tracker.enemy].map(p=>p?{species:p.species,ability:p.revealedAbility}:null)};byPlayer[player.id].rejections.push(failure);onChoiceRejection?.(failure);rev++;if(/^\[Invalid choice\]/i.test(error))schedule();}
+ else{tracker.ingest(line);if(/^\|(turn|switch|drag|move)\|/.test(line)){error=null;rejected=new Set();confirmedTrapped=new Set();retries=0;last=null;}}
  }touch();}
  });
  touch();

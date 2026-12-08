@@ -1,0 +1,14 @@
+// Observation-only event ledger. Preserve order and contemporaneous public state;
+ // do not infer speed inequalities until event ordering rules are validated.
+const tags=new Set(['turn','switch','drag','replace','swap','move','cant','faint','detailschange','-formechange','-mega','-ability','-activate','-heal','-damage','-sethp','-weather','-fieldstart','-fieldend','-sidestart','-sideend','-boost','-unboost','-setboost','-clearboost','-clearallboost','-clearnegativeboost','-clearpositiveboost','-invertboost','-copyboost','-swapboost','-status','-curestatus','-cureteam','-item','-enditem','-start','-end','-endability','-transform','upkeep']);
+const copy=x=>structuredClone(x);
+const mon=p=>p?{id:p.observationId||p.id,species:p.species,name:p.name,slot:p.slot,types:[...(p.types||[])],status:p.status??null,speedStage:p.boosts?.spe||0,item:p.revealedItem??null,itemRemoved:!!p.itemRemoved,ability:p.revealedAbility??null,volatiles:{...p.volatiles},fainted:!!p.fainted}:null;
+export function eventContext(tracker){return {board:{p1:tracker.board.p1.map(mon),p2:tracker.board.p2.map(mon)},field:copy(tracker.field),sideConditions:copy(tracker.sides)};}
+export function eventBefore(tracker,line){
+ const [,tag,actor,...args]=line.split('|');if(!tags.has(tag))return null;
+ const match=/^(p[12])([ab]): /.exec(actor||''),side=match?.[1]??null,slot=match?Number(match[2]==='b'):null;
+ return {sequence:tracker.log.length,turn:tracker.turn,tag,actor:actor||null,args,side,slot,before:eventContext(tracker),raw:line};
+}
+export function eventAfter(tracker,e){if(!e)return;const after=eventContext(tracker),entry=['switch','drag','replace'].includes(e.tag),actor=e.side?(entry?after:e.before).board[e.side][e.slot]:null;
+ tracker.battleEvents.push({...e,turn:e.tag==='turn'?tracker.turn:e.turn,actorId:actor?.id??null,after});
+}

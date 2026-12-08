@@ -1,5 +1,5 @@
 // Pure scheduling, scoring and reporting helpers for the cross-roster benchmark.
-export const BENCHMARK_REVISION='preview-competition-2';
+export const BENCHMARK_REVISION='preview-competition-3';
 export const WEIGHT_PROFILES=Object.freeze(Object.fromEntries(Object.entries({
  current:{lead:.40,offense:.25,defense:.25,speed:.10},
  'reduced-speed':{lead:.40,offense:.30,defense:.25,speed:.05},

@@ -1,10 +1,10 @@
 // Public open-sheet knowledge. Never expose the opponent's chosen four,
-// SP, nature or actual stats in ordinary open-sheet mode.
+// SP or actual stats in ordinary open-sheet mode. Nature is public.
 export const knowledgeID=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const kid=knowledgeID;
 export function resolveSheetMode(mode='open'){if(!['open','closed','full'].includes(mode))throw Error('Unknown team sheet mode: '+mode);return mode;}
 export function publicSheet(sets,mode='open'){
- return resolveSheetMode(mode)==='closed'?[]:sets.map(s=>({species:s.species,name:s.name||s.species,moves:(s.moves||[]).map(kid),moveNames:[...(s.moves||[])],item:kid(s.item),itemName:s.item||'',ability:kid(s.ability),abilityName:s.ability||'',...(mode==='full'?{sp:{...s.evs},nature:s.nature||'Serious'}:{})}));
+ return resolveSheetMode(mode)==='closed'?[]:sets.map(s=>({species:s.species,name:s.name||s.species,moves:(s.moves||[]).map(kid),moveNames:[...(s.moves||[])],item:kid(s.item),itemName:s.item||'',ability:kid(s.ability),abilityName:s.ability||'',nature:s.nature||'Serious',...(mode==='full'?{sp:{...s.evs}}:{})}));
 }
 export function attachSheet(view,sheet,dex){
  const find=p=>sheet.find(s=>kid(s.species)===kid(p.species)||kid(s.species)===kid(dex.species.get(p.species).baseSpecies));
@@ -21,13 +21,13 @@ export function championsStats(dex,species,sp={},nature='Serious'){
 }
 export function mirrorSet(p,own,sets){
  const s=p?.sheet;if(!s)return null;
- return sets.find(x=>kid(x.species)===kid(s.species)&&kid(x.item)===s.item&&kid(x.ability)===s.ability&&JSON.stringify((x.moves||[]).map(kid).sort())===JSON.stringify([...s.moves].sort()))||null;
+ return sets.find(x=>kid(x.species)===kid(s.species)&&kid(x.item)===s.item&&kid(x.ability)===s.ability&&(!s.nature||kid(x.nature||'Serious')===kid(s.nature))&&JSON.stringify((x.moves||[]).map(kid).sort())===JSON.stringify([...s.moves].sort()))||null;
 }
 export function inferredSpread(dex,p,sets=[]){
  if(p?.sheet?.sp)return {sp:p.sheet.sp,nature:p.sheet.nature,source:'full'};
  const mirror=mirrorSet(p,null,sets);if(mirror)return {sp:mirror.evs||{},nature:mirror.nature||'Serious',source:'mirror hypothesis'};
  const b=dex.species.get(p.species).baseStats,physical=b.atk>=b.spa,fast=b.spe>=90;
- return {sp:fast?{hp:2,[physical?'atk':'spa']:32,spe:32}:{hp:32,[physical?'atk':'spa']:32,spd:2},nature:fast?(physical?'Jolly':'Timid'):(physical?'Adamant':'Modest'),source:'role hypothesis'};
+ return {sp:fast?{hp:2,[physical?'atk':'spa']:32,spe:32}:{hp:32,[physical?'atk':'spa']:32,spd:2},nature:p?.sheet?.nature||(fast?(physical?'Jolly':'Timid'):(physical?'Adamant':'Modest')),source:'role hypothesis'};
 }
 // Ordinary OTS does not reveal investment. Matching public sets are a
 // hypothesis, not evidence of identical SP. Sample tie and non-tie outcomes.
@@ -36,7 +36,7 @@ export function speedEstimate(dex,p,side,sets,variant=0,field={},conditions={}){
  const b=dex.species.get(p.species).baseStats,inf=inferredSpread(dex,p,sets);
  let value=side===0&&p.stats?.spe!=null?p.stats.spe:championsStats(dex,p.species,inf.sp,inf.nature).spe;
  if(side===1&&inf.source!=='full'&&variant!==0){
-  const low=Math.floor((b.spe+20)*.9),high=Math.floor((b.spe+52)*1.1);
+  const nature=p.sheet?.nature,low=nature?championsStats(dex,p.species,{},nature).spe:Math.floor((b.spe+20)*.9),high=nature?championsStats(dex,p.species,{spe:32},nature).spe:Math.floor((b.spe+52)*1.1);
   value=variant<0?Math.max(low,Math.min(value-1,Math.round((value+low)/2))):Math.min(high,Math.max(value+1,Math.round((value+high)/2)));
  }
  const boost=p.boosts?.spe||0;value=Math.floor(value*(boost>=0?(2+boost)/2:2/(2-boost)));

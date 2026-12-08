@@ -1,6 +1,6 @@
 // Deterministic, public-only opponent set reconstruction.
 import {knowledgeID as id} from './doubles-knowledge.mjs';
-export const OPPONENT_PROFILE_REVISION='public-profile-2';
+export const OPPONENT_PROFILE_REVISION='public-profile-3';
 const FORMAT='gen9championsvgc2026regma',statKeys=['hp','atk','def','spa','spd','spe'];
 const sort=(a,b)=>a.localeCompare(b);
 const cleanMoves=xs=>[...new Set((Array.isArray(xs)?xs:[]).map(id).filter(Boolean))].slice(0,4);
@@ -14,7 +14,7 @@ export function publicPreviewRoster(view){
   const ability=id(s?.ability??s?.abilityName??p?.revealedAbility),item=id(s?.item??s?.itemName??p?.revealedItem);
   const full=mode==='full'&&s?.sp&&typeof s.sp==='object';
   return {species:id(p?.species),moves,ability,item,hasSheet:!!s,knownItem:!!s||!!p?.revealedItem,
-   ...(full?{sp:Object.fromEntries(statKeys.map(k=>[k,s.sp[k]??0])),nature:s.nature||'Serious'}:{})};
+   ...(s?.nature?{nature:s.nature}:{}),...(full?{sp:Object.fromEntries(statKeys.map(k=>[k,s.sp[k]??0]))}: {})};
  }).sort((a,b)=>sort(a.species,b.species)||sort(JSON.stringify(a),JSON.stringify(b)));
 }
 const pools=new WeakMap();
@@ -96,7 +96,7 @@ export function inferPreviewSpread(dex,{species,ability,item,moves,sp,nature}){
   spread=fast?{hp:2,[offense]:32,spe:32}:{hp:32,[offense]:32,spd:2};
   n=fast?(offense==='atk'?'Jolly':'Timid'):room?(offense==='atk'?'Brave':'Quiet'):(offense==='atk'?'Adamant':'Modest');
  }
- return {sp:spread,nature:n,source:'moveset hypothesis',role,effectiveSpecies:effective.name||species,offense,evidence};
+ return {sp:spread,nature:nature||n,source:'moveset hypothesis',role,effectiveSpecies:effective.name||species,offense,evidence};
 }
 export function inferOpponentSets(roster,dex){
  if(roster.length!==6||roster.some(p=>!p.species))return null;

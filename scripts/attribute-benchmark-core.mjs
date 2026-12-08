@@ -2,7 +2,7 @@
 import {BATTLING_ATTRIBUTES,PERSONALITY_ATTRIBUTES,normalizeBattlerProfile} from '../src/ai/battler-profile.mjs';
 import {makeBlocks,mean,stats,canonicalAction} from './preview-competition-core.mjs';
 import {hash,rng} from '../src/util.mjs';
-export const ATTRIBUTE_BENCHMARK_REVISION='independent-attributes-1';
+export const ATTRIBUTE_BENCHMARK_REVISION='independent-attributes-2';
 export const BATTLE_ATTRIBUTES=Object.freeze(BATTLING_ATTRIBUTES.filter(k=>k!=='teamSelection'));
 export const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 export function parseAttributeArgs(args){

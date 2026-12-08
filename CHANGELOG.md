@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.0-beta.2-alpha.6.5.2.1
+- Disclose Nature in open doubles sheets; honor it in existing stat hypotheses without revealing SP.
+- Record ordered public battle events with contemporaneous context for future Speed inference.
+- Filter publicly known Shadow Tag trapping on uncertain requests, retain exact rejection diagnostics and suppress unambiguous rejected switch slots. Add focused observation benchmark.
+
 ### Alpha.6.5.2 (benchmark-only)
 - Add fixed-selection independent attribute sweeps, shared neutral integrity cell, all six fixtures, resumable worker execution, frozen decision comparisons and paired skill curves.
 - Optional benchmark observer and exhaustive diagnostic reference leave production decision logic unchanged.

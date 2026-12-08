@@ -14,7 +14,7 @@ import {rankOpponentAwarePreview,chooseOpponentAwarePreview,OPPONENT_PREVIEW_REV
 import {hash,rng} from '../src/util.mjs';
 import {canonicalAction,mean} from './preview-competition-core.mjs';
 import {ATTRIBUTE_BENCHMARK_REVISION,parseAttributeArgs,attributeProfile,experiments,baseSchedule,experimentSchedule,perishSelection,id,compactDecision,observeChoice,observedActions,decisionSummary,summarizeAttributes} from './attribute-benchmark-core.mjs';
-const VERSION='0.2.0-beta.2-alpha.6.5.2',clone=x=>structuredClone(x),sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex'),neutral=attributeProfile(),tuning=resolveAlpha6Tuning();
+const VERSION='0.2.0-beta.2-alpha.6.5.2.1',clone=x=>structuredClone(x),sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex'),neutral=attributeProfile(),tuning=resolveAlpha6Tuning();
 function loadTeams(){
  const raw=JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8'));
  if(raw.length!==6||new Set(raw.map(t=>t.title)).size!==6||!raw.some(t=>t.title==='UB_Slow Perish'))throw Error('Expected all six unique fixtures, including Perish');
