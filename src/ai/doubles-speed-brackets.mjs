@@ -29,7 +29,7 @@ export function abilityAnnouncement(e){
  // callback is not attributable to a Speed-ordered activation bracket.
  return {...p,event:p.holder?{...e,...p.holder}:e};
 }
-const get=(dex,type,effect)=>type==='ability'?dex.abilities?.get?.(effect):type==='item'?dex.items?.get?.(effect):dex.conditions?.get?.(effect)||dex.moves?.get?.(effect)?.condition;
+const get=(dex,type,effect)=>{if(type==='ability')return dex.abilities?.get?.(effect);if(type==='item')return dex.items?.get?.(effect);const d=dex.conditions?.get?.(effect);return d&&d.exists!==false?d:dex.moves?.get?.(effect)?.condition;};
 const exists=e=>!!e&&e.exists!==false;
 const callback=(e,k)=>typeof e?.[k]==='function';
 function bracket(effect,cb,category,defaultSubOrder=0){
@@ -43,6 +43,7 @@ export function entryAbilityBracket(dex,ability){
  if(!exists(a)||callback(a,'onAnySwitchIn')||!callback(a,'onSwitchIn')&&!callback(a,'onStart'))return null;
  return bracket(a,'onSwitchIn','switch-in',ability==='poisontouch'||ability==='perishbody'?6:ability==='stall'?9:7);
 }
+export function residualEffectBracket(dex,type,effect){const d=get(dex,type,effect),sub=type==='item'?8:type==='ability'?effect==='poisontouch'||effect==='perishbody'?6:effect==='stall'?9:7:effect==='grassyterrain'?5:['psn','tox','brn'].includes(effect)?0:2;return callback(d,'onResidual')?bracket(d,'onResidual','residual',sub):null;}
 const tags=new Set(['-heal','-damage','-status','-curestatus','-boost','-unboost','-activate','-start','-end']);
 const flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&!!v);
 export function residualAnnouncement(dex,e,actor,field,weatherTick){
@@ -74,6 +75,6 @@ export function residualAnnouncement(dex,e,actor,field,weatherTick){
  if(!callback(d,cb))return null;
  // Nested Weather handlers are invoked for each actor in cached Speed order,
  // rather than globally interleaved according to individual onWeather priority.
- const b=cb==='onWeather'?{category,callback:cb,order:1,priority:0,subOrder:0,key:category}:bracket(d,cb,category,sub);
+ const b=cb==='onWeather'?{category,callback:cb,order:1,priority:0,subOrder:0,key:category}:residualEffectBracket(dex,type,effect);
  return b?{event:e,effect,type,bracket:b}:null;
 }

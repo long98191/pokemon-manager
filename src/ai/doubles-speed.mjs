@@ -62,7 +62,7 @@ function publicAbility(p,side,mode,dex){
  const possible=unique(Object.values(dex.species.get(p.species).abilities||{}).map(id).filter(Boolean));
  return possible.length===1?{known:true,value:possible[0]}:{known:false,value:''};
 }
-const weatherAbilities={chlorophyll:['sunnyday','desolateland'],swiftswim:['raindance','primordialsea'],sandrush:['sandstorm'],slushrush:['snow','hail']};
+const weatherAbilities={chlorophyll:['sunnyday','desolateland'],swiftswim:['raindance','primordialsea'],sandrush:['sandstorm'],slushrush:['snow','snowscape','hail']};
 const boostAbilities=new Set(['chlorophyll','swiftswim','sandrush','slushrush','quickfeet','unburden','surgesurfer','slowstart']);
 const suppress=p=>flag(p.volatiles,'gastroacid')||flag(p.volatiles,'abilitysuppressed')||p.abilitySuppressed===true;
 const live=p=>p&&!p.fainted&&p.hp!==0;

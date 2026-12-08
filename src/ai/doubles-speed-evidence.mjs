@@ -9,7 +9,6 @@ const sides=['p1','p2'],key=(side,p)=>side+':'+p.id,investment=c=>c.nature+':'+c
 const flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&!!v);
 const orderAbilities=new Set(['prankster','galewings','triage','stall','myceliummight','quickdraw','dancer']);
 const orderItems=new Set(['quickclaw','custapberry','laggingtail','fullincense']);
-const orderMoves=new Set(['afteryou','quash','instruct','round','firepledge','waterpledge','grasspledge','pursuit','grassyglide','metronome','assist','copycat','sleeptalk','naturepower','mefirst','mirrormove','snatch','magiccoat','spotlight','allyswitch','shelltrap','focuspunch','beakblast','helpinghand','quickguard','wideguard']);
 const orderVolatiles=new Set(['quash','afteryou','round','pledge','custapberry','quickclaw','quickdraw','dancer','instruct','lockedmove','twoturnmove','mustrecharge','recharge','truant']);
 const direct=e=>e.tag==='move'&&!e.args.slice(1).some(x=>/^\[from\]|^\[still\]/i.test(x));
 const moveData=(dex,e)=>dex.moves.get(e.args[0]||'');
@@ -63,7 +62,7 @@ function unsafeOrdering(dex,board,actors){
 function eventKey(e){return e.side&&e.actorId?e.side+':'+e.actorId:null;}
 function relation(e1,e2,board,room,kind,metadata={},rawSpeed=false){
  const a=eventKey(e1),b=eventKey(e2),x=board.get(a),y=board.get(b);
- if(!a||!b||a===b||!x||!y||x.side==='own'&&y.side==='own'||x.domain.unresolved.length||y.domain.unresolved.length||x.current.unresolved.length||y.current.unresolved.length||x.context.unresolved.length||y.context.unresolved.length)return null;
+ if(!a||!b||a===b||!x||!y||x.side==='own'&&y.side==='own'||x.domain.unresolved.length||y.domain.unresolved.length||x.current.unresolved.length||y.current.unresolved.length||x.context.unresolved.length||y.context.unresolved.length||!x.current.candidates.length||!y.current.candidates.length)return null;
  const map=z=>Object.fromEntries(z.current.candidates.map(c=>[investment(c),rawSpeed?c.speed:effectiveSpeed(c.speed,z.context)]));
  return {id:kind+':'+e1.sequence+':'+e2.sequence,kind,turn:e2.turn,earlier:a,later:b,earlierSpecies:x.p.species,laterSpecies:y.p.species,earlierRegistered:x.p.registeredSpecies,laterRegistered:y.p.registeredSpecies,events:[e1.sequence,e2.sequence],raw:[e1.raw,e2.raw],trickRoom:room,earlierSpeeds:map(x),laterSpeeds:map(y),domains:[x.domain,y.domain],relation:room?'<=':'>=',...metadata};
 }
@@ -222,14 +221,26 @@ export function extractSpeedEvidence({dex,view,sets=[]}){
    // already established a new epoch with stable actors. Use both pre/after
    // snapshots; this guards against beforeMove effects and hidden queue shifts.
    const previous=moves.filter(x=>x.sequence<earlier.sequence&&direct(x)).at(-1),anchor=previous||turnStart,anchorAfter=!previous;
-   const interval=turnEvents.filter(x=>x.sequence>anchor.sequence&&x.sequence<=e.sequence),sig=signature(b,earlier.before.field,pair);
+   const interval=turnEvents.filter(x=>x.sequence>anchor.sequence&&x.sequence<=e.sequence),prefix=interval.filter(x=>x.sequence<=earlier.sequence),afterDispatch=interval.filter(x=>x.sequence>earlier.sequence),sig=signature(b,earlier.before.field,pair);
    const startSig=signature(boardAt(anchor,anchorAfter),anchorAfter?anchor.after.field:anchor.before.field,pair);
    const changes=changeEvents(interval,pair);
    const hazard=interval.some(x=>hazardousTags.has(x.tag)&&(pair.includes(eventKey(x))||x.tag==='swap'||unsupportedBoosts.has(x.tag)));
-   if(hazard||startSig!==sig||!interval.every(x=>signature(boardAt(x),x.before.field,pair)===sig)){
+   const repeat=turnEvents.some(x=>x.tag==='move'&&x.sequence!==earlier.sequence&&x.sequence!==e.sequence&&pair.includes(eventKey(x)));
+   const laterActor=pair[1],laterStart=b.get(laterActor),laterEnd=boardAt(e).get(laterActor);
+   // The earlier dispatch proves order against all still-pending ordinary
+   // actions at THAT instant. Changes caused by the earlier/intervening
+   // moves need not invalidate the inequality. But the later action must
+   // remain the same ordinary queue action, not be replaced/reinserted.
+   const unsafeAfter=afterDispatch.some(x=>pair.includes(eventKey(x))&&(
+     ['switch','drag','replace','detailschange','-formechange','-mega','-transform','-endability','-ability','-item','-enditem','faint','cant'].includes(x.tag)||
+     ['-start','-end','-activate','-singleturn','-singlemove'].includes(x.tag)&&/encore|disable|taunt|torment|choice|lockedmove|recharge|instruct|quash|after you|quick claw|quick draw|custap|dancer|sky drop|uproar|imprison|rage powder|follow me/i.test(x.raw)
+   ));
+   const stillPending=laterStart&&laterEnd&&laterStart.p.species===laterEnd.p.species&&laterStart.context.ability===laterEnd.context.ability&&laterStart.context.item===laterEnd.context.item&&!unsafeOrdering(dex,boardAt(e),[laterActor]);
+   if(hazard||repeat||unsafeAfter||!stillPending||startSig!==sig||!prefix.every(x=>signature(boardAt(x),x.before.field,pair)===sig)){
     reject('turn-context-change',earlier,e,'move-order',b,{...meta,anchor:anchor.sequence,changes});continue;
    }
-   emit(earlier,e,b,flag(earlier.before.field.conditions,'trickroom'),'move-order',meta);
+   const changedAfter=changes.filter(x=>x.sequence>earlier.sequence);
+   emit(earlier,e,b,flag(earlier.before.field.conditions,'trickroom'),'move-order',{...meta,changedAfterDispatch:changedAfter});
   }
  }
  // Forced replacement batches can happen after upkeep, before the next turn.
