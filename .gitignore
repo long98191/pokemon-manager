@@ -22,3 +22,5 @@ npm-debug.log*
 /alpha652-*.json.checkpoint.jsonl
 
 /alpha6521-observation*.json
+
+/alpha6531-speed*.json

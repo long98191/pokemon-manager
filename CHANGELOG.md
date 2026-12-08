@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.3.1 (shadow-only)
+- Add legal Speed investment distributions, form rebasing, effective Speed modifiers and exact equal-priority comparison probabilities, with unresolved-effect diagnostics.
+- Add isolated simulator-reference Speed benchmark and optional matched action replay. Production chooser, version and attribute weights unchanged.
+
 ## v0.2.0-beta.2-alpha.6.5.2.1
 - Disclose Nature in open doubles sheets; honor it in existing stat hypotheses without revealing SP.
 - Record ordered public battle events with contemporaneous context for future Speed inference.

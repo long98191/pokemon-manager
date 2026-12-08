@@ -10,11 +10,11 @@ import {DoublesObservation} from './doubles-observation.mjs';
 import {doublesActions,trappedSlotsFromError,knownShadowTagTrap} from './doubles-requests.mjs';
 import {battlerProfileFor} from '../ai/battler-profile.mjs';
 import {chooseDoubles} from '../ai/doubles-agent.mjs';
-export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeoutMs=30000,agents={},diagnostics=false,tuningByPlayer={},previewByPlayer={},fixedPreview={},onBenchmarkDecision,onChoiceRejection,sheetMode=process.env.POKEMON_TEAM_SHEET||'open'}){
+export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeoutMs=30000,agents={},diagnostics=false,tuningByPlayer={},previewByPlayer={},fixedPreview={},onBenchmarkDecision,onChoiceRejection,onBenchmarkSpeedReference,sheetMode=process.env.POKEMON_TEAM_SHEET||'open'}){
  const started=performance.now(),players=[a,b],sides=['p1','p2'],packed=players.map(p=>showdownValidate(p.team,DEVELOPMENT_FORMAT)),sets=packed.map(p=>ChampionsTeams.unpack(p));
  sheetMode=resolveSheetMode(sheetMode);
  const sheets=sets.map(s=>publicSheet(s,sheetMode));
- const streams=ChampionsStreams.getPlayerStreams(new ChampionsStreams.BattleStream({},championsDex)),log=[],traces=[],jobs=[];
+ const battleStream=new ChampionsStreams.BattleStream({},championsDex),streams=ChampionsStreams.getPlayerStreams(battleStream),log=[],traces=[],jobs=[];
  const metricKeys=['decisions','damageCalls','approximateCalls','cacheHits','expanded','retained','responses','decisionMs','errors','evaluated','scenarios','noiseChanged','stalled','voluntarySwitches','forcedSwitches','protects','recovery','mega','attacks'];
  const byPlayer=Object.fromEntries(players.map(p=>[p.id,{...Object.fromEntries(metricKeys.map(k=>[k,0])),decisionTimes:[],selection:null,rejections:[],knownTrapBlocks:0}]));
  const stats={byPlayer,evaluated:0,scenarios:0,noiseChanged:0,stalled:0,decisions:0,damageCalls:0,approximateCalls:0,cacheHits:0,expanded:0,retained:0,responses:0,decisionMs:0,decisionTimes:[],errors:0};
@@ -54,6 +54,14 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  if(selected?.slots)pstat.selection={id:choice,slots:selected.slots,species:selected.slots.map(j=>view.own[j]?.species)};
  for(const p of selected?.parts||[]){if(p.kind==='switch')pstat[view.forced?'forcedSwitches':'voluntarySwitches']++;if(p.mega)pstat.mega++;if(p.kind==='move'){const m=championsDex.moves.get(p.move);if(['protect','detect','spikyshield','kingsshield','banefulbunker','silktrap','burningbulwark'].includes(m.id))pstat.protects++;if(m.heal)pstat.recovery++;if(m.category!=='Status')pstat.attacks++;}}
  if(onBenchmarkDecision&&view.phase!=='preview')onBenchmarkDecision({playerId:player.id,side,view,actions,sets:sets[i],history,profile,decision:d,selected,ms,trapSlots,requestFlags:(req.active||[]).map(a=>({trapped:!!a?.trapped,maybeTrapped:!!a?.maybeTrapped}))});
+ // Diagnostic-only truth, after the chooser returns. Never attach to view,
+ // history, profile, estimator or any production decision input.
+ if(onBenchmarkSpeedReference&&view.phase==='move'){
+  const battle=battleStream.battle;
+  if(!battle?.sides)throw Error('Pinned simulator does not expose benchmark Speed reference');
+  const snapshot=s=>battle.sides[s].active.map(p=>p&&!p.fainted?{species:p.species.name,name:p.name,underlying:p.storedStats.spe,effective:p.getStat('spe'),actionSpeed:p.getActionSpeed()}:null);
+  onBenchmarkSpeedReference({playerId:player.id,side,turn:view.turn,own:snapshot(i),opponent:snapshot(1-i)});
+ }
  if(diagnostics){const trace={side,player:player.id,turn:view.turn,phase:view.phase,policy,sheetMode,ms,decision:d};traces.push(trace);if(traces.length>100)traces.shift();onUpdate?.({...trace,observation:{own:view.own,activeOwn:view.activeOwn,activeOpp:view.activeOpp,opponent:view.opponent,field:view.field,slots:view.slots}});}
  }
  if(done||revision!==rev)return;
