@@ -20,9 +20,9 @@ export function findRegisteredForm(dex,p,entries){
  if(p.transformed&&!registered)return null;
  const lookup=p.transformed?registered:p.species;
  if(!lookup)return null;
+ const current=exact(lookup);if(current.length)return unique(current);
  const origins=originForms(dex,lookup),parents=entries.filter(s=>origins.has(id(s.species)));
  if(parents.length)return unique(parents);
- const current=exact(lookup);if(current.length)return unique(current);
  const family=entries.filter(s=>sameSpeciesFamily(dex,s.species,registered||lookup));
  return unique(family);
 }

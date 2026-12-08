@@ -95,7 +95,7 @@ export function speedModifierContext({dex,pokemon:p,side,mode='open',field={},co
  if(!i.known)unresolved.push('unknown-item');
  if(unknownGas)unresolved.push('unknown-neutralizing-gas');
  if(flag(p.volatiles,'transform')||p.transformed)unresolved.push('transformed-stat');
- if(flag(p.volatiles,'illusion'))unresolved.push('illusion');
+ if(flag(p.volatiles,'illusion')||p.identityUncertain)unresolved.push('illusion');
  // Gas and Gastro Acid disable ordinary Speed abilities, not the item itself.
  const shield=i.value==='abilityshield'&&!flag(field.conditions,'magicroom')&&!flag(p.volatiles,'embargo');
  const abilitySuppressed=suppress(p)||(gas&&a.value!=='neutralizinggas'&&!shield);

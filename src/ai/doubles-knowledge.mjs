@@ -9,7 +9,7 @@ export function publicSheet(sets,mode='open'){
 }
 export function attachSheet(view,sheet,dex){
  const find=p=>findRegisteredForm(dex,p,sheet);
- const add=p=>{if(!p)return p;const s=find(p);if(!s)return p;const form=dex.species.get(p.species);return {...p,registeredSpecies:s.species,sheet:s,...(!p.transformed&&(form.isMega||form.forme?.startsWith('Mega'))&&!p.revealedAbility?{revealedAbility:form.abilities?.[0]}:{})};};
+ const add=p=>{if(!p)return p;const s=find(p);if(!s)return p;const form=dex.species.get(p.species),natural=[...new Set(Object.values(form.abilities||{}))],changed=kid(p.species)!==kid(s.species),uniqueAbility=changed&&natural.length===1&&!natural.map(kid).includes(kid(s.ability))?natural[0]:null;return {...p,registeredSpecies:s.species,sheet:s,...(!p.transformed&&!p.revealedAbility&&uniqueAbility?{revealedAbility:uniqueAbility}:{})};};
  return {...view,activeOpp:view.activeOpp.map(add),opponent:{...view.opponent,pokemon:view.opponent.pokemon.map(add)}};
 }
 export const effectiveItem=p=>p?.itemRemoved?'':kid(p?.item!==undefined?p.item:p?.revealedItem||p?.sheet?.item);

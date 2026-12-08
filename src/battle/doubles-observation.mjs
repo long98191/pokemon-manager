@@ -25,7 +25,7 @@ export class DoublesObservation{
  // Illusion reveal replaces the apparent occupant; restore the decoy's pre-entry
  // roster data, rather than attributing its HP, moves or form history to the decoy.
  if(disguise){const backup=this.entryBackups[side][slot];if(backup?.p===old){if(backup.created){const j=this.roster.indexOf(old);if(j>=0)this.roster.splice(j,1);for(const [key,value] of this.ownIdentities)if(value===old)this.ownIdentities.delete(key);}else{for(const key of Object.keys(old))delete old[key];Object.assign(old,backup.state);}}else old.active=false;}
- else if(old){old.active=false;old.boosts={};old.volatiles={};old.hpLastSeen=true;old.transformed=false;delete old.transformTargetId;delete old.transformedMoves;delete old.identityUncertain;old.species=old.persistentSpecies||old.registeredSpecies||old.species;old.types=this.types(old.species);old.revealedAbility=old.persistentAbility??old.registeredAbility;}
+ else if(old){const temporary=old.transformed||old.formTemporary;old.active=false;old.boosts={};old.volatiles={};old.hpLastSeen=true;old.transformed=false;old.formTemporary=false;delete old.transformTargetId;delete old.transformedMoves;delete old.identityUncertain;old.species=old.persistentSpecies||old.registeredSpecies||old.species;old.types=this.types(old.species);if(temporary)old.revealedAbility=old.persistentAbility??old.registeredAbility;}
  const ownKey=name+'|'+speciesFamily(this.dex,species);
  const available=this.roster.filter(x=>!x.active),named=available.filter(x=>x.name===name&&sameSpeciesFamily(this.dex,x.registeredSpecies||x.species,species)),exact=available.filter(x=>!x.seen&&moveKey(x.registeredSpecies||x.species)===moveKey(species)),family=available.filter(x=>!x.seen&&sameSpeciesFamily(this.dex,x.registeredSpecies||x.species,species)),parent=findRegisteredForm(this.dex,{species},available.filter(x=>!x.seen));
  let p=side===this.enemy?(named.length===1?named[0]:exact.length===1?exact[0]:parent||(family.length===1?family[0]:null)):null;
@@ -33,20 +33,22 @@ export class DoublesObservation{
  const created=!p;if(!p){p={id:side+'-'+slot+'-'+this.turn+'-'+name+'-'+this.log.length,species,registeredSpecies:species,persistentSpecies:species,revealedMoves:[],boosts:{},volatiles:{}};if(side===this.enemy)this.roster.push(p);else this.ownIdentities.set(ownKey,p);}
  this.entryBackups[side][slot]={p,created,state:structuredClone(p)};
  p.observationId=p.id;p.registeredSpecies??=species;p.persistentSpecies??=p.registeredSpecies;
- Object.assign(p,{species,name,types:this.types(species),level:Number(String(b).match(/, L(\d+)/)?.[1]||50),...condition(c),seen:true,active:true,hpLastSeen:false,boosts:disguise?.boosts||{},volatiles:disguise?.volatiles||{},slot,lastMove:disguise?.lastMove||'',enteredTurn:disguise?.enteredTurn??this.turn,moveUses:p.moveUses||{},transformed:false});
- if(disguise){p.revealedMoves=[...new Set([...p.revealedMoves,...disguise.revealedMoves])];p.identityCorrected=true;p.disguiseObservationId=disguise.observationId;}
+ Object.assign(p,{species,name,types:this.types(species),level:Number(String(b).match(/, L(\d+)/)?.[1]||50),...condition(c),seen:true,active:true,hpLastSeen:false,boosts:disguise?.boosts||{},volatiles:disguise?.volatiles||{},slot,lastMove:disguise?.lastMove||'',enteredTurn:disguise?.enteredTurn??this.turn,moveUses:p.moveUses||{},transformed:false,formTemporary:false,entryMoves:[]});
+ if(disguise){p.entryMoves=[...(disguise.entryMoves||[])];p.revealedMoves=[...new Set([...p.revealedMoves,...(disguise.entryMoves||[])])];p.identityCorrected=true;p.disguiseObservationId=disguise.observationId;}
  // An explicit entry form supersedes the previous temporary form; only
  // detailschange or a known persistent entry updates persistentSpecies.
  const form=this.dex.species.get(species);if(form.isMega||form.forme?.startsWith('Mega')){p.mega=true;p.persistentSpecies=species;p.persistentAbility=form.abilities?.[0];p.revealedAbility=p.persistentAbility;}
+ // A public roster with an unused possible Illusion user cannot certify the apparent identity.
+ if(side===this.enemy&&!replacement&&this.roster.some(x=>x!==p&&!x.active&&!x.fainted&&Object.values(this.dex.species.get(x.registeredSpecies||x.species).abilities||{}).some(a=>moveKey(a)==='illusion')))p.identityUncertain=true;else delete p.identityUncertain;
  board[slot]=p;return;
  }
  const p=board[slot];if(!p)return;
- if(tag==='move'){p.lastMove=b;const observedMoves=p.transformed?(p.transformedMoves??=[]):p.revealedMoves;if(!observedMoves.includes(b))observedMoves.push(b);if(![c,...tail].some(x=>x?.startsWith('[from] move:'))){p.moveUses??={};const k=moveKey(b);p.moveUses[k]=(p.moveUses[k]||0)+1;}}
+ if(tag==='move'){p.lastMove=b;const observedMoves=p.transformed?(p.transformedMoves??=[]):p.revealedMoves;if(!observedMoves.includes(b))observedMoves.push(b);if(!p.transformed&&!p.entryMoves?.includes(b))(p.entryMoves??=[]).push(b);if(![c,...tail].some(x=>x?.startsWith('[from] move:'))){p.moveUses??={};const k=moveKey(b);p.moveUses[k]=(p.moveUses[k]||0)+1;}}
  if(tag==='-damage'||tag==='-heal'||tag==='-sethp'){const update=condition(b);if(update.hp!=null||update.fainted)Object.assign(p,update);if(tag==='-sethp'&&/^p[12][ab]: /.test(c||'')){const q=this.board[c.slice(0,2)]?.[c[2]==='b'?1:0],other=condition(tail[0]);if(q&&(other.hp!=null||other.fainted))Object.assign(q,other);}}
  if(tag==='faint'){p.hp=0;p.fainted=true;p.active=false;}
  if(tag==='-status')p.status=b;if(tag==='-curestatus')p.status=null;
  if(tag==='-item'){p.revealedItem=b;p.itemRemoved=false;}if(tag==='-enditem'){p.revealedItem=b;p.itemRemoved=true;}
- if(tag==='-ability'){p.revealedAbility=b;if(!p.transformed&&!p.formTemporary&&!p.registeredAbility)p.registeredAbility=b;}
+ if(tag==='-ability'){p.revealedAbility=b;if(!p.transformed&&!p.formTemporary&&!p.registeredAbility&&Object.values(this.dex.species.get(p.registeredSpecies||p.species).abilities||{}).map(moveKey).includes(moveKey(b)))p.registeredAbility=b;}
  if(tag==='-boost'||tag==='-unboost')p.boosts[b]=Math.max(-6,Math.min(6,(p.boosts[b]||0)+(tag==='-boost'?1:-1)*Number(c)));
  if(tag==='-setboost')p.boosts[b]=Number(c);if(tag==='-clearboost')p.boosts={};
  if(tag==='-clearnegativeboost'||tag==='-clearpositiveboost')for(const [k,v] of Object.entries(p.boosts))if(tag==='-clearnegativeboost'?v<0:v>0)delete p.boosts[k];
@@ -75,7 +77,7 @@ export class DoublesObservation{
  for(const t of [c,...tail])if(t?.startsWith('[from] ability: ')&&!tail.some(x=>x.startsWith('[of]')))p.revealedAbility=t.slice(16);
  }
  snapshot(req){
- const own=(req.side?.pokemon||[]).map((p,i)=>{const requestSpecies=speciesOf(p.details),matches=this.board[this.side].filter(x=>x?.name===identName(p.ident)&&(sameSpeciesFamily(this.dex,x.registeredSpecies||x.species,requestSpecies)||sameSpeciesFamily(this.dex,x.species,requestSpecies))),observed=p.active&&matches.length===1?matches[0]:null,species=observed?.species||requestSpecies;return {...(observed||{}),id:'own-'+i,teamSlot:i,name:identName(p.ident),registeredSpecies:observed?.registeredSpecies||requestSpecies,requestSpecies,species,types:observed?.types||this.types(species),level:50,...condition(p.condition),active:!!p.active,itemRemoved:!p.item,item:p.item||'',itemName:p.item?this.dex.items.get(p.item).name:'',ability:p.ability||p.baseAbility||'',stats:p.stats,moves:p.moves||[],boosts:observed?.boosts||{},volatiles:observed?.volatiles||{}};});
+ const own=(req.side?.pokemon||[]).map((p,i)=>{const requestSpecies=speciesOf(p.details),matches=this.board[this.side].filter(x=>x?.name===identName(p.ident)&&(sameSpeciesFamily(this.dex,x.registeredSpecies||x.species,requestSpecies)||sameSpeciesFamily(this.dex,x.species,requestSpecies))),observed=p.active&&matches.length===1?matches[0]:null,prior=this.ownIdentities.get(identName(p.ident)+'|'+speciesFamily(this.dex,requestSpecies)),registeredSpecies=observed?.registeredSpecies||prior?.registeredSpecies||requestSpecies,species=observed?.species||(!p.active&&prior?.persistentSpecies&&sameSpeciesFamily(this.dex,prior.persistentSpecies,requestSpecies)?prior.persistentSpecies:requestSpecies);return {...(observed||{}),id:'own-'+i,teamSlot:i,name:identName(p.ident),registeredSpecies,persistentSpecies:observed?.persistentSpecies||prior?.persistentSpecies||registeredSpecies,requestSpecies,species,types:observed?.types||this.types(species),level:50,...condition(p.condition),active:!!p.active,itemRemoved:!p.item,item:p.item||'',itemName:p.item?this.dex.items.get(p.item).name:'',ability:p.ability||p.baseAbility||'',stats:p.stats,moves:p.moves||[],boosts:observed?.boosts||{},volatiles:observed?.volatiles||{}};});
  // Private request order is authoritative, including fainted slots. Never compact
  // the active array or shift a surviving slot-B Pokémon into slot A.
  const activeOwn=[0,1].map(i=>own[i]?.active?own[i]:null);
