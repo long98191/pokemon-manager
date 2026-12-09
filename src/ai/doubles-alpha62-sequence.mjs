@@ -45,9 +45,10 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  const account=(target,amount,ko,source)=>{if(source===target.side){if(target.side===0){features.incoming+=amount;features.lost+=ko;}else{features.damage+=amount;features.ko+=ko;}}};
  const heal=(a,amount)=>{const gain=Math.min(Math.max(0,a.alive-a.hp),amount);a.hp+=gain;if(a.side===0)features.incoming-=gain;else features.damage-=gain;};
  const selfDamage=(a,amount)=>{if(!a.alive||amount<=0)return;const old=a.alive,loss=Math.min(a.hp,amount);a.hp-=loss;if(a.hp<=1e-8){a.hp=0;a.alive=0;}account(a,loss,old-a.alive,a.side);};
- const berry=a=>{if(!a.alive||a.hp<=0)return;const item=effectiveItem(a.p),frac=a.hp/a.alive;if((item==='sitrusberry'&&frac<=.5)||(item==='oranberry'&&frac<=.5)||(['figyberry','wikiberry','magoberry','aguavberry','iapapaberry'].includes(item)&&frac<=.25)){heal(a,a.alive*(item==='sitrusberry'?.25:item==='oranberry'?10/(a.p.stats?.hp||a.p.max||150):1/3));a.p={...a.p,item:'',revealedItem:'',itemRemoved:true};}};
+ const removeItem=p=>({...p,item:'',revealedItem:'',itemRemoved:true,...(actionSpeed&&effectiveAbility(p)==='unburden'?{unburdenActive:true}:{})});
+ const berry=a=>{if(!a.alive||a.hp<=0)return;const item=effectiveItem(a.p),frac=a.hp/a.alive;if((item==='sitrusberry'&&frac<=.5)||(item==='oranberry'&&frac<=.5)||(['figyberry','wikiberry','magoberry','aguavberry','iapapaberry'].includes(item)&&frac<=.25)){heal(a,a.alive*(item==='sitrusberry'?.25:item==='oranberry'?10/(a.p.stats?.hp||a.p.max||150):1/3));a.p=removeItem(a.p);}};
  const same=(p,q)=>p&&q&&(p.id!=null&&q.id!=null?p.id===q.id:p.name===q.name&&p.species===q.species);
- const swapIn=(a,next)=>{const old=a.p;if(old&&a.alive&&!old.fainted)bench[a.side].push({...old,hp:100*a.hp/Math.max(a.alive,1e-8),boosts:{},volatiles:{},active:false});bench[a.side]=bench[a.side].filter(p=>!same(p,next));Object.assign(a,actor({...next,active:true,boosts:{},volatiles:{}},a.side,a.slot));a.acted=true;entry(a);};
+ const swapIn=(a,next)=>{const old=a.p;if(old&&a.alive&&!old.fainted)bench[a.side].push({...old,hp:100*a.hp/Math.max(a.alive,1e-8),boosts:{},volatiles:{},active:false});bench[a.side]=bench[a.side].filter(p=>!same(p,next));Object.assign(a,actor({...next,active:true,boosts:{},volatiles:{},...(actionSpeed?{unburdenActive:false}:{})},a.side,a.slot));a.acted=true;entry(a);};
  const get=(s,i)=>state[key(s,i)], before=(a,b)=>{
   if(a.kind==='switch'&&b.kind!=='switch')return -1;if(b.kind==='switch'&&a.kind!=='switch')return 1;
   const priority=(b.priority||0)-(a.priority||0);if(priority)return priority;
@@ -57,7 +58,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  const apply=(from,to,d,prob,scale=1)=>{
   if(!to.alive||!prob)return;
   const targetHP=to.hp/Math.max(to.alive,1e-8),h=hitOutcome({...d,...(Array.isArray(d.rolls)?{rolls:d.rolls.map(x=>x*scale)}:{damage:d.damage*scale})},targetHP,config.precision);
-  const chance=clamp01(prob*(1-to.protect)),old=to.alive,item=effectiveItem(to.p),sash=item==='focussash'&&targetHP>=.999&&h.ko>0,sturdy=effectiveAbility(to.p)==='sturdy'&&targetHP>=.999&&h.ko>0&&!['moldbreaker','teravolt','turboblaze'].includes(effectiveAbility(from.p)),ko=Math.min(old,(sash||sturdy?0:h.ko)*chance*old),amount=Math.min(to.hp,Math.max(0,h.damage-(sash||sturdy?h.ko/(to.p.stats?.hp||to.p.max||150):0))*chance*old);if(sash&&chance>0)to.p={...to.p,item:'',revealedItem:'',itemRemoved:true};
+  const chance=clamp01(prob*(1-to.protect)),old=to.alive,item=effectiveItem(to.p),sash=item==='focussash'&&targetHP>=.999&&h.ko>0,sturdy=effectiveAbility(to.p)==='sturdy'&&targetHP>=.999&&h.ko>0&&!['moldbreaker','teravolt','turboblaze'].includes(effectiveAbility(from.p)),ko=Math.min(old,(sash||sturdy?0:h.ko)*chance*old),amount=Math.min(to.hp,Math.max(0,h.damage-(sash||sturdy?h.ko/(to.p.stats?.hp||to.p.max||150):0))*chance*old);if(sash&&chance>0)to.p=removeItem(to.p);
   to.hp=Math.max(0,to.hp-amount);to.alive=Math.max(0,old-ko);if(to.hp<1e-8||to.alive<1e-8){to.hp=0;to.alive=0;}
   if(from.side===0&&to.side===1){features.damage+=amount;features.ko+=ko;}
   else if(from.side===0&&to.side===0){features.friendlyFire+=amount+ko*.5;}
@@ -109,7 +110,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   if(e.move==='focuspunch'&&a.tookHit)continue;
   if(e.charge&&!(e.move==='solarbeam'||e.move==='solarblade')&&effectiveItem(a.p)!=='powerherb'&&!a.p.volatiles?.[e.move])continue;
   if(e.charge&&['solarbeam','solarblade'].includes(e.move)&&weather!=='SunnyDay'&&effectiveItem(a.p)!=='powerherb'&&!a.p.volatiles?.[e.move])continue;
-  if(e.charge&&effectiveItem(a.p)==='powerherb'&&!(weather==='SunnyDay'&&['solarbeam','solarblade'].includes(e.move)))a.p={...a.p,item:'',revealedItem:'',itemRemoved:true};
+  if(e.charge&&effectiveItem(a.p)==='powerherb'&&!(weather==='SunnyDay'&&['solarbeam','solarblade'].includes(e.move)))a.p=removeItem(a.p);
   let dealt=0;
   const foeSide=1-e.side;
   let targets=(e.targets||[]).map(t=>get(t.side,t.slot)).filter(Boolean);
@@ -122,7 +123,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
    const d=damage(updateHP(a),updateHP(target),e,target.side,boardContext()),scale=1+.5*a.help,guard=e.spread?1-guards[target.side]:1;
    const item=effectiveItem(target.p),amount=apply(a,target,d,chance*guard,scale)||0;dealt+=amount*(target.p.stats?.hp||target.p.max||150);if(amount>0)target.tookHit=true;
    const resist={occa:'Fire',passho:'Water',wacan:'Electric',rindo:'Grass',yache:'Ice',chople:'Fighting',kebia:'Poison',shuca:'Ground',coba:'Flying',payapa:'Psychic',tanga:'Bug',charti:'Rock',kasib:'Ghost',haban:'Dragon',colbur:'Dark',babiri:'Steel',roseli:'Fairy',chilan:'Normal'}[item.replace(/berry$/,'')];
-   if(amount>0&&resist===e.type&&(resist==='Normal'||effectiveness(e.type,target.p)>1))target.p={...target.p,item:'',revealedItem:'',itemRemoved:true};
+   if(amount>0&&resist===e.type&&(resist==='Normal'||effectiveness(e.type,target.p)>1))target.p=removeItem(target.p);
    if(amount>0&&e.contact&&effectiveAbility(a.p)!=='magicguard'&&['roughskin','ironbarbs'].includes(effectiveAbility(target.p)))selfDamage(a,.125*chance);
    if(amount>0&&e.contact&&effectiveAbility(a.p)!=='magicguard'&&effectiveItem(target.p)==='rockyhelmet')selfDamage(a,chance/6);
    if(e.flinch&&amount>0&&target.side!==e.side&&!target.acted&&!target.p?.types?.includes('Ghost')&&effectiveAbility(target.p)!=='innerfocus')target.flinch=Math.max(target.flinch,chance*(d.accuracy??1)*(1-target.protect));

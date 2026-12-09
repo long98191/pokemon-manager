@@ -21,3 +21,40 @@ test('historical ordering retains equality and respects Trick Room',()=>{
  const a={nature:100,sp:0},b={nature:100,sp:32},r={earlierSpeeds:{'100:0':100},laterSpeeds:{'100:32':132}};
  assert.equal(relationOK(r,a,b),false);assert.equal(relationOK({...r,trickRoom:true},a,b),true);
 });
+
+// Exercise the real pinned Dex and the sequential chooser, rather than only
+// the compression helper. Full sheets are controlled diagnostic inputs.
+import {championsDex as dex} from '../src/teams/champions-engine.mjs';
+import {simulateSequence} from '../src/ai/doubles-alpha62-sequence.mjs';
+const make=(species,side,sp,suffix,extra={})=>{
+ const speed=dex.species.get(species).baseStats.spe+20+sp;
+ return {species,name:species,observationId:side+suffix,id:side+suffix,hp:100,active:true,types:dex.species.get(species).types,ability:side==='own'?'none':undefined,item:side==='own'?'':undefined,stats:side==='own'?{spe:speed,hp:150}:undefined,sheet:side==='opp'?{species,nature:'Serious',sp:{spe:sp},ability:'none',item:''}:undefined,...extra};
+};
+function fixture(a,b,partner=null,field={conditions:{}}){
+ const view={perspective:'p1',sheetMode:'full',activeOwn:[a,partner],activeOpp:[b,null],own:[a,...(partner?[partner]:[])],opponent:{pokemon:[b],sideConditions:{}},ownSideConditions:{},field,battleEvents:[]};
+ const sets=view.own.map(p=>({species:p.species,name:p.name,nature:'Serious',evs:{spe:p.stats.spe-dex.species.get(p.species).baseStats.spe-20}}));
+ return {view,sets};
+}
+function evaluate(a,b,events,partner=null,field={conditions:{}},bk=20){
+ const {view,sets}=fixture(a,b,partner,field),ctx=buildActionSpeedContext({dex,view,sets,profile:{battling:{battleKnowledge:bk}}});
+ const hs=ctx.hypotheses(4),out=hs.map(h=>({weight:h.weight,...simulateSequence({board:[view.activeOwn,view.activeOpp],events,damage:()=>({rolls:[1],accuracy:1,damage:1}),speed:(p,s,e,c,board)=>ctx.speed(h,p,s,e,c,board),actionSpeed:true,ignoreRoom:bk<5,config:{precision:1},tieOrder:h.tieOrder,trickRoom:!!field.conditions['Trick Room'],field,sideConditions:[{},{}]})}));
+ return {out,ko:out.reduce((n,r)=>n+r.weight*r.features.ko,0),lost:out.reduce((n,r)=>n+r.weight*r.features.lost,0)};
+}
+const atk=(side,slot=0,priority=0)=>({side,slot,kind:'attack',move:'tackle',priority,targets:[{side:1-side,slot:0}]});
+test('actual sequential score: guaranteed faster attack denies opposing KO; Trick Room reverses it',()=>{
+ const a=make('Garchomp','own',32,'a'),b=make('Sinistcha','opp',0,'a');
+ assert.equal(evaluate(a,b,[atk(0),atk(1)]).ko,1);
+ assert.equal(evaluate(a,b,[atk(0),atk(1)]).lost,0);
+ assert.equal(evaluate(a,b,[atk(0),atk(1)],null,{conditions:{'Trick Room':true}}).lost,1);
+ assert.equal(evaluate(a,b,[atk(0),atk(1)],null,{conditions:{}},1).ko,.5);
+ assert.equal(evaluate(a,b,[atk(0),atk(1,0,1)]).lost,1);
+});
+test('actual sequential score: Tailwind allows slower ally to KO before foe acts',()=>{
+ const a=make('Sinistcha','own',0,'a'),b=make('Garchomp','opp',0,'a'),partner=make('Aerodactyl','own',32,'b');
+ const r=evaluate(a,b,[atk(0),atk(1),{side:0,slot:1,kind:'tailwind',priority:0,utility:0}],partner);
+ assert.equal(r.ko,1);assert.equal(r.lost,0);
+});
+test('actual sequential score: exact tie weights remain symmetric',()=>{
+ const a=make('Garchomp','own',0,'a'),b=make('Garchomp','opp',0,'a'),r=evaluate(a,b,[atk(0),atk(1)]);
+ assert.equal(r.ko,.5);assert.equal(r.lost,.5);
+});

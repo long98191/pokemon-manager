@@ -32,7 +32,8 @@
     "benchmark:speed-performance": "node scripts/benchmark-speed.mjs --priors --no-v1 --compare-v22",
     "benchmark:speed-ladder": "node scripts/benchmark-speed.mjs --priors --no-v1 --compare-ladder",
     "audit:speed-ladder": "node scripts/audit-speed-ladder.mjs",
-    "benchmark:speed-knowledge": "node scripts/benchmark-speed.mjs --battle-knowledge --no-v1"
+    "benchmark:speed-knowledge": "node scripts/benchmark-speed.mjs --battle-knowledge --no-v1",
+    "benchmark:speed-actions": "node scripts/benchmark-speed-actions.mjs"
   },
   "dependencies": {
     "@pkmn/sim": "0.11.0",

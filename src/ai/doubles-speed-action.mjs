@@ -51,14 +51,14 @@ export function relationOK(r,a,b){
 // Reject hypotheses without a consistent completion of the recognized graph.
 // Search is bounded: an unproved completion is never accepted.
 function extendable(relations,fixed){
- if(!relations.length)return true;
+ if(!relations.length)return new Map(fixed);
  const restricted=relations.map(r=>({...r,domains:r.domains.map((d,i)=>{const c=fixed.get(i?r.later:r.earlier);return c?{...d,candidates:d.candidates.filter(x=>key(x)===key(c))}:d;})}));
  if(restricted.some(r=>r.domains.some(d=>!d.candidates.length)))return false;
  const solved=solveSpeedConstraints(restricted);
  if(solved.contradictions.length||solved.accepted.length!==restricted.length)return false;
  const chosen=new Map(fixed),unknown=[...solved.domains].filter(([k])=>!chosen.has(k)).sort((a,b)=>a[1].length-b[1].length);
  let visits=0;function visit(i){if(++visits>4096)return false;if(i===unknown.length)return true;const [k,cs]=unknown[i];for(const c of cs){chosen.set(k,c);if(relations.every(r=>relationOK(r,chosen.get(r.earlier),chosen.get(r.later)))&&visit(i+1))return true;chosen.delete(k);}return false;}
- return relations.every(r=>relationOK(r,chosen.get(r.earlier),chosen.get(r.later)))&&visit(0);
+ return relations.every(r=>relationOK(r,chosen.get(r.earlier),chosen.get(r.later)))&&visit(0)?chosen:null;
 }
 export function buildActionSpeedContext({dex,view,sets,profile,priorModel}){
  const start=performance.now(),config=knowledgeSpeedConfig(profile?.battling?.battleKnowledge??10),mode=view.sheetMode||'open',fallbacks=new Set();
@@ -91,8 +91,9 @@ export function buildActionSpeedContext({dex,view,sets,profile,priorModel}){
   else{
    const reps=compressSpeedRows(rows,Math.max(1,Math.floor(cap/2))),valid=[];
    for(const r of reps){
-    if(extendable(relations,r.fixed)){valid.push(r);continue;}
-    const alternative=rows.filter(x=>x.signature===r.signature).slice(0,64).find(x=>extendable(relations,x.fixed));
+    const completion=extendable(relations,r.fixed);
+    if(completion){valid.push({...r,completion});continue;}
+    let alternative=null;for(const x of rows.filter(x=>x.signature===r.signature).slice(0,64)){const completion=extendable(relations,x.fixed);if(completion){alternative={...x,completion};break;}}
     if(alternative)valid.push({...alternative,weight:r.weight});else fallbacks.add('unrepresented-constrained-stratum');
    }
    const v=normalize(valid);
@@ -101,7 +102,8 @@ export function buildActionSpeedContext({dex,view,sets,profile,priorModel}){
   }
   hypothesisCache.set(cap,out);return out;
  }
- const activeById=new Map(entries.flatMap((e,i)=>e?.observationId?[[e.observationId,i]]:[])),reserveMemo=new Map();
+ const activeById=new Map(entries.flatMap((e,i)=>e?.observationId?[[e.observationId,i]]:[])),reserveMemo=new Map(),actorEvents=new Map(),modifierMemo=new WeakMap();
+ for(const e of view.battleEvents||[]){const list=actorEvents.get(e.actorId)||[];list.push(e);actorEvents.set(e.actorId,list);}
  function reserve(p,side){
   const k=side+':'+(identity(p)||id(p.species))+':'+p.species;if(reserveMemo.has(k))return reserveMemo.get(k);
   const d=buildSpeedDistribution({dex,pokemon:p,side:side===0?'own':'opponent',mode,ownSet:side===0?findRegisteredForm(dex,p,sets):undefined});
@@ -119,21 +121,23 @@ export function buildActionSpeedContext({dex,view,sets,profile,priorModel}){
   if(config.mode==='base-stat')return (h.orientation||1)*(base??80);
   const ident=identity(p),original=ident?(side===0?own:entries).find(x=>x&&x.observationId===ident):null;
   const idx=activeById.get(ident);
-  const candidate=side===0?original?.base.candidates[0]||reserve(p,side):idx!=null?h.pair?.[idx]:reserve(p,side);
+  const candidate=side===0?original?.base.candidates[0]||reserve(p,side):idx!=null?h.pair?.[idx]:h.completion?.get(enemy+':'+ident)||reserve(p,side);
   let raw=candidate&&Number.isInteger(candidate.sp)&&[90,100,110].includes(candidate.nature)&&Number.isFinite(base)?Math.floor((base+20+candidate.sp)*candidate.nature/100):candidate?.speed;
   if(!Number.isFinite(raw)){fallbacks.add('missing-speed-candidate');raw=base??80;}
-  const context=speedModifierContext({dex,pokemon:p,side:side===0?'own':'opponent',mode,field,conditions:field.sideConditions[side],board,events:view.battleEvents});
+  let memo=modifierMemo.get(p);if(!memo){memo=new Map();modifierMemo.set(p,memo);}
+  const signature=JSON.stringify([side,field.weather,field.conditions,field.sideConditions[side],board?.map(({pokemon:q,side})=>[side,q.species,q.ability,q.revealedAbility,q.sheet?.ability,q.item,q.revealedItem,q.sheet?.item,q.itemRemoved,q.volatiles,q.abilitySuppressed])]);
+  let context=memo.get(signature);if(!context){context=speedModifierContext({dex,pokemon:p,side:side===0?'own':'opponent',mode,field,conditions:field.sideConditions[side],board,events:actorEvents.get(ident)||[]});memo.set(signature,context);}
   for(const reason of [...(original?.base.unresolved||[]),...context.unresolved])fallbacks.add(reason);
   return effectiveSpeed(raw,context);
  }
- return {revision:ACTION_SPEED_REVISION,config,recognized:result?.recognized||[],contradictions:result?.contradictions||[],applicationErrors:result?.applicationErrors||[],hypotheses,speed,fallbacks,constructionMs:performance.now()-start};
+ return {revision:ACTION_SPEED_REVISION,config,mode,comparisons:result?.comparisons||[],recognized:result?.recognized||[],contradictions:result?.contradictions||[],applicationErrors:result?.applicationErrors||[],hypotheses,speed,fallbacks,constructionMs:performance.now()-start};
 }
 export function actionSpeedScenarios(responses,c,ctx){
  const pairs=[];for(const a of responses[0])for(const b of responses[1]){
   if(a.kind==='switch'&&b.kind==='switch'&&a.replacement?.id===b.replacement?.id||a.megaMon&&b.megaMon)continue;
   pairs.push({events:[a,b],weight:a.weight*b.weight});
  }
- const cap=c.t.scenarioCap,desired=ctx.config.mode==='ignored'?2:4,n=Math.max(1,Math.floor(cap/Math.min(cap,desired)));
+ const cap=c.t.scenarioCap,desired=cap>=4&&ctx.mode!=='full'?4:cap>=2?2:1,n=Math.max(1,Math.floor(cap/desired));
  const ranked=pairs.sort((a,b)=>b.weight-a.weight),chosen=ranked.slice(0,n);
  if(n>1){const alt=ranked.find(x=>x.events.some(e=>e.kind==='switch'||e.kind==='tailwind'||e.move==='fakeout'));if(alt&&!chosen.includes(alt))chosen[chosen.length-1]=alt;}
  const rs=normalize(chosen.length?chosen:[{events:[],weight:1}]),out=[];
