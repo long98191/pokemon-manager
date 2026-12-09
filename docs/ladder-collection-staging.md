@@ -17,3 +17,7 @@ All 20 tables transcribed and checked for legal SP, unique rows and original mas
 ## Page 10
 
 All 20 tables transcribed and checked for legal SP, unique rows and original mass. 200 ranks, 2,000 spreads. No release.
+
+## Page 11 and completed archive
+
+All 13 remaining ranked entries transcribed. Structural audit across all 213 entries: 2,130 spreads, ten unique spreads per entry, legal stat point ranges and totals, original listed mass and speed marginals consistent, no missing ranks or tables. Source-reported underinvested spreads retained, including the all-zero Gourgeist spread. This verifies structural integrity, not independent re-transcription of earlier pages. Form mapping audit and model integration benchmark pending. No release to develop.
