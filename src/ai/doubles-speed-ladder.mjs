@@ -3,7 +3,7 @@
 const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const keys=['hp','atk','def','spa','spd','spe'];
 const sum=a=>a.reduce((n,x)=>n+x,0);
-const aliases={'Wash Rotom':'Rotom-Wash','Heat Rotom':'Rotom-Heat','Ninetales [Alolan Form]':'Ninetales-Alola','Typhlosion [Hisuian Form]':'Typhlosion-Hisui','Zoroark [Hisuian Form]':'Zoroark-Hisui','Arcanine [Hisuian Form]':'Arcanine-Hisui','Basculegion [Female]':'Basculegion-F','Goodra [Hisuian Form]':'Goodra-Hisui','Tauros [Paldean Form (Aqua Breed)]':'Tauros-Paldea-Aqua'};
+const aliases={'Wash Rotom':'Rotom-Wash','Heat Rotom':'Rotom-Heat','Ninetales [Alolan Form]':'Ninetales-Alola','Typhlosion [Hisuian Form]':'Typhlosion-Hisui','Zoroark [Hisuian Form]':'Zoroark-Hisui','Arcanine [Hisuian Form]':'Arcanine-Hisui','Basculegion [Female]':'Basculegion-F','Goodra [Hisuian Form]':'Goodra-Hisui','Tauros [Paldean Form (Aqua Breed)]':'Tauros-Paldea-Aqua','Frost Rotom':'Rotom-Frost','Slowking [Galarian Form]':'Slowking-Galar','Samurott [Hisuian Form]':'Samurott-Hisui','Vivillon [Fancy Pattern]':'Vivillon-Fancy','Slowbro [Galarian Form]':'Slowbro-Galar','Decidueye [Hisuian Form]':'Decidueye-Hisui'};
 const ambiguous=new Set(['Floette','Maushold']);
 export function auditLadderSpreads({dex,archive,legalSpecies}){
  if(!archive||archive.schema!=='ladder-spreads-v1'||archive.regulation!=='M-A'||!Array.isArray(archive.pokemon)||archive.extractedPokemon!==archive.pokemon.length)throw Error('Invalid ladder archive');
