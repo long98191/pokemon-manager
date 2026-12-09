@@ -52,8 +52,8 @@ function heuristicComparisons(dex,baseline,mode){
 // solve per distinct historical tier. Never re-use higher-tier domains.
 export function observeBattleKnowledgeSpeed({dex,view,sets=[],priorTeam={},ratings=KNOWLEDGE_RATINGS,baseline,evidenceCache,runtime}){
  let ts=performance.now();const configs=ratings.map(knowledgeSpeedConfig),original=baseline||observeSpeedBoard({dex,view,sets});if(runtime)runtime.legalBoardMs=performance.now()-ts;ts=performance.now();
- const args={dex,view,sets,baseline:original},extracted=configs.some(c=>c.evidenceTier)?(evidenceCache?evidenceCache.extract(args):extractSpeedEvidence(args)):null;
- if(runtime)runtime.extractionMs=performance.now()-ts;
+ const cacheBefore=runtime&&evidenceCache?.metrics?{...evidenceCache.metrics}:null,args={dex,view,sets,baseline:original},extracted=configs.some(c=>c.evidenceTier)?(evidenceCache?evidenceCache.extract(args):extractSpeedEvidence(args)):null;
+ if(runtime){runtime.extractionMs=performance.now()-ts;if(cacheBefore)runtime.evidenceCache=Object.fromEntries(Object.entries(cacheBefore).map(([k,v])=>[k,evidenceCache.metrics[k]-v]));}
  const classified=extracted?.relations.map(r=>({id:r.id,kind:r.kind,minimum:evidenceRecognitionRating(r),turn:r.turn,raw:r.raw}))||[];
  const histories=new Map(),results={};
  for(const config of configs){

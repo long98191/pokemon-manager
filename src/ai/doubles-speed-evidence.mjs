@@ -412,13 +412,14 @@ export function createHistoricalSpeedEngine({dex,maxEvents=2048}={}){
 }
 
 export function createSpeedEvidenceCache({dex,maxEvents=2048}={}){
- let state=null;const metrics={contextHits:0,contextMisses:0};
+ let state=null;const metrics={calls:0,contextHits:0,contextMisses:0,resets:0,unchangedExtractions:0,oversizeFallbacks:0};
  return {extract({view,sets=[]}){
+  metrics.calls++;
   const events=view.battleEvents||[],inputs={perspective:view.perspective,mode:view.sheetMode||'open',sets,sheets:sheetEntries(view)};
-  if(events.length>maxEvents||!orderedEvents(events)){state=null;return extractSpeedEvidence({dex,view,sets});}
-  if(state&&(!isDeepStrictEqual(state.inputs,inputs)||!samePrefix(state.events,events)))state=null;
+  if(events.length>maxEvents||!orderedEvents(events)){state=null;metrics.oversizeFallbacks++;return extractSpeedEvidence({dex,view,sets});}
+  if(state&&(!isDeepStrictEqual(state.inputs,inputs)||!samePrefix(state.events,events))){state=null;metrics.resets++;}
   if(!state)state={inputs:structuredClone(inputs),events:[],index:new Map(),boards:new Map(),extracted:null,metrics};
-  const previous=state.events.length;if(state.extracted&&previous===events.length)return state.extracted;
+  const previous=state.events.length;if(state.extracted&&previous===events.length){metrics.unchangedExtractions++;return state.extracted;}
   state.events.push(...structuredClone(events.slice(previous)));indexEvents(state.events,state.index,previous);
   state.extracted=freezeDeep(extract({dex,view,sets:state.inputs.sets},state));return state.extracted;
  },metrics,clear(){state=null;}};

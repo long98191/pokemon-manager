@@ -66,8 +66,8 @@ function extendable(relations,fixed,runtime=null,optimize=false){
 export function buildActionSpeedContext({dex,view,sets,profile,priorModel,evidenceCache,profileRuntime=false,optimizeCompletion=false}){
  const start=performance.now(),config=knowledgeSpeedConfig(profile?.battling?.battleKnowledge??10),mode=view.sheetMode||'open',fallbacks=new Set();
  const runtime=profileRuntime?{priorMs:0,cognition:{},pairEnumerationMs:0,constraintCompletionMs:0,completionSolverMs:0,solverCalls:0,searchNodes:0,completionCacheHits:0,completionRequests:0,fixedFastPaths:0,pairs:0,classes:0,relationCount:0}:null;let ts=performance.now();
- const priorTeam=config.rating>=5&&mode!=='full'?(priorModel||productionSpeedPrior(dex)).getTeam(view):{};
- if(runtime)runtime.priorMs=performance.now()-ts;ts=performance.now();
+ const model=config.rating>=5&&mode!=='full'?(priorModel||productionSpeedPrior(dex)):null,priorBefore=runtime&&model?.metrics?{...model.metrics}:null,priorTeam=model?model.getTeam(view):{};
+ if(runtime){runtime.priorMs=performance.now()-ts;if(priorBefore)runtime.priorCache=Object.fromEntries(Object.entries(priorBefore).map(([k,v])=>[k,model.metrics[k]-v]));}ts=performance.now();
  const result=config.rating>=5?observeBattleKnowledgeSpeed({dex,view,sets,priorTeam,ratings:[config.rating],evidenceCache,runtime:runtime?.cognition}).results[config.rating]:null;
  if(runtime)runtime.cognitionMs=performance.now()-ts;
  const enemy=view.perspective==='p1'?'p2':'p1',relations=result?.relations||[];
