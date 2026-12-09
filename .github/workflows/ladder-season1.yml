@@ -10,7 +10,7 @@ jobs:
   archive:
     if: github.ref == 'refs/heads/data/ladder-ma-season1'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
