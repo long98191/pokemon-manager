@@ -5,3 +5,7 @@
 ## Page 7
 
 19 tables, 190 spreads appended (ranks 121–140 except Hydrapple). Indexed source shows No data for Hydrapple at rank 123 and omits its Stat Points table. Record as a source gap, not zero probability. This brings staging to 139 tables / 1,390 spreads and 140 of 213 ranks accounted for. All new rows transcribed from page 7 and validated along with the existing archive. Existing form labels retained; map Mow Rotom to Rotom-Mow during final simulator form audit. No changes to model code, weights, or develop.
+
+## Hydrapple and page 8
+
+Hydrapple restored from user table. All page 8 tables transcribed and checked for legal SP, unique rows and original mass. 160 ranks, 1,600 spreads. No release.
