@@ -4,7 +4,7 @@ import {knowledgeID as id} from './doubles-knowledge.mjs';
 import {findRegisteredForm} from '../battle/form-identity.mjs';
 import {buildSpeedDistribution,rebaseSpeedDistribution,speedModifierContext,effectiveSpeed,aggregateSpeed,observeSpeedBoard,compareSpeedDistributions} from './doubles-speed.mjs';
 import {abilityAnnouncement,entryAnnouncementEligible,entryAbilityBracket,residualAnnouncement} from './doubles-speed-brackets.mjs';
-export const SPEED_EVIDENCE_REVISION='speed-evidence-2.1';
+export const SPEED_EVIDENCE_REVISION='speed-evidence-2.2';
 const sides=['p1','p2'],key=(side,p)=>side+':'+p.id,investment=c=>c.nature+':'+c.sp;
 const flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&!!v);
 const orderAbilities=new Set(['prankster','galewings','triage','stall','myceliummight','quickdraw','dancer']);
@@ -34,6 +34,16 @@ function historicalPokemon(dex,mon,side,ownSide,sets,sheets,mode){
  else if(registration)p.sheet=registration;
  return {p,ownSet:own?registration:undefined,side:own?'own':'opponent',registration};
 }
+// The ledger is built from protocol identities even on the observer's own side.
+// A private current request is not a historical identity oracle. In a team
+// with Illusion, an apparent own non-Illusion actor may actually be Zoroark.
+// Until the entry is explicitly revealed, do not use it for hard constraints.
+// This intentionally sacrifices some valid own-side evidence on Illusion teams.
+function ownIdentityAmbiguous(x,ownSide,sets,events){
+ if(x.physicalSide!==ownSide||!sets.some(s=>id(s.ability)==='illusion'))return false;
+ const entry=events.findLast(e=>e.side===ownSide&&e.actorId===x.p.id&&['switch','drag','replace'].includes(e.tag));
+ return entry?.tag!=='replace';
+}
 function eventBoard(dex,ctx,view,sets,sheets,events){
  const out=new Map(),mode=view.sheetMode||'open';
  for(const side of sides)for(const mon of ctx.board[side]||[])if(alive(mon)){
@@ -45,7 +55,7 @@ function eventBoard(dex,ctx,view,sets,sheets,events){
   // Do not certify historical context if it relies on untracked changes.
   const prior=events.filter(e=>e.actorId===x.p.id),entry=prior.findLastIndex(e=>['switch','drag','replace'].includes(e.tag));
   if(prior.slice(entry+1).some(e=>['-endability','-transform','-copyboost','-swapboost'].includes(e.tag)))x.context.unresolved.push('ambiguous-historical-state');
-  if(x.p.identityUncertain)x.context.unresolved.push('ambiguous-identity');
+  if(x.p.identityUncertain||ownIdentityAmbiguous(x,view.perspective,sets,events))x.context.unresolved.push('ambiguous-identity');
   const p={...x.p,species:x.p.registeredSpecies};delete p.stats;
   x.domain=buildSpeedDistribution({dex,pokemon:p,side:x.side,mode,ownSet:x.ownSet});
   if(x.domain.candidates.some(c=>c.sp===null||c.nature===null))x.context.unresolved.push('missing-investment');
@@ -279,7 +289,7 @@ export function observeHistoricalSpeed({dex,view,sets=[],baseline}){
  const original=baseline||observeSpeedBoard({dex,view,sets}),extracted=extractSpeedEvidence({dex,view,sets}),solved=solveSpeedConstraints(extracted.relations),applicationErrors=[];
  const enemy=view.perspective==='p1'?'p2':'p1';
  const opponent=original.opponent.map(x=>{
-  const k=x&&enemy+':'+x.observationId,candidates=k&&solved.domains.get(k);if(!candidates||x.base.unresolved.length)return x;
+  const k=x&&enemy+':'+x.observationId,candidates=k&&solved.domains.get(k);if(!candidates||x.base.unresolved.length||x.effective.unresolved.includes('illusion'))return x;
  const first=solved.accepted.find(r=>r.earlier===k||r.later===k),registered=first?.[first.earlier===k?'earlierRegistered':'laterRegistered'];if(registered&&id(registered)!==id(x.registeredSpecies)){applicationErrors.push({id:x.observationId,species:x.species,reason:'identity-changed'});return x;}
   const allowed=new Set(candidates.map(investment)),base=filterDistribution(x.base,allowed),effective=filterDistribution(x.effective,allowed);
   if(!base||!effective){applicationErrors.push({id:x.observationId,species:x.species});return x;}

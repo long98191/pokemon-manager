@@ -60,7 +60,7 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  if(onBenchmarkSpeedReference&&view.phase==='move'){
   const battle=battleStream.battle;
   if(!battle?.sides)throw Error('Pinned simulator does not expose benchmark Speed reference');
-  const snapshot=s=>battle.sides[s].active.map(p=>p&&!p.fainted?{species:p.species.name,name:p.name,underlying:p.storedStats.spe,effective:p.getStat('spe'),actionSpeed:p.getActionSpeed()}:null);
+  const snapshot=s=>battle.sides[s].active.map(p=>p&&!p.fainted?{species:p.species.name,name:p.name,underlying:p.storedStats.spe,effective:p.getStat('spe'),actionSpeed:p.getActionSpeed(),illusion:p.illusion?{species:p.illusion.species.name,name:p.illusion.name}:null}:null);
   onBenchmarkSpeedReference({playerId:player.id,side,turn:view.turn,own:snapshot(i),opponent:snapshot(1-i)});
  }
  if(diagnostics){const trace={side,player:player.id,turn:view.turn,phase:view.phase,policy,sheetMode,ms,decision:d};traces.push(trace);if(traces.length>100)traces.shift();onUpdate?.({...trace,observation:{own:view.own,activeOwn:view.activeOwn,activeOpp:view.activeOpp,opponent:view.opponent,field:view.field,slots:view.slots}});}

@@ -61,3 +61,30 @@ test('silent or copied ability announcements are inventoried but not treated as 
 test('entry ordering uses Choice Scarf effective Speed, not raw Speed',()=>{const x=fixture({own:set('Charizard',32,'Adamant','Choice Scarf','Frisk'),foe:set('Sneasler',20,'Adamant','Leftovers','Pressure'),others:true});x.add('|-item|p2a: Sneasler|Leftovers|[from] ability: Frisk|[of] p1a: Charizard','|-ability|p2a: Sneasler|Pressure','|turn|1');const r=x.run(),e=r.evidence.find(e=>e.abilities?.join(',')==='frisk,pressure');assert.ok(e);assert.equal(e.earlierSpeeds['100:32'],228);assert.equal(e.laterSpeeds['100:20'],160);assert.equal(r.contradictions.length,0);assert.equal(r.board.opponent[0].base.candidates.length,33);});
 test('entry ordering uses Trick Room and Tailwind at each insertion',()=>{const x=fixture({others:true});x.sets.push(set('Floette-Eternal',22,'Adamant','','Supreme Overlord'));x.enemy.push(set('Charizard',12,'Adamant','','Pressure'));x.add('|poke|p2|Charizard','|turn|1','|faint|p1a: Charizard','|faint|p2a: Sneasler','|-fieldstart|move: Trick Room','|-sidestart|p1: P1|move: Tailwind','|upkeep','|switch|p1a: Floette-Eternal|Floette-Eternal|100/100','|switch|p2a: Charizard|Charizard|100/100','|-ability|p2a: Charizard|Pressure','|-activate|p1a: Floette-Eternal|ability: Supreme Overlord','|turn|2');const r=extractSpeedEvidence({dex,view:x.view(),sets:x.sets}),e=r.relations.find(e=>e.kind==='replacement-ability');assert.ok(e);assert.equal(e.relation,'<=');assert.equal(e.earlierSpeeds['100:12'],132);assert.equal(e.laterSpeeds['100:22'],268);});
 test('weather or terrain announcements after entry insertion do not retroactively change cached ordering',()=>{const x=fixture({own:set('Charizard',32,'Adamant','','Drought'),foe:set('Sneasler',20,'Adamant','','Pressure'),others:true});x.add('|-ability|p2a: Sneasler|Pressure','|-weather|SunnyDay|[from] ability: Drought|[of] p1a: Charizard','|turn|1');const r=x.run(),e=r.evidence.find(e=>e.abilities?.join(',')==='pressure,drought');assert.ok(e);assert.equal(e.earlierSpeeds['100:20'],160);assert.equal(e.laterSpeeds['100:32'],152);assert.ok(e.entrySnapshots.every(x=>x.context.multiplier===4096));});
+
+import {speedReferenceIdentity} from '../scripts/speed-benchmark-identity.mjs';
+test('own public Illusion decoy cannot impose a false historical Speed bound',()=>{
+ specs.zoroarkhisui={name:'Zoroark-Hisui',baseSpecies:'Zoroark',baseStats:{spe:110},types:['Normal','Ghost'],abilities:{0:'Illusion'}};
+ const x=fixture({own:set('Incineroar',0),foe:set('Sneasler',16)});
+ x.sets.push(set('Zoroark-Hisui',32,'Timid'));
+ x.add('|turn|1','|move|p1a: Incineroar|Tackle|p2a: Sneasler','|move|p2a: Sneasler|Tackle|p1a: Incineroar','|turn|2');
+ const v=x.view(),before=JSON.stringify(v),r=observeHistoricalSpeed({dex,view:v,sets:x.sets});
+ assert.equal(r.evidence.length,0);assert.equal(r.domains.length,0);
+ assert.equal(JSON.stringify(v),before);
+ assert.ok(r.board.opponent[0].base.candidates.some(c=>c.sp===16));
+ // A genuine public reveal opens a new identity epoch; no retroactive evidence.
+ x.add('|replace|p1a: Zoroark-Hisui|Zoroark-Hisui|100/100','|turn|3','|move|p1a: Zoroark-Hisui|Tackle|p2a: Sneasler','|move|p2a: Sneasler|Tackle|p1a: Zoroark-Hisui');
+ const revealed=extractSpeedEvidence({dex,view:x.view(),sets:x.sets});
+ assert.ok(revealed.relations.some(e=>e.earlierRegistered==='Zoroark-Hisui'&&e.turn===3));
+ assert.ok(revealed.relations.every(e=>e.turn>=3));
+});
+test('benchmark recognizes only oracle-confirmed unresolved opponent Illusion',()=>{
+ const observed={species:'Incineroar',name:'Decoy',base:{unresolved:['illusion']},effective:{unresolved:['illusion']}};
+ const ref={species:'Zoroark-Hisui',name:'Zoroark-Hisui',illusion:{species:'Incineroar',name:'Decoy'}};
+ assert.equal(speedReferenceIdentity(observed,ref,'opponent'),'conditional-illusion');
+ assert.equal(speedReferenceIdentity(observed,ref,'own'),'mismatch');
+ assert.equal(speedReferenceIdentity({...observed,base:{unresolved:[]}},ref,'opponent'),'mismatch');
+ assert.equal(speedReferenceIdentity({...observed,species:'Charizard'},ref,'opponent'),'mismatch');
+ assert.equal(speedReferenceIdentity(observed,{...ref,illusion:null},'opponent'),'mismatch');
+ assert.equal(speedReferenceIdentity({...observed,species:ref.species,name:ref.name},ref,'opponent'),'exact');
+});

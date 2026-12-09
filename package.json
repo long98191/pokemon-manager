@@ -1,6 +1,6 @@
 {
   "name": "pokemon-manager-mvp",
-  "version": "0.2.0-beta.2-alpha.6.5.3.1.2",
+  "version": "0.2.0-beta.2-alpha.6.5.3.3.3",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,7 +10,7 @@
     "start": "node server.mjs",
     "demo": "node server.mjs --demo",
     "test": "node --test test/career.test.mjs test/battle-infrastructure.test.mjs test/team-builder.test.mjs test/battle-presentation.test.mjs test/ai-utility.test.mjs test/doubles.test.mjs test/battler-attributes.test.mjs test/doubles-alpha5.test.mjs test/doubles-alpha6.test.mjs test/doubles-alpha62.test.mjs test/champteams-static.test.mjs test/own-team-preview.test.mjs test/opponent-aware-preview.test.mjs test/preview-competition.test.mjs test/attribute-benchmark.test.mjs test/observation-foundation.test.mjs test/doubles-speed.test.mjs test/doubles-speed-evidence.test.mjs test/doubles-speed-priors.test.mjs",
-    "test:showdown": "node --test test/showdown.integration.mjs test/ai.integration.mjs test/champions.integration.mjs test/speed-brackets.integration.mjs",
+    "test:showdown": "node --test test/showdown.integration.mjs test/ai.integration.mjs test/champions.integration.mjs test/speed-brackets.integration.mjs test/speed-benchmark-import.integration.mjs",
     "benchmark:ai": "node scripts/benchmark-ai.mjs",
     "singles": "node server.mjs --singles",
     "benchmark:doubles": "node scripts/benchmark-doubles.mjs",
@@ -27,7 +27,8 @@
     "test:speed-brackets": "node --test test/speed-brackets.integration.mjs",
     "generate:speed-priors": "node scripts/generate-speed-priors.mjs",
     "benchmark:speed-priors": "node scripts/benchmark-speed-priors.mjs",
-    "benchmark:speed-priors-battles": "node scripts/benchmark-speed.mjs --priors --no-v1"
+    "benchmark:speed-priors-battles": "node scripts/benchmark-speed.mjs --priors --no-v1",
+    "audit:speed-team-import": "node scripts/audit-speed-team-import.mjs"
   },
   "dependencies": {
     "@pkmn/sim": "0.11.0",
