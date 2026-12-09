@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {auditReplicaTeams,buildPriorDatabase,createSpeedPriorModel,excludeEvaluationTeams,groupedFolds,publicBuildKey,reweightSpeedBoard,PRIOR_LAYERS} from '../src/ai/doubles-speed-priors.mjs';
+import {auditReplicaTeams,buildPriorDatabase,createSpeedPriorModel,excludeEvaluationTeams,groupedFolds,publicBuild,publicBuildKey,reweightSpeedBoard,PRIOR_LAYERS} from '../src/ai/doubles-speed-priors.mjs';
 import {aggregateSpeed,compareSpeedDistributions,rebaseSpeedDistribution} from '../src/ai/doubles-speed.mjs';
 const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const mk=(name,spe,extra={})=>({id:id(name),name,exists:true,baseStats:{hp:80,atk:100,def:80,spa:80,spd:80,spe},...extra});
@@ -27,3 +27,18 @@ const board=sp=>{const b=dist(sp),e={...b,values:aggregateSpeed(b.candidates)},a
 test('history mask retains prior ratios, never creates a candidate or mutates baseline',()=>{const m=model(),team=m.getTeam(view([sn])),before=board([27,28,29,30,31,32]),str=JSON.stringify(before),after=reweightSpeedBoard(before,team);assert.equal(JSON.stringify(before),str);assert.deepEqual(after.opponent[0].base.candidates.map(c=>c.sp),[27,28,29,30,31,32]);const d=after.opponent[0].base.candidates,p=team.sneasler.distributions.build;approx(d[0].probability/d[5].probability,p[27]/p[32]);approx(d.reduce((n,c)=>n+c.probability,0),1);assert.equal(after.comparisons[0].deterministic,false);});
 test('form rebase preserves weights and exact same support',()=>{const b=board([0,32]),team=model().getTeam(view([sn])),a=reweightSpeedBoard(b,team).opponent[0].base,d=rebaseSpeedDistribution(dex,a,'Charizard-Mega-Y');assert.deepEqual(d.candidates.map(c=>c.probability),a.candidates.map(c=>c.probability));assert.deepEqual(d.candidates.map(c=>c.speed),[120,152]);});
 test('ambiguous identity remains untouched',()=>{const b=board([0,32]);b.opponent[0].base.unresolved=['illusion'];assert.equal(reweightSpeedBoard(b,model().getTeam(view([sn]))).opponent[0],b.opponent[0]);});
+
+// Directly named Mega forms in archived Pokepastes share the base species prior.
+test('Mega-form records join their registered species without inventing a base ability',()=>{
+ const base={...mk('Charizard',100),abilities:{0:'Blaze',H:'Solar Power'}};
+ const mega=mk('Charizard-Mega-Y',100,{isMega:true,battleOnly:'Charizard',abilities:{0:'Drought'}});
+ const realDex={...dex,species:{...dex.species,get:s=>id(s)===base.id?base:id(s)===mega.id?mega:dex.species.get(s),all:()=>[...species.filter(s=>![base.id,mega.id].includes(s.id)),base,mega]}};
+ const pasted={...ch,species:'Charizard-Mega-Y',ability:'Drought'};
+ assert.equal(publicBuild(pasted,realDex).species,'charizard');assert.equal(publicBuild(pasted,realDex).ability,'');
+ assert.equal(publicBuild({...pasted,ability:'Blaze'},realDex).ability,'blaze');
+ const db=buildPriorDatabase({dex:realDex,teams:[{title:'Mega',sets:[pasted]}]});
+ assert.equal(db.profiles.charizard.count,1);assert.equal(db.index.charizard[0].sp,pasted.evs.spe);
+ const m=createSpeedPriorModel({dex:realDex,database:db});assert.equal(m.getTeam(view([ch])).charizard.count,1);
+ assert.equal(m.getTeam(view([pasted])).charizardmegay.count,1);
+ assert.equal(excludeEvaluationTeams([{title:'Mega',sets:[pasted]}],[{title:'Base',sets:[ch]}],realDex).excludedSets,1);
+});

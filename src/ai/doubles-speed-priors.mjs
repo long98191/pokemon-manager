@@ -1,7 +1,7 @@
 // Shadow-only competitive SP inference. No opponent hidden stats, own sets or BK.
 import {knowledgeID as id} from './doubles-knowledge.mjs';
 import {aggregateSpeed,compareSpeedDistributions} from './doubles-speed.mjs';
-export const PRIOR_REVISION='competitive-speed-1';
+export const PRIOR_REVISION='competitive-speed-2';
 export const PRIOR_LAYERS=['uniform','rule','species','nature','build'];
 export const DEFAULT_PRIOR_CONFIG=Object.freeze({floor:0.10,speciesStrength:8,natureStrength:6,buildStrength:5,cacheLimit:512});
 const SP=Array.from({length:33},(_,i)=>i),keys=['hp','atk','def','spa','spd','spe'];
@@ -13,9 +13,25 @@ const natureClass=(dex,n)=>{const d=n&&dex.natures.get(n);return !d||d.exists===
 const mul=n=>n==='plus'?110:n==='minus'?90:100;
 const unique=a=>[...new Set(a)].sort();
 const textMoves=s=>unique((s?.moves||s?.moveNames||[]).map(id).filter(Boolean));
-export function publicBuild(s){return {species:id(s?.species),nature:id(s?.nature),item:id(s?.item??s?.itemName),ability:id(s?.ability??s?.abilityName),moves:textMoves(s)};}
-export const publicBuildKey=s=>JSON.stringify(publicBuild(s));
-export const fullBuildKey=s=>JSON.stringify([publicBuild(s),keys.map(k=>s.evs?.[k]??0)]);
+// Pasted teams sometimes name the Mega rather than the registered base form.
+// Retain the archival set verbatim; canonicalize only the model's public features.
+// If the pasted ability belongs exclusively to the Mega, its base ability is unknown.
+export function publicBuild(s,dex){
+ const b={species:id(s?.species),nature:id(s?.nature),item:id(s?.item??s?.itemName),ability:id(s?.ability??s?.abilityName),moves:textMoves(s)};
+ if(!dex?.species?.get)return b;
+ const form=dex.species.get(b.species);
+ if(!form?.isMega&&!/-mega(?:-|$)/i.test(form?.name||''))return b;
+ const stone=dex.items?.get?.(b.item);
+ const fromStone=Object.entries(stone?.megaStone||{}).filter(([,v])=>id(v)===b.species).map(([k])=>k);
+ const origins=[form.battleOnly,form.changesFrom].flat().filter(x=>typeof x==='string'&&x);
+ const candidates=unique((fromStone.length?fromStone:origins.length?origins:[form.baseSpecies]).filter(Boolean).map(id));
+ if(candidates.length!==1)return b;
+ const parent=dex.species.get(candidates[0]);
+ if(!parent?.exists||parent.isMega)return b;
+ return {...b,species:id(parent.name||parent.id),ability:Object.values(parent.abilities||{}).some(a=>id(a)===b.ability)?b.ability:''};
+}
+export const publicBuildKey=(s,dex)=>JSON.stringify(publicBuild(s,dex));
+export const fullBuildKey=(s,dex)=>JSON.stringify([publicBuild(s,dex),keys.map(k=>s.evs?.[k]??0)]);
 const same=(a,b)=>a&&b&&a===b?1:0;
 const intersects=(a,b)=>a.some(x=>b.includes(x));
 const has=(a,x)=>a.includes(x);
@@ -74,27 +90,29 @@ export function auditReplicaTeams({dex,teams,validateTeam}){
  }
  return {accepted,rejected,sets:accepted.reduce((a,t)=>a+t.sets.length,0)};
 }
-const near=(a,b)=>a.species===b.species&&a.nature===b.nature&&a.item===b.item&&a.ability===b.ability&&a.moves.filter(m=>b.moves.includes(m)).length>=3;
-export function excludeEvaluationTeams(training,evaluation){
- const targets=evaluation.map(t=>t.sets.map(publicBuild)),publicKeys=new Set(evaluation.flatMap(t=>t.sets.map(publicBuildKey)));
+const compatible=(a,b)=>a.species===b.species&&a.nature===b.nature&&a.item===b.item&&(!a.ability||!b.ability||a.ability===b.ability);
+const near=(a,b)=>compatible(a,b)&&a.moves.filter(m=>b.moves.includes(m)).length>=3;
+const abilityFreeKey=b=>JSON.stringify([b.species,b.nature,b.item,b.moves]);
+export function excludeEvaluationTeams(training,evaluation,dex){
+ const targets=evaluation.map(t=>t.sets.map(s=>publicBuild(s,dex))),held=targets.flat(),publicKeys=new Set(held.map(b=>JSON.stringify(b))),allAbilityFree=new Set(held.map(abilityFreeKey)),unknownAbilityFree=new Set(held.filter(b=>!b.ability).map(abilityFreeKey));
  let excludedTeams=0,excludedSets=0;
- const retained=[];for(const t of training){const roster=t.sets.map(publicBuild);if(targets.some(x=>roster.filter(s=>x.some(b=>near(s,b))).length>=4)){excludedTeams++;excludedSets+=t.sets.length;continue;}
-  const keep=t.sets.filter(s=>!publicKeys.has(publicBuildKey(s)));excludedSets+=t.sets.length-keep.length;
+ const retained=[];for(const t of training){const roster=t.sets.map(s=>publicBuild(s,dex));if(targets.some(x=>roster.filter(s=>x.some(b=>near(s,b))).length>=4)){excludedTeams++;excludedSets+=t.sets.length;continue;}
+  const keep=t.sets.filter((s,i)=>{const b=roster[i],k=abilityFreeKey(b);return !publicKeys.has(JSON.stringify(b))&&!unknownAbilityFree.has(k)&&(!!b.ability||!allAbilityFree.has(k));});excludedSets+=t.sets.length-keep.length;
   if(keep.length)retained.push({...t,sets:keep,publicRoster:roster});
  }
  return {teams:retained,excludedTeams,excludedSets};
 }
-export function groupedFolds(teams,k=5){
+export function groupedFolds(teams,k=5,dex){
  const parent=teams.map((_,i)=>i),root=i=>parent[i]===i?i:parent[i]=root(parent[i]);
- const builds=teams.map(t=>t.sets.map(publicBuild));
+ const builds=teams.map(t=>t.sets.map(s=>publicBuild(s,dex)));
  for(let i=0;i<teams.length;i++)for(let j=0;j<i;j++)if(builds[i].filter(a=>builds[j].some(b=>near(a,b))).length>=4)parent[root(i)]=root(j);
  const groups=new Map();for(let i=0;i<teams.length;i++){const r=root(i);if(!groups.has(r))groups.set(r,[]);groups.get(r).push(i);}
  const folds=Array.from({length:k},()=>[]);for(const g of [...groups.values()].sort((a,b)=>b.length-a.length||a[0]-b[0]))folds.reduce((a,b)=>a.length<=b.length?a:b).push(...g);
  return folds;
 }
 function referenceRows(dex,teams){
- const counts=new Map();for(const t of teams)for(const s of t.sets){const key=fullBuildKey(s);counts.set(key,(counts.get(key)||0)+1);}
- const rows=[];for(const t of teams){const ctx=teamSpeedContext(t.publicRoster||t.sets.map(publicBuild));for(const s of t.sets){const b=publicBuild(s);rows.push({build:b,context:ctx,features:features(dex,b,ctx),sp:s.evs.spe,weight:1/counts.get(fullBuildKey(s))});}}
+ const counts=new Map();for(const t of teams)for(const s of t.sets){const key=fullBuildKey(s,dex);counts.set(key,(counts.get(key)||0)+1);}
+ const rows=[];for(const t of teams){const ctx=teamSpeedContext(t.publicRoster||t.sets.map(s=>publicBuild(s,dex)));for(const s of t.sets){const b=publicBuild(s,dex);rows.push({build:b,context:ctx,features:features(dex,b,ctx),sp:s.evs.spe,weight:1/counts.get(fullBuildKey(s,dex))});}}
  return rows;
 }
 export function buildPriorDatabase({dex,teams,legalSpecies,config={}}){
@@ -126,7 +144,9 @@ export function createSpeedPriorModel({dex,database}){
   const mode=view.sheetMode||'open';if(mode==='full')return Object.freeze({});
   const roster=(view.opponent?.pokemon||[]).filter(p=>!p.identityUncertain).map(p=>publicBuild(mode==='closed'?{species:p.registeredSpecies||p.species}:p.sheet||{species:p.registeredSpecies||p.species})).filter(b=>b.species).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
   const key=JSON.stringify([mode,roster]),cached=cache.get(key);if(cached){metrics.hits++;cache.delete(key);cache.set(key,cached);return cached;}
-  metrics.misses++;const ctx=teamSpeedContext(roster),out={},duplicates=new Set();for(const b of roster){if(out[b.species])duplicates.add(b.species);out[b.species]=infer(b,ctx);}for(const k of duplicates)delete out[k];
+  metrics.misses++;const canonical=roster.map(b=>publicBuild(b,dex)),ctx=teamSpeedContext(canonical),out={},seen=new Set(),duplicates=new Set();
+  for(const [i,b] of canonical.entries()){if(seen.has(b.species))duplicates.add(b.species);seen.add(b.species);out[roster[i].species]=infer(b,ctx);}
+  for(const [i,b] of canonical.entries())if(duplicates.has(b.species))delete out[roster[i].species];
   const result=Object.freeze(out);if(cache.size>=cfg.cacheLimit){cache.delete(cache.keys().next().value);metrics.evictions++;}cache.set(key,result);return result;
  }
  return {getTeam,metrics,clear:()=>cache.clear(),database};

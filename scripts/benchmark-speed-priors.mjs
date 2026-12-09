@@ -5,20 +5,20 @@ import {publicSheet} from '../src/ai/doubles-knowledge.mjs';
 import {PRIOR_REVISION,PRIOR_LAYERS,publicBuildKey,excludeEvaluationTeams,groupedFolds,createSpeedPriorModel} from '../src/ai/doubles-speed-priors.mjs';
 import {audit,databaseFor,replicaTeams} from './speed-prior-data.mjs';
 let out='alpha65331-priors.json';for(let i=2;i<process.argv.length;i++){if(process.argv[i]==='--out'&&process.argv[i+1])out=process.argv[++i];else throw Error('Invalid option '+process.argv[i]);}
-const started=performance.now(),folds=groupedFolds(audit.accepted),rows=[],foldReports=[],errors=[],timing={cold:[],warm:[]};
+const started=performance.now(),folds=groupedFolds(audit.accepted,5,dex),rows=[],foldReports=[],errors=[],timing={cold:[],warm:[]};
 const stats=a=>({n:a.length,mean:a.length?a.reduce((s,x)=>s+x,0)/a.length:null,p95:a.length?[...a].sort((x,y)=>x-y)[Math.ceil(.95*a.length)-1]:null,max:a.length?Math.max(...a):null});
 const view=t=>({sheetMode:'open',opponent:{pokemon:publicSheet(t.sets).map(sheet=>({species:sheet.species,sheet}))}});
 const describe=p=>({probabilities:p,meanSP:p.reduce((s,x,i)=>s+i*x,0),modeSP:p.indexOf(Math.max(...p)),maxSpeedProbability:p[32],minSpeedProbability:p[0]});
 for(const [fold,indices] of folds.entries()){
  if(!indices.length)continue;
- const held=indices.map(i=>audit.accepted[i]),train=audit.accepted.filter((_,i)=>!indices.includes(i)),split=excludeEvaluationTeams(train,held),db=databaseFor(split.teams),model=createSpeedPriorModel({dex,database:db}),trainKeys=new Set(split.teams.flatMap(t=>t.sets.map(publicBuildKey)));
+ const held=indices.map(i=>audit.accepted[i]),train=audit.accepted.filter((_,i)=>!indices.includes(i)),split=excludeEvaluationTeams(train,held,dex),db=databaseFor(split.teams),model=createSpeedPriorModel({dex,database:db}),trainKeys=new Set(split.teams.flatMap(t=>t.sets.map(s=>publicBuildKey(s,dex))));
  if(!db.setCount)errors.push({fold,type:'empty-training'});
  for(const t of held){
   const v=view(t),before=JSON.stringify(v),start=performance.now(),team=model.getTeam(v);timing.cold.push(performance.now()-start);
   const warm=performance.now(),cached=model.getTeam(v);timing.warm.push(performance.now()-warm);
   if(team!==cached||before!==JSON.stringify(v))errors.push({fold,team:t.title,type:'cache-or-mutation'});
   for(const s of t.sets){
-   if(trainKeys.has(publicBuildKey(s)))errors.push({fold,team:t.title,type:'overlap'});
+   if(trainKeys.has(publicBuildKey(s,dex)))errors.push({fold,team:t.title,type:'overlap'});
    const p=team[dex.species.get(s.species).id];if(!p){errors.push({fold,team:t.title,species:s.species,type:'missing-prior'});continue;}
    const actual=s.evs.spe,models={};for(const layer of PRIOR_LAYERS){const d=p.distributions[layer],mass=d.reduce((n,x)=>n+x,0);if(d.length!==33||Math.abs(mass-1)>1e-9||d.some(x=>!(x>0)||!Number.isFinite(x)))errors.push({fold,team:t.title,species:s.species,layer,type:'invalid-probabilities'});models[layer]={...describe(d),trueProbability:d[actual],nll:-Math.log(d[actual]),brier:d.reduce((n,x,i)=>n+(x-Number(i===actual))**2,0),absoluteError:Math.abs(describe(d).meanSP-actual)};}
    rows.push({fold,team:t.title,build:p.public,actualSP:actual,count:p.count,effectiveCount:p.effectiveCount,natureCount:p.natureCount,similarityMass:p.similarityMass,features:p.features,models});
