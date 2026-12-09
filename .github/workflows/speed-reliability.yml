@@ -1,0 +1,31 @@
+name: Speed reliability verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths: ['.github/workflows/speed-reliability.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - name: Focused regression tests
+        run: node --test test/doubles-speed.test.mjs test/doubles-speed-evidence.test.mjs test/doubles-speed-priors.test.mjs test/speed-brackets.integration.mjs test/speed-benchmark-import.integration.mjs
+      - name: Investigate archived team changes
+        if: always()
+        run: npm run audit:speed-team-import
+      - name: Same 400 battles with action replay verification
+        run: npm run benchmark:speed-priors-battles -- --teams-per-side 10 --seed 2027 --sample-seed 2027 --seeds 2 --verify-actions --out alpha65333-speed.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alpha65333-speed
+          path: alpha65333-speed.json
+          if-no-files-found: warn

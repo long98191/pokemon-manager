@@ -65,9 +65,15 @@ test('weather or terrain announcements after entry insertion do not retroactivel
 import {speedReferenceIdentity} from '../scripts/speed-benchmark-identity.mjs';
 test('own public Illusion decoy cannot impose a false historical Speed bound',()=>{
  specs.zoroarkhisui={name:'Zoroark-Hisui',baseSpecies:'Zoroark',baseStats:{spe:110},types:['Normal','Ghost'],abilities:{0:'Illusion'}};
- const x=fixture({own:set('Incineroar',0),foe:set('Sneasler',16)});
+ specs.basculegion={name:'Basculegion',baseStats:{spe:78},types:['Water','Ghost'],abilities:{0:'Adaptability'}};
+ const x=fixture({own:set('Basculegion',32,'Timid'),foe:set('Sneasler',16)});
  x.sets.push(set('Zoroark-Hisui',32,'Timid'));
- x.add('|turn|1','|move|p1a: Incineroar|Tackle|p2a: Sneasler','|move|p2a: Sneasler|Tackle|p1a: Incineroar','|turn|2');
+ x.add('|turn|1','|move|p1a: Basculegion|Tackle|p2a: Sneasler','|move|p2a: Sneasler|Tackle|p1a: Basculegion','|turn|2');
+ // Control: removing knowledge of the own Illusion user reproduces the invalid
+ // decoy-derived 143 >= opponent Speed bound (true 156, 16 SP).
+ const unsafe=observeHistoricalSpeed({dex,view:x.view(),sets:x.sets.slice(0,1)});
+ assert.equal(unsafe.board.opponent[0].base.candidates.at(-1).sp,3);
+ assert.ok(!unsafe.board.opponent[0].base.candidates.some(c=>c.sp===16));
  const v=x.view(),before=JSON.stringify(v),r=observeHistoricalSpeed({dex,view:v,sets:x.sets});
  assert.equal(r.evidence.length,0);assert.equal(r.domains.length,0);
  assert.equal(JSON.stringify(v),before);
