@@ -116,10 +116,11 @@ export function createSpeedPriorModel({dex,database}){
  const floor=a=>mix(a,uniform(),cfg.floor);
  function infer(b,ctx){
   const p=profiles[b.species],rows=index[b.species]||[],f=features(dex,b,ctx),rule=rulePrior(dex,b,ctx,tiers);
-  const species=p?smooth(p.counts,rule,cfg.speciesStrength):rule;
-  const nr=rows.filter(r=>r.features.nature===f.nature),nature=f.nature==='unknown'?species:smooth(hist(nr),species,cfg.natureStrength);
-  const weighted=rows.map(r=>({...r,weight:r.weight*similarity(b,r.build,f,r.features,ctx,r.context)})),c=hist(weighted),build=smooth(c,nature,cfg.buildStrength);
-  return Object.freeze({public:Object.freeze({...b,moves:Object.freeze([...b.moves])}),count:rows.length,effectiveCount:p?.effectiveCount||0,natureCount:nr.length,similarityMass:sum(c),features:Object.freeze(f),distributions:Object.freeze({uniform:Object.freeze(uniform()),rule:Object.freeze(floor(rule)),species:Object.freeze(floor(species)),nature:Object.freeze(floor(nature)),build:Object.freeze(floor(build))})});
+  const species=p?.prior||floor(rule);
+  const nr=rows.filter(r=>r.features.nature===f.nature),nature=p?.nature[f.nature]?.prior||species;
+  const conditioned=smooth(p?.counts||SP.map(()=>0),rule,cfg.speciesStrength),contextBase=f.nature==='unknown'?conditioned:smooth(hist(nr),conditioned,cfg.natureStrength);
+  const weighted=rows.map(r=>({...r,weight:r.weight*similarity(b,r.build,f,r.features,ctx,r.context)})),c=hist(weighted),build=smooth(c,contextBase,cfg.buildStrength);
+  return Object.freeze({public:Object.freeze({...b,moves:Object.freeze([...b.moves])}),count:rows.length,effectiveCount:p?.effectiveCount||0,natureCount:nr.length,similarityMass:sum(c),features:Object.freeze(f),distributions:Object.freeze({uniform:Object.freeze(uniform()),rule:Object.freeze(floor(rule)),species:Object.freeze([...species]),nature:Object.freeze([...nature]),build:Object.freeze(floor(build))})});
  }
  function getTeam(view){
   const mode=view.sheetMode||'open';if(mode==='full')return Object.freeze({});

@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.3.3.1 (shadow only)
+- Add 117 anonymized replica teams, reproducible static profile generator, smoothed species/Nature priors and build similarity with strategic Speed thresholds and bounded public-roster caching.
+- Add grouped held-out SP benchmark and matched uniform/history/competitive/combined battle comparisons with eye tests. No production or attribute changes.
+
 ### Alpha.6.5.3.2.1 (shadow only)
 - Hotfix: reconstruct effective action Speed at each runSwitch insertion, including Choice Scarf and Trick Room; validate signed cached handler Speed independently. Retain the failing Frisk/Pressure scenario as a regression.
 - Expand historical evidence to all compatible move pairs, pair-specific dispatch snapshots, public ability announcements with pinned handler metadata, and complete residual phases. Log skipped pairs, context and bracket details.
