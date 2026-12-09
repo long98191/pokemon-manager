@@ -3,8 +3,8 @@
 const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const keys=['hp','atk','def','spa','spd','spe'];
 const sum=a=>a.reduce((n,x)=>n+x,0);
-const aliases={'Wash Rotom':'Rotom-Wash'};
-const ambiguous=new Set(['Floette']);
+const aliases={'Wash Rotom':'Rotom-Wash','Heat Rotom':'Rotom-Heat','Ninetales [Alolan Form]':'Ninetales-Alola','Typhlosion [Hisuian Form]':'Typhlosion-Hisui','Zoroark [Hisuian Form]':'Zoroark-Hisui','Arcanine [Hisuian Form]':'Arcanine-Hisui','Basculegion [Female]':'Basculegion-F'};
+const ambiguous=new Set(['Floette','Maushold']);
 export function auditLadderSpreads({dex,archive,legalSpecies}){
  if(!archive||archive.schema!=='ladder-spreads-v1'||archive.regulation!=='M-A'||!Array.isArray(archive.pokemon)||archive.extractedPokemon!==archive.pokemon.length)throw Error('Invalid ladder archive');
  const legal=legalSpecies?new Set(legalSpecies.map(s=>id(s.name||s.id))):null,profiles={},excluded=[],seen=new Set();
@@ -29,7 +29,7 @@ export function auditLadderSpreads({dex,archive,legalSpecies}){
   // never renormalized to one.
   const m=Math.min(1,mass);profiles[species]={name:row.name,rank:row.rank,listedMass:m,unlistedMass:1-m,listed:listed.map(v=>v/Math.max(1,mass))};
  }
- return {profiles,metadata:{source:archive.source,sourceUpdated:archive.sourceUpdated,status:archive.status,expectedPokemon:archive.expectedPokemon,archivedPokemon:archive.pokemon.length,usablePokemon:Object.keys(profiles).length,excluded}};
+ return {profiles,metadata:{source:archive.source,sourceUpdated:archive.sourceUpdated,archiveRevision:archive.archiveRevision??'ladder-season1-1',pageCoverage:archive.pageCoverage??null,status:archive.status,expectedPokemon:archive.expectedPokemon,archivedPokemon:archive.pokemon.length,usablePokemon:Object.keys(profiles).length,excluded}};
 }
 // Blend only the observed mass, allocating the omitted mass to the existing
 // replica marginal. Weight is a fixed, conservative trust parameter (not a
