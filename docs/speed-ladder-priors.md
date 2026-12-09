@@ -9,3 +9,7 @@ Run npm run benchmark:speed-priors -- --out alpha65335-priors.json for grouped h
 ## 6.5.3.3.5.1 expansion
 
 Ranks 25–60 added from individual cached URLs (pages 2–3); 58 profiles, 580 rows. Source page 1 explicitly lacks stat tables for Sinistcha and Archaludon; do not infer or synthesize them. Pages 4–11 remain untranscribed. Explicit regional and female Basculegion mappings are separate; unqualified Maushold and Floette excluded pending form verification. Existing weight and ratio bounds unchanged. Revision competitive-speed-4 records the data expansion. No new conditional samples or chooser changes.
+
+
+### Page 4 expansion
+Ranks 61–80 added, for 78 profiles and 780 listed spreads. Ranks 6 and 9 remain explicitly unavailable; ranks 81–213 are not yet transcribed. The existing build-model correction consumes the expanded archive without retuning.
