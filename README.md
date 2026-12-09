@@ -320,3 +320,5 @@ npm run benchmark:speed-actions -- --teams-per-side 3 --seeds 1 --control-policy
 npm run benchmark:speed-actions -- --teams-per-side 3 --seeds 1 --eyes 9 --mid-eyes 9 --late-eyes 9 --out alpha65344-actions36.json
 ```
 Replay input is public opponent observation plus the acting battler's own sets and legal actions, never simulator truth. Verify the regenerated states match the old report. All accuracy and latency acceptance targets remain empirical.
+
+`npm run test:speed-action-regressions` runs simulator-backed Turn 1 fixtures from the prior smoke and 36-battle samples (same archived teams, seeds, fixed previews and held-out priors). It requires both previously missed defensive combinations to enter the unchanged 23-action beam, and internal regret <= 0.25. The action benchmark now also summarizes profiling by policy and retains the slowest decisions for inspection.

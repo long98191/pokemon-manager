@@ -10,7 +10,7 @@
     "start": "node server.mjs",
     "demo": "node server.mjs --demo",
     "test": "node --test test/career.test.mjs test/battle-infrastructure.test.mjs test/team-builder.test.mjs test/battle-presentation.test.mjs test/ai-utility.test.mjs test/doubles.test.mjs test/battler-attributes.test.mjs test/doubles-alpha5.test.mjs test/doubles-alpha6.test.mjs test/doubles-alpha62.test.mjs test/champteams-static.test.mjs test/own-team-preview.test.mjs test/opponent-aware-preview.test.mjs test/preview-competition.test.mjs test/attribute-benchmark.test.mjs test/observation-foundation.test.mjs test/doubles-speed.test.mjs test/doubles-speed-evidence.test.mjs test/doubles-speed-priors.test.mjs test/doubles-speed-action.test.mjs test/doubles-move-execution.test.mjs",
-    "test:showdown": "node --test test/showdown.integration.mjs test/ai.integration.mjs test/champions.integration.mjs test/speed-brackets.integration.mjs test/speed-benchmark-import.integration.mjs",
+    "test:showdown": "node --test test/showdown.integration.mjs test/ai.integration.mjs test/champions.integration.mjs test/speed-brackets.integration.mjs test/speed-benchmark-import.integration.mjs test/speed-action-calibration.integration.mjs",
     "benchmark:ai": "node scripts/benchmark-ai.mjs",
     "singles": "node server.mjs --singles",
     "benchmark:doubles": "node scripts/benchmark-doubles.mjs",
@@ -33,7 +33,8 @@
     "benchmark:speed-ladder": "node scripts/benchmark-speed.mjs --priors --no-v1 --compare-ladder",
     "audit:speed-ladder": "node scripts/audit-speed-ladder.mjs",
     "benchmark:speed-knowledge": "node scripts/benchmark-speed.mjs --battle-knowledge --no-v1",
-    "benchmark:speed-actions": "node scripts/benchmark-speed-actions.mjs"
+    "benchmark:speed-actions": "node scripts/benchmark-speed-actions.mjs",
+    "test:speed-action-regressions": "node --test test/speed-action-calibration.integration.mjs"
   },
   "dependencies": {
     "@pkmn/sim": "0.11.0",

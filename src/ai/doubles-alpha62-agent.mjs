@@ -69,9 +69,10 @@ function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Ma
  return view.activeOpp.map((p,i)=>{
   if(!isLive(p))return [{kind:'pass',side:1,slot:i,weight:1}];
   const rows=[],known=!!p.sheet?.moves,prev=id(last[1][i]),locked=['choicescarf','choiceband','choicespecs'].includes(effectiveItem(p))&&prev;
-  const canMega=!view.opponent.pokemon.some(q=>q.mega||dex.species.get(q.species).isMega)&&!!megaForm(dex,p,{mega:true},sets,1);
+  const continuing=executionRefined?prepared.get('1:'+i):null;
+  const canMega=!continuing&&!view.opponent.pokemon.some(q=>q.mega||dex.species.get(q.species).isMega)&&!!megaForm(dex,p,{mega:true},sets,1);
   for(const {move:m,source} of legalThreatMoves(dex,p,view.activeOwn,c)){
-   if(estimatedPP(dex,p,m,view)<=0)continue;if(locked&&prev!==m.id)continue;if(m.id==='fakeout'&&!fakeOutEligible(p,view.turn,prev))continue;if(m.category==='Status'&&Object.keys(p.volatiles||{}).some(k=>id(k)==='taunt'))continue;
+   if(continuing&&m.id!==continuing)continue;if(!continuing&&estimatedPP(dex,p,m,view)<=0)continue;if(locked&&prev!==m.id)continue;if(m.id==='fakeout'&&!fakeOutEligible(p,view.turn,prev))continue;if(m.category==='Status'&&Object.keys(p.volatiles||{}).some(k=>id(k)==='taunt'))continue;
    const part={kind:'move',move:m.id,target:m.target,mega:canMega};
    if(m.category==='Status'){
     const targeted=['normal','adjacentFoe','any'].includes(m.target),locs=targeted?view.activeOwn.flatMap((q,j)=>isLive(q)?[j+1]:[]):[null];
@@ -82,7 +83,7 @@ function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Ma
      const factor=e.kind==='support'?Math.max(0,e.effect||0):1;if(v*factor>0)rows.push({...e,source,weight:v*factor*(.7+.6*c.anticipation)});
     }continue;
    }
-   const initialAttacker=canMega?megaForm(dex,p,part,sets,1)||p:p,weather=executionRefined&&isChargingMove(m)?weatherActive((canMega&&weatherForAbility(initialAttacker))||view.field.weather,[...view.activeOwn,...view.activeOpp.map((q,j)=>j===i?initialAttacker:q)]):canMega&&effectiveAbility(initialAttacker)==='drought'?'SunnyDay':view.field.weather;
+   const initialAttacker=canMega?megaForm(dex,p,part,sets,1)||p:p,weather=executionRefined&&isChargingMove(m)?weatherActive((canMega&&effectiveAbility(initialAttacker)!==effectiveAbility(p)&&weatherForAbility(initialAttacker))||view.field.weather,[...view.activeOwn,...view.activeOpp.map((q,j)=>j===i?initialAttacker:q)]):canMega&&effectiveAbility(initialAttacker)==='drought'?'SunnyDay':view.field.weather;
    const timing=executionRefined&&isChargingMove(m)?moveExecution({move:m.id,charge:true,pokemon:initialAttacker,prepared:prepared.get('1:'+i)===m.id,weather,field:view.field}):null,chargeSetup=timing?chargeEffect(initialAttacker,timing,c.t.setupValue):null,attacker=chargeSetup?.pokemon||initialAttacker;
    const targets=view.activeOwn.flatMap((q,j)=>isLive(q)?[{j,...est.damage(attacker,q,m,true,false,{...view.field,weather})}]:[]);
    for(const ts of (spreadMove(m.target)?[targets]:targets.map(t=>[t]))){if(!ts.length)continue;
@@ -95,7 +96,7 @@ function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Ma
    }
   }
   const attackMax=Math.max(.03,...rows.map(x=>x.weight)),seen=view.opponent.pokemon.filter(q=>q.seen).length;
-  const reserves=view.opponent.pokemon.filter(q=>isLive(q)&&!q.active&&!view.activeOpp.some(x=>x?.id===q.id)&&(q.seen||(known&&seen<4)));
+  const reserves=continuing?[]:view.opponent.pokemon.filter(q=>isLive(q)&&!q.active&&!view.activeOpp.some(x=>x?.id===q.id)&&(q.seen||(known&&seen<4)));
   const threat=q=>Math.max(0,...view.activeOwn.filter(isLive).flatMap(a=>(a.moves||[]).map(n=>dex.moves.get(n)).filter(m=>m.category!=='Status').map(m=>typeMult(dex,m.type,q))));
   for(const q of reserves.sort((a,b)=>threat(a)-threat(b)).slice(0,2)){const gain=threat(p)-threat(q),w=attackMax*(.05+.12*Math.max(0,gain)+.15*(1-monHP(p)))*(.6+.8*c.anticipation);rows.push({...eventFor(view,dex,1,i,{kind:'switch',replacement:q},null,c,last[1][i],sets),source:q.seen?'seen reserve':'possible sheet reserve',weight:w});}
   // Keep at least a plausible disruptive/support response and a switch when available.
@@ -184,7 +185,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  const last=lastMoves(view),prepared=executionRefined?observedChargePreparations(view):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
- if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});
+ if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&effectiveAbility(p)!==effectiveAbility(view.activeOwn[e.slot])&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&effectiveAbility(partner.megaMon)!==effectiveAbility(view.activeOwn[partner.slot])&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});
  let cheap=z.reduce((n,x)=>n+x.x.score+(x.e.kind==='support'&&x.e.effect!=null?(x.e.effect-1)*(x.x.utility||0):0),0);
  for(const i of [0,1]){const x=z[i].x,y=z[1-i].x;if(events[1-i].kind==='protect')cheap+=x.allyDamage*.7;if(events[i].kind==='helpinghand'&&y.targets.length)cheap+=.2*y.targets.reduce((n,t)=>n+t.damage,0);}
  for(const i of [0,1]){const d=z[0].x.targets.find(t=>t.i===i),e=z[1].x.targets.find(t=>t.i===i);if(d&&e){const h=monHP(view.activeOpp[i]);cheap-=Math.max(0,d.damage+e.damage-h);if(d.damage<h&&e.damage<h&&d.damage+e.damage>=h)cheap+=.3;}}
