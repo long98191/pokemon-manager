@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.3.4.2
+- Integrate attribute-dependent Speed cognition into the live sequential chooser with bounded weighted hypotheses, dynamic effective Speed, and a selectable legacy Speed baseline.
+- Preserve existing response and utility coefficients, global scenario cap, and preview behavior. Add action-level diagnostics, independent BK CLI overrides, and focused scenario tests. Authentic validation and calibration pending.
+
 ### Alpha.6.5.3.3.1 (shadow only)
 - Add 117 anonymized replica teams, reproducible static profile generator, smoothed species/Nature priors and build similarity with strategic Speed thresholds and bounded public-roster caching.
 - Add grouped held-out SP benchmark and matched uniform/history/competitive/combined battle comparisons with eye tests. No production or attribute changes.

@@ -60,7 +60,7 @@ export function observeBattleKnowledgeSpeed({dex,view,sets=[],priorTeam={},ratin
   if(!config.evidenceTier){results[k]={config,board:null,comparisons:heuristicComparisons(dex,original,config.mode),recognized:[],ignored:classified,contradictions:[],applicationErrors:[]};continue;}
   if(!histories.has(config.evidenceTier))histories.set(config.evidenceTier,conditionSpeedEvidence(args,extracted,r=>evidenceRecognitionRating(r)<=config.evidenceTier));
   const h=histories.get(config.evidenceTier),board=blendBoard(h.board,priorTeam,config.weights);
-  results[k]={config,board,comparisons:board.comparisons,recognized:classified.filter(r=>r.minimum<=config.evidenceTier),ignored:classified.filter(r=>r.minimum>config.evidenceTier),accepted:h.evidence.map(r=>r.id),domains:h.domains,contradictions:h.contradictions,applicationErrors:h.applicationErrors};
+  results[k]={config,board,comparisons:board.comparisons,recognized:classified.filter(r=>r.minimum<=config.evidenceTier),ignored:classified.filter(r=>r.minimum>config.evidenceTier),accepted:h.evidence.map(r=>r.id),relations:extracted.relations.filter(r=>h.evidence.some(e=>e.id===r.id)),domains:h.domains,contradictions:h.contradictions,applicationErrors:h.applicationErrors};
  }
  return {revision:BATTLE_KNOWLEDGE_SPEED_REVISION,results,extractedCount:classified.length};
 }

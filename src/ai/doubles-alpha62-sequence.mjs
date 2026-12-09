@@ -37,7 +37,7 @@ export function hitOutcome(d,remaining,precision=1){
 }
 const actor=(p,side,slot)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1});
 const key=(s,i)=>s*2+i;
-export function simulateSequence({board,events,damage,speed,config,trickRoom=false,history={},tieOrder=0,field={},sideConditions=[{},{}],forced=false,effectiveness=()=>1,reserves=[[],[]]}){
+export function simulateSequence({board,events,damage,speed,config,trickRoom=false,history={},tieOrder=0,field={},sideConditions=[{},{}],forced=false,effectiveness=()=>1,reserves=[[],[]],actionSpeed=false,ignoreRoom=false}){
  const state=board.flatMap((side,s)=>side.map((p,i)=>actor(p,s,i))),initial=state.map(x=>x.hp),features={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},execution=[],queue=events.filter(Boolean).map(e=>({...e})),guards=[0,0];let room=trickRoom,redirect=[null,null],weather=field.weather||null,megaDone=false;const conditions=sideConditions.map(x=>({...x})),bench=reserves.map(x=>[...x]);
  const boardContext=()=>({...field,weather,sideConditions:conditions,conditions:{...field.conditions,'Trick Room':room}});
  const entry=a=>{const w=weatherForAbility(a.p);if(w)weather=w;if(effectiveAbility(a.p)==='intimidate')for(const q of state.filter(x=>x.side!==a.side&&x.alive)){const ability=effectiveAbility(q.p);if(['clearbody','whitesmoke','fullmetalbody','innerfocus','oblivious','owntempo','scrappy','hypercutter'].includes(ability)||effectiveItem(q.p)==='clearamulet')continue;q.p={...q.p,boosts:changeStages(q.p,{atk:-1},true).boosts};}};
@@ -51,7 +51,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  const get=(s,i)=>state[key(s,i)], before=(a,b)=>{
   if(a.kind==='switch'&&b.kind!=='switch')return -1;if(b.kind==='switch'&&a.kind!=='switch')return 1;
   const priority=(b.priority||0)-(a.priority||0);if(priority)return priority;
-  const av=get(a.side,a.slot),bv=get(b.side,b.slot),delta=(speed(bv.p,b.side,b,boardContext())*bv.speedFactor-speed(av.p,a.side,a,boardContext())*av.speedFactor)*(room?-1:1);
+  const av=get(a.side,a.slot),bv=get(b.side,b.slot),ctx=boardContext(),active=actionSpeed?state.filter(x=>x.alive&&x.p).map(x=>({pokemon:x.p,side:x.side===0?'own':'opponent'})):undefined,delta=(speed(bv.p,b.side,b,ctx,active)*bv.speedFactor-speed(av.p,a.side,a,ctx,active)*av.speedFactor)*(room&&!ignoreRoom?-1:1);
   return delta||((key(a.side,a.slot)-key(b.side,b.slot))*(tieOrder?-1:1));
  };
  const apply=(from,to,d,prob,scale=1)=>{
