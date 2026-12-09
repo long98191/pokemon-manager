@@ -1,0 +1,50 @@
+name: Import invested Pokepaste teams
+on:
+  push:
+    branches: [feature/competitive-pokepaste-expansion]
+    paths:
+      - '.github/workflows/import-pokepaste.yml'
+      - 'data/competitive/reg-ma/pokepaste-sources.txt'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: pokepaste-reg-ma-import
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.ref == 'refs/heads/feature/competitive-pokepaste-expansion'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: node --test test/pokepaste-import.test.mjs test/doubles-speed-priors.test.mjs
+      - name: Check raw endpoint
+        run: |
+          curl --fail --silent --show-error --max-time 20 https://pokepast.es/c98e7872b7f4bdbc/raw -o /tmp/pokepaste-probe.txt
+          test -s /tmp/pokepaste-probe.txt
+      - run: node scripts/import-pokepaste-teams.mjs
+      - run: npm run generate:speed-priors
+      - run: npm run benchmark:speed-priors -- --out alpha65331-merged-priors.json
+      - run: npm run benchmark:speed-priors-battles
+      - name: Preserve validated dataset
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/competitive/reg-ma/pokepaste-teams.json data/competitive/reg-ma/pokepaste-import-report.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Archive validated Regulation M-A Pokepaste teams'
+            git push origin HEAD:refs/heads/feature/competitive-pokepaste-expansion
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pokepaste-import-and-prior-reports
+          path: |
+            data/competitive/reg-ma/pokepaste-*.json
+            alpha65331-*.json
+          if-no-files-found: warn
