@@ -19,12 +19,12 @@ jobs:
       - run: npm run audit:speed-ladder
       - run: node --test test/doubles-speed-priors.test.mjs test/doubles-speed-evidence.test.mjs test/doubles-speed.test.mjs
       - run: npm run generate:speed-priors
-      - run: npm run benchmark:speed-priors -- --out alpha653352-priors.json
+      - run: npm run benchmark:speed-priors -- --out alpha6533521-priors.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: alpha653352-priors
-          path: alpha653352-priors.json
+          name: alpha6533521-priors
+          path: alpha6533521-priors.json
           if-no-files-found: warn
   battles:
     needs: validate
@@ -36,10 +36,10 @@ jobs:
         with:
           node-version: '22'
       - run: npm install
-      - run: npm run benchmark:speed-ladder -- --teams-per-side 10 --seed 2027 --sample-seed 2027 --seeds 2 --verify-actions --out alpha653352-speed.json
+      - run: npm run benchmark:speed-ladder -- --teams-per-side 10 --seed 2027 --sample-seed 2027 --seeds 2 --verify-actions --out alpha6533521-speed.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: alpha653352-speed
-          path: alpha653352-speed.json
+          name: alpha6533521-speed
+          path: alpha6533521-speed.json
           if-no-files-found: warn

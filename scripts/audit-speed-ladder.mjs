@@ -7,4 +7,12 @@ assert.equal(ladderArchive.status,'complete');assert.equal(ladderArchive.pokemon
 assert.equal(ladder.metadata.mappedEntries,213,'Unmapped source entries; inspect exclusions');
 assert.equal(ladder.metadata.excluded.length,0);assert.equal(used.length,Object.keys(ladder.profiles).length);
 assert.equal(ladder.profiles.floetteeternal?.rank,16);
+assert.equal(ladder.profiles.sinistcha?.rank,6);
+assert.equal(ladder.profiles.sinistchamasterpiece?.rank,6);
+assert.deepEqual(ladder.profiles.sinistchamasterpiece,ladder.profiles.sinistcha);
+assert.ok(db.profiles.sinistchamasterpiece?.ladder,'Masterpiece must consume the shared ladder marginal');
+const sinistchaMapping=ladder.metadata.mappings.find(m=>m.rank===6);
+assert.equal(sinistchaMapping.kind,'shared-equivalent-form-prior');
+assert.ok(sinistchaMapping.targets.includes('sinistcha')&&sinistchaMapping.targets.includes('sinistchamasterpiece'));
+console.log(JSON.stringify({sinistchaMapping,sinistchaListedMass:ladder.profiles.sinistcha.listedMass,masterpieceReplicaCount:db.profiles.sinistchamasterpiece.count},null,2));
 for(const k of Object.keys(ladder.profiles)){assert.equal(db.profiles[k].prior.length,33);assert.ok(db.profiles[k].prior.every(v=>v>0));}

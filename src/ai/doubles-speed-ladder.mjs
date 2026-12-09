@@ -8,8 +8,10 @@ const aliases={'Wash Rotom':'Rotom-Wash','Heat Rotom':'Rotom-Heat','Ninetales [A
 // Maushold's unqualified table is a family-level prior; the two legal
 // family sizes have the same stats, types and abilities. Vivillon's
 // Fancy-pattern table can be shared only with mechanically identical
-// cosmetic forms. No independent sample counts are manufactured.
-const familyTargets={'Maushold':['Maushold','Maushold-Four','Maushold-Three'],'Vivillon [Fancy Pattern]':['Vivillon-Fancy','Vivillon']};
+// cosmetic forms. Sinistcha's Unremarkable and Masterpiece forms also
+// share the same published marginal, subject to the same mechanical check.
+// No independent sample counts are manufactured.
+const familyTargets={'Maushold':['Maushold','Maushold-Four','Maushold-Three'],'Vivillon [Fancy Pattern]':['Vivillon-Fancy','Vivillon'],'Sinistcha':['Sinistcha','Sinistcha-Unremarkable','Sinistcha-Masterpiece']};
 const extraAliases={'Floette':'Floette-Eternal','Mow Rotom':'Rotom-Mow','Fan Rotom':'Rotom-Fan','Tauros [Paldean Form (Blaze Breed)]':'Tauros-Paldea-Blaze','Tauros [Paldean Form (Combat Breed)]':'Tauros-Paldea-Combat','Lycanroc [Dusk Form]':'Lycanroc-Dusk','Lycanroc [Midnight Form]':'Lycanroc-Midnight','Raichu [Alolan Form]':'Raichu-Alola','Meowstic [Female]':'Meowstic-F','Avalugg [Hisuian Form]':'Avalugg-Hisui','Gourgeist [Jumbo Variety]':'Gourgeist-Super','Gourgeist [Small Variety]':'Gourgeist-Small','Gourgeist [Large Variety]':'Gourgeist-Large','Stunfisk [Galarian Form]':'Stunfisk-Galar'};
 const mechanicalKey=s=>JSON.stringify([keys.map(k=>s.baseStats?.[k]),[...(s.types||[])].sort(),Object.values(s.abilities||{}).map(id).sort()]);
 const usable=(s,legal)=>s?.exists&&!s.battleOnly&&!s.isMega&&(!legal||legal.has(id(s.name||s.id)));

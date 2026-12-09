@@ -83,3 +83,30 @@ test('ambiguous form is excluded, malformed ladder mass fails loudly',()=>{
 
 import {readFileSync} from 'node:fs';
 test('complete archive has exactly 213 ranked entries, 11 pages, and 2130 original spread rows',()=>{const a=JSON.parse(readFileSync(new URL('../data/competitive/reg-ma/ladder-season1-spreads.json',import.meta.url)));assert.equal(a.status,'complete');assert.equal(a.pokemon.length,213);assert.ok(a.pokemon.every((p,i)=>p.rank===i+1&&p.spreads.length===10));assert.equal(a.pokemon.reduce((n,p)=>n+p.spreads.length,0),2130);assert.equal(a.indexedEntriesWithoutSpreadData.length,0);assert.equal(a.pageCoverage.length,11);const bad=structuredClone(a);bad.pokemon.pop();bad.extractedPokemon--;assert.throws(()=>auditLadderSpreads({dex,archive:bad}),/coverage gate/);});
+
+test('Sinistcha cosmetic forms share one published marginal without pooling distinct build records',()=>{
+ const archive=JSON.parse(readFileSync(new URL('../data/competitive/reg-ma/ladder-season1-spreads.json',import.meta.url)));
+ const unremarkable=mk('Sinistcha',70,{types:['Grass','Ghost'],abilities:{0:'Hospitality',H:'Heatproof'}});
+ const masterpiece=mk('Sinistcha-Masterpiece',70,{types:['Grass','Ghost'],abilities:{0:'Hospitality',H:'Heatproof'}});
+ const forms=[unremarkable,masterpiece];
+ const formDex={...dex,species:{get:n=>forms.find(s=>s.id===id(n))||{exists:false},all:()=>forms}};
+ const l=auditLadderSpreads({dex:formDex,archive,legalSpecies:forms});
+ assert.equal(l.metadata.mappedEntries,1);
+ assert.equal(l.metadata.usablePokemon,2);
+ assert.equal(l.profiles.sinistcha.rank,6);
+ assert.deepEqual(l.profiles.sinistcha,l.profiles.sinistchamasterpiece);
+ const baseSet=set('Sinistcha',0,'Quiet','Sitrus Berry','Hospitality',['Matcha Gotcha','Rage Powder','Trick Room','Protect']);
+ const otherSet={...baseSet,species:'Sinistcha-Masterpiece',evs:{...baseSet.evs,spe:2}};
+ const db=buildPriorDatabase({dex:formDex,teams:[{title:'A',sets:[baseSet]},{title:'B',sets:[otherSet]}],legalSpecies:forms,ladder:l});
+ assert.equal(db.profiles.sinistcha.count,1);assert.equal(db.profiles.sinistchamasterpiece.count,1);
+ assert.equal(db.setCount,2);
+ const p=createSpeedPriorModel({dex:formDex,database:db}).getTeam(view([otherSet])).sinistchamasterpiece;
+ assert.equal(p.ladder.rank,6);
+ for(const d of Object.values(p.distributions)){assert.equal(d.length,33);approx(d.reduce((n,x)=>n+x,0),1);assert.ok(d.every(x=>x>0));}
+ // Reject a hypothetical mechanically different form rather than pool it.
+ const different={...masterpiece,baseStats:{...masterpiece.baseStats,spe:71}};
+ const badDex={...formDex,species:{get:n=>[unremarkable,different].find(s=>s.id===id(n))||{exists:false},all:()=>[unremarkable,different]}};
+ const bad=auditLadderSpreads({dex:badDex,archive,legalSpecies:[unremarkable,different]});
+ assert.equal(bad.profiles.sinistchamasterpiece,undefined);
+ assert.equal(bad.metadata.excluded.find(x=>x.rank===6).reason,'non-equivalent-family-forms');
+});
