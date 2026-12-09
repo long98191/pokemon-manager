@@ -6,7 +6,7 @@
   "sourceUpdated": "2026-05-13",
   "status": "partial",
   "expectedPokemon": 213,
-  "extractedPokemon": 120,
+  "extractedPokemon": 139,
   "expectedPages": 11,
   "statOrder": [
     "hp",
@@ -16,8 +16,20 @@
     "spd",
     "spe"
   ],
-  "coverage": "Ranks 1–120 archived; ranks 6 and 9 supplied directly by user, page 5 recovered from prior staged transcription (first two tables rechecked against source), page 6 all 20 tables directly inspected. Previous ranks retained unchanged. Ranks 121–213 still pending. Not released into develop.",
-  "indexedEntriesWithoutSpreadData": [],
+  "coverage": "Ranks 1–140 accounted for: 139 published spread tables and rank 123 Hydrapple has no table in indexed source. Ranks 6 and 9 supplied directly by user; earlier pages retained unchanged. Page 7 directly inspected. Ranks 141–213 pending. Not released into develop.",
+  "indexedEntriesWithoutSpreadData": [
+    {
+      "rank": 123,
+      "name": "Hydrapple",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "reason": "Indexed source shows No data in all displayed categories; no Stat Points table",
+      "sourceLines": [
+        246,
+        271
+      ]
+    }
+  ],
   "pokemon": [
     {
       "rank": 1,
@@ -20036,6 +20048,3179 @@
         0
       ],
       "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 121,
+      "name": "Mudsdale",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 29.9,
+          "usagePctText": "29.9%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 6.2,
+          "usagePctText": "6.2%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.8,
+          "usagePctText": "3.8%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.7,
+          "usagePctText": "3.7%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.1,
+          "usagePctText": "3.1%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 32,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.7,
+          "usagePctText": "2.7%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.6,
+          "usagePctText": "2.6%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.4,
+          "usagePctText": "2.4%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 32,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 1.6,
+          "usagePctText": "1.6%",
+          "sp": {
+            "hp": 32,
+            "atk": 2,
+            "def": 32,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 1.4,
+          "usagePctText": "1.4%",
+          "sp": {
+            "hp": 32,
+            "atk": 2,
+            "def": 0,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        }
+      ],
+      "listedMassPct": 57.4,
+      "unlistedMassPctApprox": 42.6,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        57.4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 122,
+      "name": "Slowking",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 15.1,
+          "usagePctText": "15.1%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 7.1,
+          "usagePctText": "7.1%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 1,
+            "spd": 1,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 6,
+          "usagePctText": "6.0%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 32,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 5.2,
+          "usagePctText": "5.2%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 5,
+          "usagePctText": "5.0%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.3,
+          "usagePctText": "2.3%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 32,
+            "spa": 32,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.3,
+          "usagePctText": "2.3%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.2,
+          "usagePctText": "2.2%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.1,
+          "usagePctText": "2.1%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 32,
+            "spa": 32,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.1,
+          "usagePctText": "2.1%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 2,
+            "spa": 32,
+            "spd": 32,
+            "spe": 0
+          }
+        }
+      ],
+      "listedMassPct": 49.4,
+      "unlistedMassPctApprox": 50.6,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        49.4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 124,
+      "name": "Skeledirge",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 15.8,
+          "usagePctText": "15.8%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 6.5,
+          "usagePctText": "6.5%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 32,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 4,
+          "usagePctText": "4.0%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.1,
+          "usagePctText": "3.1%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 2,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.9,
+          "usagePctText": "2.9%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.9,
+          "usagePctText": "2.9%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 2
+          }
+        },
+        {
+          "usagePct": 2.7,
+          "usagePctText": "2.7%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 32,
+            "spa": 32,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.6,
+          "usagePctText": "2.6%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.2,
+          "usagePctText": "2.2%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 2,
+            "spa": 32,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2,
+          "usagePctText": "2.0%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 24,
+            "spa": 10,
+            "spd": 0,
+            "spe": 0
+          }
+        }
+      ],
+      "listedMassPct": 44.7,
+      "unlistedMassPctApprox": 55.3,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        41.8,
+        0,
+        2.9,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 125,
+      "name": "Hippowdon",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 18.7,
+          "usagePctText": "18.7%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 7.4,
+          "usagePctText": "7.4%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 5.5,
+          "usagePctText": "5.5%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.9,
+          "usagePctText": "3.9%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.9,
+          "usagePctText": "3.9%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.6,
+          "usagePctText": "3.6%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.6,
+          "usagePctText": "3.6%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.9,
+          "usagePctText": "2.9%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 32,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.4,
+          "usagePctText": "2.4%",
+          "sp": {
+            "hp": 32,
+            "atk": 2,
+            "def": 32,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.2,
+          "usagePctText": "2.2%",
+          "sp": {
+            "hp": 32,
+            "atk": 2,
+            "def": 0,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        }
+      ],
+      "listedMassPct": 54.1,
+      "unlistedMassPctApprox": 45.9,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        54.1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 126,
+      "name": "Toxicroak",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 30.8,
+          "usagePctText": "30.8%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 5,
+          "usagePctText": "5.0%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 5,
+          "usagePctText": "5.0%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 4.6,
+          "usagePctText": "4.6%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 4.3,
+          "usagePctText": "4.3%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 2
+          }
+        },
+        {
+          "usagePct": 3.3,
+          "usagePctText": "3.3%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.4,
+          "usagePctText": "2.4%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2,
+          "usagePctText": "2.0%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 1,
+            "spa": 0,
+            "spd": 1,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 1.4,
+          "usagePctText": "1.4%",
+          "sp": {
+            "hp": 1,
+            "atk": 32,
+            "def": 1,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 1.2,
+          "usagePctText": "1.2%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        }
+      ],
+      "listedMassPct": 60,
+      "unlistedMassPctApprox": 40,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        11.1,
+        0,
+        4.3,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        44.6
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 127,
+      "name": "Garganacl",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 18.5,
+          "usagePctText": "18.5%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 6.8,
+          "usagePctText": "6.8%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 5.4,
+          "usagePctText": "5.4%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 5.2,
+          "usagePctText": "5.2%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 4.9,
+          "usagePctText": "4.9%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.6,
+          "usagePctText": "3.6%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.4,
+          "usagePctText": "2.4%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 4,
+            "spa": 0,
+            "spd": 30,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.3,
+          "usagePctText": "2.3%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 1,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.1,
+          "usagePctText": "2.1%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 32,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2,
+          "usagePctText": "2.0%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 32,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        }
+      ],
+      "listedMassPct": 53.2,
+      "unlistedMassPctApprox": 46.8,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        53.2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 128,
+      "name": "Ditto",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 14.6,
+          "usagePctText": "14.6%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 9.4,
+          "usagePctText": "9.4%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 7.9,
+          "usagePctText": "7.9%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 6.7,
+          "usagePctText": "6.7%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 5.7,
+          "usagePctText": "5.7%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 4.7,
+          "usagePctText": "4.7%",
+          "sp": {
+            "hp": 32,
+            "atk": 2,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 4.4,
+          "usagePctText": "4.4%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 1,
+            "spa": 0,
+            "spd": 1,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 4.2,
+          "usagePctText": "4.2%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 2,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 3.6,
+          "usagePctText": "3.6%",
+          "sp": {
+            "hp": 32,
+            "atk": 2,
+            "def": 32,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.5,
+          "usagePctText": "2.5%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        }
+      ],
+      "listedMassPct": 63.7,
+      "unlistedMassPctApprox": 36.3,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        22.2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        41.5
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 129,
+      "name": "Steelix",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 14.7,
+          "usagePctText": "14.7%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 12.1,
+          "usagePctText": "12.1%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 2
+          }
+        },
+        {
+          "usagePct": 7,
+          "usagePctText": "7.0%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 5.7,
+          "usagePctText": "5.7%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 4.6,
+          "usagePctText": "4.6%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 32,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 4,
+          "usagePctText": "4.0%",
+          "sp": {
+            "hp": 32,
+            "atk": 2,
+            "def": 32,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.9,
+          "usagePctText": "3.9%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.4,
+          "usagePctText": "3.4%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 32,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.2,
+          "usagePctText": "3.2%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.8,
+          "usagePctText": "2.8%",
+          "sp": {
+            "hp": 32,
+            "atk": 2,
+            "def": 0,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        }
+      ],
+      "listedMassPct": 61.4,
+      "unlistedMassPctApprox": 38.6,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        49.3,
+        0,
+        12.1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 130,
+      "name": "Noivern",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 42.4,
+          "usagePctText": "42.4%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 8.2,
+          "usagePctText": "8.2%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 2,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 6.4,
+          "usagePctText": "6.4%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 2,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 3.2,
+          "usagePctText": "3.2%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2.5,
+          "usagePctText": "2.5%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 1,
+            "spa": 32,
+            "spd": 1,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2.5,
+          "usagePctText": "2.5%",
+          "sp": {
+            "hp": 1,
+            "atk": 0,
+            "def": 1,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2.2,
+          "usagePctText": "2.2%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 2,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2,
+          "usagePctText": "2.0%",
+          "sp": {
+            "hp": 1,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 1,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 1.9,
+          "usagePctText": "1.9%",
+          "sp": {
+            "hp": 1,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 1.2,
+          "usagePctText": "1.2%",
+          "sp": {
+            "hp": 4,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 30
+          }
+        }
+      ],
+      "listedMassPct": 72.5,
+      "unlistedMassPctApprox": 27.5,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1.2,
+        0,
+        71.3
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 131,
+      "name": "Alcremie",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 17.9,
+          "usagePctText": "17.9%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 4.8,
+          "usagePctText": "4.8%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 2,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.3,
+          "usagePctText": "3.3%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.2,
+          "usagePctText": "3.2%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2.9,
+          "usagePctText": "2.9%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 0,
+            "spe": 2
+          }
+        },
+        {
+          "usagePct": 2.6,
+          "usagePctText": "2.6%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.6,
+          "usagePctText": "2.6%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 25,
+            "spa": 0,
+            "spd": 9,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.6,
+          "usagePctText": "2.6%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2.4,
+          "usagePctText": "2.4%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 1.9,
+          "usagePctText": "1.9%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 32,
+            "spa": 32,
+            "spd": 0,
+            "spe": 0
+          }
+        }
+      ],
+      "listedMassPct": 44.2,
+      "unlistedMassPctApprox": 55.8,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        35.5,
+        0,
+        2.9,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5.8
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 132,
+      "name": "Quaquaval",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 36.2,
+          "usagePctText": "36.2%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 9.8,
+          "usagePctText": "9.8%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 7.4,
+          "usagePctText": "7.4%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 4,
+          "usagePctText": "4.0%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2.6,
+          "usagePctText": "2.6%",
+          "sp": {
+            "hp": 1,
+            "atk": 32,
+            "def": 1,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2,
+          "usagePctText": "2.0%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 2
+          }
+        },
+        {
+          "usagePct": 1.7,
+          "usagePctText": "1.7%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 1.5,
+          "usagePctText": "1.5%",
+          "sp": {
+            "hp": 1,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 1.2,
+          "usagePctText": "1.2%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 32,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 1.2,
+          "usagePctText": "1.2%",
+          "sp": {
+            "hp": 1,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 1,
+            "spe": 32
+          }
+        }
+      ],
+      "listedMassPct": 67.6,
+      "unlistedMassPctApprox": 32.4,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        2.9,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        62.7
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 133,
+      "name": "Mow Rotom",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 28.7,
+          "usagePctText": "28.7%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 4.4,
+          "usagePctText": "4.4%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 2
+          }
+        },
+        {
+          "usagePct": 4.1,
+          "usagePctText": "4.1%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 2,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 4,
+          "usagePctText": "4.0%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 2,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2.3,
+          "usagePctText": "2.3%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 32,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 1.8,
+          "usagePctText": "1.8%",
+          "sp": {
+            "hp": 9,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 25
+          }
+        },
+        {
+          "usagePct": 1.8,
+          "usagePctText": "1.8%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 1.5,
+          "usagePctText": "1.5%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 2,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 1.5,
+          "usagePctText": "1.5%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 1,
+            "spa": 32,
+            "spd": 1,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 1.3,
+          "usagePctText": "1.3%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        }
+      ],
+      "listedMassPct": 51.4,
+      "unlistedMassPctApprox": 48.6,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        5.6,
+        0,
+        4.4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1.8,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        39.6
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 134,
+      "name": "Emboar",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 16.2,
+          "usagePctText": "16.2%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 14.7,
+          "usagePctText": "14.7%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 12.3,
+          "usagePctText": "12.3%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 2
+          }
+        },
+        {
+          "usagePct": 5.1,
+          "usagePctText": "5.1%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 1,
+            "spa": 0,
+            "spd": 1,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.7,
+          "usagePctText": "3.7%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2.3,
+          "usagePctText": "2.3%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.3,
+          "usagePctText": "2.3%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 32,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2,
+          "usagePctText": "2.0%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 1.3,
+          "usagePctText": "1.3%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 32,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 1.1,
+          "usagePctText": "1.1%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        }
+      ],
+      "listedMassPct": 61,
+      "unlistedMassPctApprox": 39,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        43.9,
+        0,
+        12.3,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4.8
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 135,
+      "name": "Medicham",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 31.9,
+          "usagePctText": "31.9%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 6.7,
+          "usagePctText": "6.7%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 5.1,
+          "usagePctText": "5.1%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 4.9,
+          "usagePctText": "4.9%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 3.2,
+          "usagePctText": "3.2%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 1,
+            "spa": 0,
+            "spd": 1,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.9,
+          "usagePctText": "2.9%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2.9,
+          "usagePctText": "2.9%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.2,
+          "usagePctText": "2.2%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 2
+          }
+        },
+        {
+          "usagePct": 1.5,
+          "usagePctText": "1.5%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 1,
+            "spa": 0,
+            "spd": 1,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 1.1,
+          "usagePctText": "1.1%",
+          "sp": {
+            "hp": 1,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        }
+      ],
+      "listedMassPct": 62.4,
+      "unlistedMassPctApprox": 37.6,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        11.2,
+        0,
+        2.2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        49
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 136,
+      "name": "Victreebel",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 12.4,
+          "usagePctText": "12.4%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 2
+          }
+        },
+        {
+          "usagePct": 8.5,
+          "usagePctText": "8.5%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 2
+          }
+        },
+        {
+          "usagePct": 7.6,
+          "usagePctText": "7.6%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 15,
+            "spd": 0,
+            "spe": 19
+          }
+        },
+        {
+          "usagePct": 4.9,
+          "usagePctText": "4.9%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 32,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 4,
+          "usagePctText": "4.0%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 3,
+          "usagePctText": "3.0%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.6,
+          "usagePctText": "2.6%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2.3,
+          "usagePctText": "2.3%",
+          "sp": {
+            "hp": 32,
+            "atk": 2,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.1,
+          "usagePctText": "2.1%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 1.8,
+          "usagePctText": "1.8%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 2,
+            "spe": 0
+          }
+        }
+      ],
+      "listedMassPct": 49.2,
+      "unlistedMassPctApprox": 50.8,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        14.1,
+        0,
+        20.9,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        7.6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        6.6
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 137,
+      "name": "Lycanroc",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 48.5,
+          "usagePctText": "48.5%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 8.4,
+          "usagePctText": "8.4%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 7.2,
+          "usagePctText": "7.2%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 5.9,
+          "usagePctText": "5.9%",
+          "sp": {
+            "hp": 1,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 1,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 4,
+          "usagePctText": "4.0%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 3.8,
+          "usagePctText": "3.8%",
+          "sp": {
+            "hp": 1,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 3.7,
+          "usagePctText": "3.7%",
+          "sp": {
+            "hp": 1,
+            "atk": 32,
+            "def": 1,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 3.3,
+          "usagePctText": "3.3%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 1,
+            "spa": 0,
+            "spd": 1,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 1.1,
+          "usagePctText": "1.1%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 2
+          }
+        },
+        {
+          "usagePct": 0.8,
+          "usagePctText": "0.8%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 0
+          }
+        }
+      ],
+      "listedMassPct": 86.7,
+      "unlistedMassPctApprox": 13.3,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        0.8,
+        0,
+        1.1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        84.8
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 138,
+      "name": "Sharpedo",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 53.7,
+          "usagePctText": "53.7%",
+          "sp": {
+            "hp": 2,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 7.8,
+          "usagePctText": "7.8%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 5.6,
+          "usagePctText": "5.6%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 4.6,
+          "usagePctText": "4.6%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 2,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 3.7,
+          "usagePctText": "3.7%",
+          "sp": {
+            "hp": 0,
+            "atk": 32,
+            "def": 1,
+            "spa": 0,
+            "spd": 1,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 1.5,
+          "usagePctText": "1.5%",
+          "sp": {
+            "hp": 32,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 2
+          }
+        },
+        {
+          "usagePct": 1.1,
+          "usagePctText": "1.1%",
+          "sp": {
+            "hp": 1,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 1,
+          "usagePctText": "1.0%",
+          "sp": {
+            "hp": 15,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 19
+          }
+        },
+        {
+          "usagePct": 0.9,
+          "usagePctText": "0.9%",
+          "sp": {
+            "hp": 9,
+            "atk": 32,
+            "def": 0,
+            "spa": 0,
+            "spd": 0,
+            "spe": 25
+          }
+        },
+        {
+          "usagePct": 0.8,
+          "usagePctText": "0.8%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        }
+      ],
+      "listedMassPct": 80.7,
+      "unlistedMassPctApprox": 19.3,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        0,
+        0,
+        1.5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.9,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        77.3
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 139,
+      "name": "Ninetales",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 27.6,
+          "usagePctText": "27.6%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 8.3,
+          "usagePctText": "8.3%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 2,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 6.4,
+          "usagePctText": "6.4%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 2,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2.9,
+          "usagePctText": "2.9%",
+          "sp": {
+            "hp": 1,
+            "atk": 0,
+            "def": 1,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2.5,
+          "usagePctText": "2.5%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 2,
+          "usagePctText": "2.0%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 0,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 1.9,
+          "usagePctText": "1.9%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 2,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 1.6,
+          "usagePctText": "1.6%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 32,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 1.5,
+          "usagePctText": "1.5%",
+          "sp": {
+            "hp": 1,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 32
+          }
+        },
+        {
+          "usagePct": 1.4,
+          "usagePctText": "1.4%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 0,
+            "spe": 2
+          }
+        }
+      ],
+      "listedMassPct": 56.1,
+      "unlistedMassPctApprox": 43.9,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        1.6,
+        0,
+        1.4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        53.1
+      ],
+      "retrieval": "indexed-page-transcription"
+    },
+    {
+      "rank": 140,
+      "name": "Vaporeon",
+      "page": 7,
+      "sourceUrl": "https://www.pokemon-zone.com/champions/ranked-seasons/ssn1_rd177501714634kytugu/?page=7",
+      "spreads": [
+        {
+          "usagePct": 9.3,
+          "usagePctText": "9.3%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 5.5,
+          "usagePctText": "5.5%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 19,
+            "spa": 0,
+            "spd": 15,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 5.4,
+          "usagePctText": "5.4%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 32,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 5.1,
+          "usagePctText": "5.1%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 4.6,
+          "usagePctText": "4.6%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 1,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.6,
+          "usagePctText": "3.6%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 32,
+            "spa": 2,
+            "spd": 0,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 3.3,
+          "usagePctText": "3.3%",
+          "sp": {
+            "hp": 0,
+            "atk": 0,
+            "def": 32,
+            "spa": 32,
+            "spd": 2,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.5,
+          "usagePctText": "2.5%",
+          "sp": {
+            "hp": 32,
+            "atk": 0,
+            "def": 2,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.4,
+          "usagePctText": "2.4%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 32,
+            "spa": 0,
+            "spd": 32,
+            "spe": 0
+          }
+        },
+        {
+          "usagePct": 2.3,
+          "usagePctText": "2.3%",
+          "sp": {
+            "hp": 2,
+            "atk": 0,
+            "def": 0,
+            "spa": 32,
+            "spd": 32,
+            "spe": 0
+          }
+        }
+      ],
+      "listedMassPct": 44,
+      "unlistedMassPctApprox": 56,
+      "roundingTolerancePct": 0.5,
+      "speedListedMassPct": [
+        44,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "retrieval": "indexed-page-transcription"
     }
   ],
   "pageCoverage": [
@@ -20078,8 +23263,8 @@
     {
       "page": 7,
       "expected": 20,
-      "extracted": 0,
-      "explicitNoData": 0
+      "extracted": 19,
+      "explicitNoData": 1
     },
     {
       "page": 8,
@@ -20106,5 +23291,5 @@
       "explicitNoData": 0
     }
   ],
-  "archiveRevision": "ladder-season1-4-staging"
+  "archiveRevision": "ladder-season1-5-staging"
 }
