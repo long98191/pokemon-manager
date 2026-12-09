@@ -1,7 +1,8 @@
+import {observedChargePreparations,moveExecution,chargeEffect,weatherActive,immediateFraction,preliminaryAttack,isChargingMove} from './doubles-move-execution.mjs';
 import {buildActionSpeedContext as buildV42,actionSpeedScenarios as scenariosV42} from './doubles-speed-action-v42.mjs';
 import {buildActionSpeedContext,actionSpeedScenarios} from './doubles-speed-action.mjs';
 import {targetOf,reserveCandidates,fakeOutEligible,estimatedPP,supportEffect,canTaunt} from './doubles-effectiveness.mjs';
-import {effectiveItem,effectiveAbility,megaForm,speedEstimate,inferredSpread,championsStats} from './doubles-knowledge.mjs';
+import {effectiveItem,effectiveAbility,megaForm,speedEstimate,inferredSpread,championsStats,weatherForAbility} from './doubles-knowledge.mjs';
 import {alpha5Config,alpha5Weights,resolveAlpha6Tuning} from './doubles-tuning.mjs';
 import {clamp01,isLive,monHP,moveID,protection,spreadMove,simulateSequence} from './doubles-alpha62-sequence.mjs';
 const pools=new WeakMap(),id=moveID;
@@ -64,7 +65,7 @@ function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
  if(['allAdjacent','all'].includes(m.target||part.target))e.targets.push({side,slot:1-slot});
  e.flinch=m.id==='fakeout'&&fakeOutEligible(p,view.turn,last);e.invalid=m.id==='fakeout'&&!fakeOutEligible(p,view.turn,last);e.conditional=m.id==='suckerpunch';e.speedDrop=['icywind','electroweb','bulldoze'].includes(m.id);return e;
 }
-function predict(view,dex,est,c,last,sets){
+function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Map()){
  return view.activeOpp.map((p,i)=>{
   if(!isLive(p))return [{kind:'pass',side:1,slot:i,weight:1}];
   const rows=[],known=!!p.sheet?.moves,prev=id(last[1][i]),locked=['choicescarf','choiceband','choicespecs'].includes(effectiveItem(p))&&prev;
@@ -77,17 +78,19 @@ function predict(view,dex,est,c,last,sets){
     for(const targetLoc of locs){
      const e=eventFor(view,dex,1,i,{...part,targetLoc},m,c,last[1][i],sets);
      const value=m.id==='tailwind'?(view.opponent.sideConditions.Tailwind?0:.36):m.id==='trickroom'?.22:protection.has(m.id)?(protection.has(prev)?.03:.10+.25*(1-monHP(p))):['partingshot','willowisp','thunderwave','taunt','followme','ragepowder','helpinghand','wideguard'].includes(m.id)?.18:boosting.has(m.id)?.16:0;
-     const factor=e.kind==='support'?Math.max(0,e.effect||0):1;if(value*factor>0)rows.push({...e,source,weight:value*factor*(.7+.6*c.anticipation)});
+     const partner=view.activeOpp[1-i],partnerMoves=(partner?.sheet?.moves||partner?.revealedMoves||[]).map(id),chargeWeather=executionRefined&&e.kind==='weather'&&e.weather!==view.field.weather&&(e.weather==='RainDance'?partnerMoves.includes('electroshot'):e.weather==='SunnyDay'&&partnerMoves.some(x=>['solarbeam','solarblade'].includes(x))),v=chargeWeather?Math.max(value,.10):value;
+     const factor=e.kind==='support'?Math.max(0,e.effect||0):1;if(v*factor>0)rows.push({...e,source,weight:v*factor*(.7+.6*c.anticipation)});
     }continue;
    }
-   const attacker=canMega?megaForm(dex,p,part,sets,1)||p:p,weather=canMega&&effectiveAbility(attacker)==='drought'?'SunnyDay':view.field.weather;
+   const initialAttacker=canMega?megaForm(dex,p,part,sets,1)||p:p,weather=executionRefined&&isChargingMove(m)?weatherActive((canMega&&weatherForAbility(initialAttacker))||view.field.weather,[...view.activeOwn,...view.activeOpp.map((q,j)=>j===i?initialAttacker:q)]):canMega&&effectiveAbility(initialAttacker)==='drought'?'SunnyDay':view.field.weather;
+   const timing=executionRefined&&isChargingMove(m)?moveExecution({move:m.id,charge:true,pokemon:initialAttacker,prepared:prepared.get('1:'+i)===m.id,weather,field:view.field}):null,chargeSetup=timing?chargeEffect(initialAttacker,timing,c.t.setupValue):null,attacker=chargeSetup?.pokemon||initialAttacker;
    const targets=view.activeOwn.flatMap((q,j)=>isLive(q)?[{j,...est.damage(attacker,q,m,true,false,{...view.field,weather})}]:[]);
    for(const ts of (spreadMove(m.target)?[targets]:targets.map(t=>[t]))){if(!ts.length)continue;
     const e=eventFor(view,dex,1,i,{...part,targetLoc:ts[0].j+1},m,c,last[1][i],sets);
     let value=ts.reduce((n,t)=>n+Math.min(monHP(view.activeOwn[t.j]),t.damage)+.55*t.ko,0);
-    if(m.id==='fakeout')value+=.35;if(e.charge&&!(weather==='SunnyDay'&&['solarbeam','solarblade'].includes(m.id))&&effectiveItem(p)!=='powerherb')value*=.12;
+    if(m.id==='fakeout')value+=.35;if(timing){e.charge=true;e.chargePrepared=timing.prepared;const partner=view.activeOpp[1-i],moves=(partner?.sheet?.moves||partner?.revealedMoves||[]).map(id),possibleWeather=[...(moves.includes('raindance')?['RainDance']:[]),...(moves.includes('sunnyday')?['SunnyDay']:[])];const fraction=immediateFraction({move:m.id,charge:true,pokemon:initialAttacker,prepared:timing.prepared,weather,field:view.field,possibleWeather});value=value*fraction+(chargeSetup?.utility||0);}else if(e.charge&&!(weather==='SunnyDay'&&['solarbeam','solarblade'].includes(m.id))&&effectiveItem(p)!=='powerherb')value*=.12;
     if(e.move==='focuspunch')value*=.25;
-    if(['allAdjacent','all'].includes(m.target)&&isLive(view.activeOpp[1-i]))value-=.7*est.damage(attacker,view.activeOpp[1-i],m,true,true).damage;
+    if(['allAdjacent','all'].includes(m.target)&&isLive(view.activeOpp[1-i]))value-=.7*est.damage(attacker,view.activeOpp[1-i],m,true,true).damage*(timing&&!timing.immediate?0:1);
     rows.push({...e,source,weight:(source==='learnset hypothesis'?.3:1)*(.02+Math.max(0,value))**2});
    }
   }
@@ -143,29 +146,61 @@ export function selectCalibratedBeam(rows,cap){
  for(let round=0;round<2;round++)for(const q of queues)add(q.find(x=>!seen.has(x.a.id)));
  for(const x of selectBeam(sorted,cap))add(x);for(const x of sorted)add(x);return out;
 }
+// Role coverage first, distinct move/target intentions next, variants last.
+// Mega assignment is retained as a variant, not merged away.
+export function selectRefinedBeam(rows,cap){
+ const sorted=[...rows].sort((a,b)=>b.cheap-a.cheap||a.a.id.localeCompare(b.a.id)),out=[],ids=new Set(),intentions=new Set();
+ const part=e=>[e?.kind,e?.move,e?.part?.targetLoc??null,!!e?.spread,e?.kind==='switch'?e.replacement?.id??e.part?.teamSlot:null];
+ const intent=x=>JSON.stringify(x.events.map(part));
+ const add=x=>{if(!x||ids.has(x.a.id)||out.length>=cap)return;out.push(x);ids.add(x.a.id);intentions.add(intent(x));};
+ if(cap>=sorted.length)return sorted;
+ const attack=e=>e?.kind==='attack'&&!e.invalid&&e.move!=='fakeout';
+ const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||e.move==='taunt'||e.move==='fakeout'&&!e.invalid:false;
+ for(const x of sorted.slice(0,Math.max(1,Math.floor(cap*.48))))add(x);
+ const queues=[];
+ for(const k of ['protect','switch','control','interrupt'])for(const slot of [0,1])queues.push(sorted.filter(x=>category(x.events[slot]||{},k)&&attack(x.events[1-slot])));
+ queues.push(sorted.filter(x=>x.events.length===2&&x.events.every(attack)&&x.events[0].part?.targetLoc>0&&x.events[0].part.targetLoc===x.events[1].part?.targetLoc));
+ // Protect and switch get their second coverage opportunity before other
+ // roles when the beam is tight. Count general slots toward role coverage.
+ for(const q of queues)if(!q.some(x=>ids.has(x.a.id)))add(q.find(x=>!intentions.has(intent(x)))||q.find(x=>!ids.has(x.a.id)));
+ for(let round=0;round<2;round++)for(const q of queues)add(q.find(x=>!intentions.has(intent(x))));
+ // Form variants may change speed, damage, weather, or survivability.
+ // They are eligible after distinct intentions rather than discarded.
+ for(const q of queues)add(q.find(x=>!ids.has(x.a.id)));
+ for(const x of selectBeam(sorted,cap))add(x);for(const x of sorted)add(x);return out;
+}
 function potential(remaining,dex){
  const foes=remaining.slice(2).filter(x=>x.alive>.001),own=remaining.slice(0,2).filter(x=>x.alive>.001);
  if(!foes.length||!own.length)return 0;
  const matchup=(a,b)=>a.reduce((n,x)=>n+x.alive*Math.max(0,...b.map(y=>Math.max(0,...(x.p.types||[]).map(t=>typeMult(dex,t,y.p)))*y.alive)),0);
  return (matchup(own,foes)-matchup(foes,own))*.08+(own.reduce((n,x)=>n+x.hp,0)-foes.reduce((n,x)=>n+x.hp,0))*.15;
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,legacySpeed=true,priorModel,speedV42=false,evidenceCache}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache}){
  const c=alpha5Config(profile,resolveAlpha6Tuning(tuning)),weights=alpha5Weights(c);
+ const v44=!legacySpeed&&!speedV42&&!speedV43,executionRefined=v44&&calibration!=='beam',beamRefined=v44&&calibration!=='execution',timings={},started=performance.now(),mark=()=>performance.now();let damageMs=0,damageInvocations=0;
+ if(diagnostics){const raw=est.damage;est={...est,damage:(...args)=>{const t=mark();try{return raw(...args);}finally{damageMs+=mark()-t;damageInvocations++;}}};}
  if(view.phase==='preview')return preview({view,actions,sets,dex,c,r,diagnostics,profile});
  const valid=actions.filter(a=>a.parts);if(!valid.length)return {actionId:actions[0].id,metrics:{...est.metrics(),expanded:actions.length,retained:1,responses:0,evaluated:0,scenarios:0}};
- const last=lastMoves(view),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k))memo.set(k,{x:individual(p,view,est),e:eventFor(view,dex,0,p.slot,p,p.kind==='move'?dex.moves.get(p.move):null,c,last[0][p.slot],sets)});return memo.get(k);};
+ const last=lastMoves(view),prepared=executionRefined?observedChargePreparations(view):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
- const rows=valid.map(a=>{const z=a.parts.map(get),events=z.map(x=>x.e);let cheap=z.reduce((n,x)=>n+x.x.score+(x.e.kind==='support'&&x.e.effect!=null?(x.e.effect-1)*(x.x.utility||0):0),0);
+ const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
+ if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});
+ let cheap=z.reduce((n,x)=>n+x.x.score+(x.e.kind==='support'&&x.e.effect!=null?(x.e.effect-1)*(x.x.utility||0):0),0);
  for(const i of [0,1]){const x=z[i].x,y=z[1-i].x;if(events[1-i].kind==='protect')cheap+=x.allyDamage*.7;if(events[i].kind==='helpinghand'&&y.targets.length)cheap+=.2*y.targets.reduce((n,t)=>n+t.damage,0);}
  for(const i of [0,1]){const d=z[0].x.targets.find(t=>t.i===i),e=z[1].x.targets.find(t=>t.i===i);if(d&&e){const h=monHP(view.activeOpp[i]);cheap-=Math.max(0,d.damage+e.damage-h);if(d.damage<h&&e.damage<h&&d.damage+e.damage>=h)cheap+=.3;}}
  return {a,events,cheap};});
- const beam=(legacySpeed||speedV42?selectBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(c.beam,rows.length)),pred=view.forced?[[],[]]:predict(view,dex,est,c,last,sets),speedContext=!legacySpeed&&!view.forced?(speedV42?buildV42:buildActionSpeedContext)({dex,view,sets,profile,priorModel,evidenceCache}):null,scenarios=view.forced?[{events:[],weight:1,variant:0,tieOrder:0,pair:0}]:speedContext?(speedV42?scenariosV42:actionSpeedScenarios)(pred,c,speedContext):jointScenarios(pred,c,view.sheetMode==='full');
+ timings.preliminaryMs=mark()-started;let t=mark();
+ const beam=(legacySpeed||speedV42?selectBeam:beamRefined?selectRefinedBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(c.beam,rows.length));timings.beamMs=mark()-t;t=mark();
+ const pred=view.forced?[[],[]]:predict(view,dex,est,c,last,sets,executionRefined,prepared);timings.predictionMs=mark()-t;t=mark();
+ const speedContext=!legacySpeed&&!view.forced?(speedV42?buildV42:buildActionSpeedContext)({dex,view,sets,profile,priorModel,evidenceCache,profileRuntime:diagnostics,optimizeCompletion:v44}):null;timings.speedContextMs=mark()-t;t=mark();
+ const scenarios=view.forced?[{events:[],weight:1,variant:0,tieOrder:0,pair:0}]:speedContext?(speedV42?scenariosV42:actionSpeedScenarios)(pred,c,speedContext):jointScenarios(pred,c,view.sheetMode==='full');timings.scenarioMs=mark()-t;t=mark();
  const enrich=p=>{if(!p)return p;const inf=inferredSpread(dex,p,sets);return {...p,stats:championsStats(dex,p.species,inf.sp,inf.nature),max:championsStats(dex,p.species,inf.sp,inf.nature).hp};};
  const reserves=[reserveCandidates(view,0),reserveCandidates(view,1).map(enrich)],board=[view.activeOwn,view.activeOpp.map(enrich)],trickRoom=!!(view.field.conditions['Trick Room']||view.field.conditions.TrickRoom);
  const damage=(p,q,e,targetSide,context)=>est.damage(p,q,dex.moves.get(e.move),e.side===1,targetSide===e.side,context);
+ timings.boardMs=mark()-t;t=mark();
  const scored=beam.map(({a,events,cheap})=>{
   const avg={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},samples=[];let future=0,variance=0;const tiePairs=new Map();
-  for(const s of scenarios){const result=simulateSequence({board,events:[...events,...s.events],damage,speed:(p,side,e,context,active)=>speedContext?speedContext.speed(s.hypothesis,p,side,e,context,active):speedEstimate(dex,p,side,sets,s.variant,context,context.sideConditions[side]),actionSpeed:!!speedContext,ignoreRoom:!!speedContext&&speedContext.config.rating<5,config:c,trickRoom,history,tieOrder:s.tieOrder,field:view.field,sideConditions:[view.ownSideConditions,view.opponent.sideConditions],forced:view.forced,reserves,effectiveness:(t,p)=>typeMult(dex,t,p)});for(const k of Object.keys(avg))avg[k]+=s.weight*result.features[k];
+  for(const s of scenarios){const result=simulateSequence({board,events:[...events,...s.events],damage,speed:(p,side,e,context,active)=>speedContext?speedContext.speed(s.hypothesis,p,side,e,context,active):speedEstimate(dex,p,side,sets,s.variant,context,context.sideConditions[side]),actionSpeed:!!speedContext,executionRefined,ignoreRoom:!!speedContext&&speedContext.config.rating<5,config:c,trickRoom,history,tieOrder:s.tieOrder,field:view.field,sideConditions:[view.ownSideConditions,view.opponent.sideConditions],forced:view.forced,reserves,effectiveness:(t,p)=>typeMult(dex,t,p)});for(const k of Object.keys(avg))avg[k]+=s.weight*result.features[k];
    if(c.lookahead&&!view.forced)future+=s.weight*potential(result.remaining,dex);
    const local=result.features.damage+result.features.ko-result.features.incoming-result.features.lost;variance+=s.weight*local*local;if(s.variant===0){const pair=tiePairs.get(s.pair)||[];pair.push({local,weight:s.weight});tiePairs.set(s.pair,pair);}
    if(diagnostics)samples.push({weight:s.weight,variant:s.variant,tieOrder:s.tieOrder,...(s.hypothesis?{speedHypothesis:{opponents:s.hypothesis.pair,orientation:s.hypothesis.orientation,neutral:s.hypothesis.neutral,completion:s.hypothesis.completion?[...s.hypothesis.completion].map(([id,c])=>({id,sp:c.sp,nature:c.nature})):undefined}}:{}),events:s.events.map(e=>({slot:e.slot,move:e.move,kind:e.kind,targetLoc:e.part?.targetLoc})),execution:result.execution,features:result.features,field:result.field});}
@@ -175,6 +210,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
   const score=Object.values(components).reduce((n,x)=>n+x,0),noise=(r()*2-1)*c.noise;
   return {actionId:a.id,label:a.label,score,noise,finalScore:score+noise,components,features:avg,cheap,...(diagnostics?{samples}:{})};
  }).sort((a,b)=>b.finalScore-a.finalScore||a.actionId.localeCompare(b.actionId));
+ timings.sequentialMs=mark()-t;
  const best=scored[0],rawBest=[...scored].sort((a,b)=>b.score-a.score||a.actionId.localeCompare(b.actionId))[0];
- return {actionId:best.actionId,metrics:{...est.metrics(),expanded:actions.length,retained:beam.length,responses:pred.reduce((n,x)=>n+x.length,0),evaluated:beam.length,scenarios:beam.length*scenarios.length,noiseChanged:Number(best.actionId!==rawBest.actionId),stalled:Number(stalled)},...(diagnostics?{profile,config:c,weights,predictions:pred,actionSpeed:speedContext?{revision:speedContext.revision,config:speedContext.config,comparisons:speedContext.comparisons,recognized:speedContext.recognized,contradictions:speedContext.contradictions,applicationErrors:speedContext.applicationErrors,fallbacks:[...speedContext.fallbacks],constructionMs:speedContext.constructionMs,hypothesisMs:speedContext.hypothesisMs,compression:speedContext.compression,scenarioCount:scenarios.length}:null,speedEstimates:board.map((mons,side)=>mons.map(p=>p?[-1,0,1].map(v=>speedEstimate(dex,p,side,sets,v,view.field,side===0?view.ownSideConditions:view.opponent.sideConditions)):null)),history:{stagnant:history.stagnant,repeats:history.repeats},calculatorFailures:est.failures||[],deterministicBest:rawBest.actionId,beamActionIds:beam.map(x=>x.a.id),candidates:benchmarkExhaustive?scored:scored.slice(0,12),...(benchmarkCaptureDamage?{damageSamples:est.damageSamples||[]}: {})}:{})};
+ return {actionId:best.actionId,metrics:{...est.metrics(),expanded:actions.length,retained:beam.length,responses:pred.reduce((n,x)=>n+x.length,0),evaluated:beam.length,scenarios:beam.length*scenarios.length,noiseChanged:Number(best.actionId!==rawBest.actionId),stalled:Number(stalled)},...(diagnostics?{profile,config:c,weights,runtime:{...timings,damageMs,damageInvocations,subtotalMs:mark()-started,speed:speedContext?.runtime},predictions:pred,actionSpeed:speedContext?{revision:speedContext.revision,config:speedContext.config,comparisons:speedContext.comparisons,recognized:speedContext.recognized,contradictions:speedContext.contradictions,applicationErrors:speedContext.applicationErrors,fallbacks:[...speedContext.fallbacks],constructionMs:speedContext.constructionMs,hypothesisMs:speedContext.hypothesisMs,compression:speedContext.compression,scenarioCount:scenarios.length}:null,speedEstimates:board.map((mons,side)=>mons.map(p=>p?[-1,0,1].map(v=>speedEstimate(dex,p,side,sets,v,view.field,side===0?view.ownSideConditions:view.opponent.sideConditions)):null)),history:{stagnant:history.stagnant,repeats:history.repeats},calculatorFailures:est.failures||[],deterministicBest:rawBest.actionId,beamActionIds:beam.map(x=>x.a.id),candidates:benchmarkExhaustive?scored:scored.slice(0,12),...(benchmarkCaptureDamage?{damageSamples:est.damageSamples||[]}: {})}:{})};
 }

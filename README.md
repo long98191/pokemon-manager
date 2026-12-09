@@ -307,3 +307,16 @@ npm run benchmark:speed-actions -- --teams-per-side 3 --seeds 1 --test-bk 12 --c
 npm run benchmark:speed-actions -- --teams-per-side 3 --seeds 1 --test-bk 12 --control-bk 12 --control-policy attributes-speed-v42 --eyes 9 --mid-eyes 9 --late-eyes 9 --out alpha65343-v42.json
 ```
 The report includes actual allocated order probabilities, cognition and joint moments, simulator references after choosing, and v42/current beam regret. Dynamic order signatures and indirect constraint mass remain approximate; late eyes depend on battles reaching turn 6. Runtime and calibration targets require measured validation.
+
+## Alpha.6.5.3.4.4: tactical candidate refinement
+
+Charging damaging moves use a common public-state execution classifier in preliminary ranking, prediction and sequential simulation. Electro Shot rain and Solar Beam sun bypass charging; Power Herb is consumed only when it bypasses a first charge. The first charge applies supported stat boosts once. Partner weather is a provisional ranking possibility, with actual dispatch determined by the existing scenario order. Semi-invulnerability and other charging/status mechanics are not a comprehensive mechanics rewrite. Tactical coverage prioritizes distinct moves, targets and destinations before Mega variants. Existing utility weights, Speed thresholds, scenario budget and beam size remain unchanged. Policies attributes-speed-v43, attributes-speed-v42 and attributes-speed-legacy keep their previous execution and beam behavior. Benchmark-only attributes-v44-execution and attributes-v44-beam isolate the two refinements. Per-decision timing and historical completion counters are logged; a fully fixed validated constraint graph can bypass redundant solving. Broader solver optimization is deferred until measured profiling identifies it as a bottleneck.
+
+Run npm test and npm run test:showdown. The previous eye report did not store complete chooser inputs. Regenerate the v43 schedule to capture exact replay inputs, then evaluate them without running battles:
+```sh
+npm run benchmark:speed-actions -- --teams-per-side 3 --seeds 1 --test-policy attributes-speed-v43 --eyes 9 --mid-eyes 9 --late-eyes 9 --replay-out alpha65344-frozen.json --out alpha65344-v43-capture.json
+npm run benchmark:speed-actions -- --teams-per-side 3 --seeds 1 --replay-in alpha65344-frozen.json --ablate 1 --out alpha65344-replay.json
+npm run benchmark:speed-actions -- --teams-per-side 3 --seeds 1 --control-policy attributes-speed-v43 --eyes 9 --mid-eyes 9 --late-eyes 9 --out alpha65344-v43.json
+npm run benchmark:speed-actions -- --teams-per-side 3 --seeds 1 --eyes 9 --mid-eyes 9 --late-eyes 9 --out alpha65344-actions36.json
+```
+Replay input is public opponent observation plus the acting battler's own sets and legal actions, never simulator truth. Verify the regenerated states match the old report. All accuracy and latency acceptance targets remain empirical.

@@ -1,3 +1,4 @@
+import {moveExecution,chargeEffect,weatherActive} from './doubles-move-execution.mjs';
 // Alpha.6 expected-state extensions; Showdown remains authoritative.
 import {stage,targetOf,changeStages,statusAllowed,canTaunt,supportEffect} from './doubles-effectiveness.mjs';
 import {effectiveItem,effectiveAbility,weatherForAbility} from './doubles-knowledge.mjs';
@@ -37,7 +38,7 @@ export function hitOutcome(d,remaining,precision=1){
 }
 const actor=(p,side,slot)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1});
 const key=(s,i)=>s*2+i;
-export function simulateSequence({board,events,damage,speed,config,trickRoom=false,history={},tieOrder=0,field={},sideConditions=[{},{}],forced=false,effectiveness=()=>1,reserves=[[],[]],actionSpeed=false,ignoreRoom=false}){
+export function simulateSequence({board,events,damage,speed,config,trickRoom=false,history={},tieOrder=0,field={},sideConditions=[{},{}],forced=false,effectiveness=()=>1,reserves=[[],[]],actionSpeed=false,ignoreRoom=false,executionRefined=false}){
  const state=board.flatMap((side,s)=>side.map((p,i)=>actor(p,s,i))),initial=state.map(x=>x.hp),features={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},execution=[],queue=events.filter(Boolean).map(e=>({...e})),guards=[0,0];let room=trickRoom,redirect=[null,null],weather=field.weather||null,megaDone=false;const conditions=sideConditions.map(x=>({...x})),bench=reserves.map(x=>[...x]);
  const boardContext=()=>({...field,weather,sideConditions:conditions,conditions:{...field.conditions,'Trick Room':room}});
  const entry=a=>{const w=weatherForAbility(a.p);if(w)weather=w;if(effectiveAbility(a.p)==='intimidate')for(const q of state.filter(x=>x.side!==a.side&&x.alive)){const ability=effectiveAbility(q.p);if(['clearbody','whitesmoke','fullmetalbody','innerfocus','oblivious','owntempo','scrappy','hypercutter'].includes(ability)||effectiveItem(q.p)==='clearamulet')continue;q.p={...q.p,boosts:changeStages(q.p,{atk:-1},true).boosts};}};
@@ -108,9 +109,20 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   }
   if(e.kind!=='attack')continue;
   if(e.move==='focuspunch'&&a.tookHit)continue;
+  if(executionRefined&&e.charge){
+   const timing=moveExecution({move:e.move,charge:true,pokemon:a.p,prepared:e.chargePrepared,weather:weatherActive(weather,state.filter(x=>x.alive).map(x=>x.p)),field:boardContext()});
+   const effect=chargeEffect(a.p,timing,config.t?.setupValue||0);
+   if(chance>=.5)a.p=effect.pokemon;
+   if(e.side===0&&effect.changed){features.support+=effect.utility*chance;if(effect.utility>0)features.productiveSupport+=chance;}
+   if(timing.consumeHerb)a.p=removeItem(a.p);
+   if(!timing.immediate){a.p={...a.p,volatiles:{...a.p.volatiles,[e.move]:true}};execution.at(-1).charging=true;execution.at(-1).damageAvailable=false;continue;}
+   if(timing.prepared){const volatiles={...a.p.volatiles};delete volatiles[e.move];a.p={...a.p,volatiles};}
+   execution.at(-1).damageAvailable=true;execution.at(-1).powerHerbConsumed=timing.consumeHerb;
+  }else{
   if(e.charge&&!(e.move==='solarbeam'||e.move==='solarblade')&&effectiveItem(a.p)!=='powerherb'&&!a.p.volatiles?.[e.move])continue;
   if(e.charge&&['solarbeam','solarblade'].includes(e.move)&&weather!=='SunnyDay'&&effectiveItem(a.p)!=='powerherb'&&!a.p.volatiles?.[e.move])continue;
   if(e.charge&&effectiveItem(a.p)==='powerherb'&&!(weather==='SunnyDay'&&['solarbeam','solarblade'].includes(e.move)))a.p=removeItem(a.p);
+  }
   let dealt=0;
   const foeSide=1-e.side;
   let targets=(e.targets||[]).map(t=>get(t.side,t.slot)).filter(Boolean);

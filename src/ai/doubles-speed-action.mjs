@@ -52,25 +52,29 @@ export function relationOK(r,a,b){
 }
 // Reject hypotheses without a consistent completion of the recognized graph.
 // Search is bounded: an unproved completion is never accepted.
-function extendable(relations,fixed){
+function extendable(relations,fixed,runtime=null,optimize=false){
  if(!relations.length)return new Map(fixed);
+ if(optimize&&relations.every(r=>fixed.has(r.earlier)&&fixed.has(r.later)&&r.domains.every((d,i)=>d.candidates.some(c=>key(c)===key(fixed.get(i?r.later:r.earlier))))&&relationOK(r,fixed.get(r.earlier),fixed.get(r.later)))){if(runtime)runtime.fixedFastPaths++;return new Map(fixed);}
  const restricted=relations.map(r=>({...r,domains:r.domains.map((d,i)=>{const c=fixed.get(i?r.later:r.earlier);return c?{...d,candidates:d.candidates.filter(x=>key(x)===key(c))}:d;})}));
  if(restricted.some(r=>r.domains.some(d=>!d.candidates.length)))return false;
- const solved=solveSpeedConstraints(restricted);
+ if(runtime)runtime.solverCalls++;const ts=performance.now(),solved=solveSpeedConstraints(restricted);if(runtime)runtime.completionSolverMs+=performance.now()-ts;
  if(solved.contradictions.length||solved.accepted.length!==restricted.length)return false;
  const chosen=new Map(fixed),unknown=[...solved.domains].filter(([k])=>!chosen.has(k)).sort((a,b)=>a[1].length-b[1].length);
- let visits=0;function visit(i){if(++visits>4096)return false;if(i===unknown.length)return true;const [k,cs]=unknown[i];for(const c of cs){chosen.set(k,c);if(relations.every(r=>relationOK(r,chosen.get(r.earlier),chosen.get(r.later)))&&visit(i+1))return true;chosen.delete(k);}return false;}
+ let visits=0;function visit(i){if(runtime)runtime.searchNodes++;if(++visits>4096)return false;if(i===unknown.length)return true;const [k,cs]=unknown[i];for(const c of cs){chosen.set(k,c);if(relations.every(r=>relationOK(r,chosen.get(r.earlier),chosen.get(r.later)))&&visit(i+1))return true;chosen.delete(k);}return false;}
  return relations.every(r=>relationOK(r,chosen.get(r.earlier),chosen.get(r.later)))&&visit(0)?chosen:null;
 }
-export function buildActionSpeedContext({dex,view,sets,profile,priorModel,evidenceCache}){
+export function buildActionSpeedContext({dex,view,sets,profile,priorModel,evidenceCache,profileRuntime=false,optimizeCompletion=false}){
  const start=performance.now(),config=knowledgeSpeedConfig(profile?.battling?.battleKnowledge??10),mode=view.sheetMode||'open',fallbacks=new Set();
+ const runtime=profileRuntime?{priorMs:0,cognition:{},pairEnumerationMs:0,constraintCompletionMs:0,completionSolverMs:0,solverCalls:0,searchNodes:0,completionCacheHits:0,completionRequests:0,fixedFastPaths:0,pairs:0,classes:0,relationCount:0}:null;let ts=performance.now();
  const priorTeam=config.rating>=5&&mode!=='full'?(priorModel||productionSpeedPrior(dex)).getTeam(view):{};
- const result=config.rating>=5?observeBattleKnowledgeSpeed({dex,view,sets,priorTeam,ratings:[config.rating],evidenceCache}).results[config.rating]:null;
+ if(runtime)runtime.priorMs=performance.now()-ts;ts=performance.now();
+ const result=config.rating>=5?observeBattleKnowledgeSpeed({dex,view,sets,priorTeam,ratings:[config.rating],evidenceCache,runtime:runtime?.cognition}).results[config.rating]:null;
+ if(runtime)runtime.cognitionMs=performance.now()-ts;
  const enemy=view.perspective==='p1'?'p2':'p1',relations=result?.relations||[];
  const entries=result?.board?.opponent||[],own=result?.board?.own||[];
  const candidates=entries.map(e=>e?.base.candidates.length?e.base.candidates:[null]);
  while(candidates.length<2)candidates.push([null]);
- let rows=[];
+ let rows=[];if(runtime)runtime.relationCount=relations.length;ts=performance.now();
  if(config.mode==='ignored'||config.mode==='base-stat'){
   rows=[{weight:config.mode==='ignored'?.5:.375,orientation:1,tieOrder:0,signature:'a'},{weight:config.mode==='ignored'?.5:.375,orientation:1,tieOrder:1,signature:'b'}];
   if(config.mode==='base-stat')rows.push({weight:.125,orientation:-1,tieOrder:0,signature:'c'},{weight:.125,orientation:-1,tieOrder:1,signature:'d'});
@@ -95,7 +99,7 @@ export function buildActionSpeedContext({dex,view,sets,profile,priorModel,eviden
    const indexes=[a,b],cs=cross[t];
    return comparisons.map(q=>cs[q.ownSlot][q.opponentSlot][indexes[q.opponentSlot]].current).join('')+ownPairs[t]+cs[0][0][a].dynamic+cs[0][1][b].dynamic+cs[1][0][a].dynamic+cs[1][1][b].dynamic+pairVector(oppV[0][a],oppV[1][b],2,3,t);
   }
-  const grouped=new Map();
+  const grouped=new Map();if(runtime)runtime.pairs=candidates[0].length*candidates[1].length;
   for(let a=0;a<candidates[0].length;a++)for(let b=0;b<candidates[1].length;b++){
    const pair=[candidates[0][a],candidates[1][b]],weight=(pair[0]?.probability??1)*(pair[1]?.probability??1);
    const fixed=relations.length?new Map(entries.flatMap((e,i)=>e?.observationId&&pair[i]&&pair[i].sp!=null?[[enemy+':'+e.observationId,pair[i]]]:[])):null;
@@ -104,8 +108,9 @@ export function buildActionSpeedContext({dex,view,sets,profile,priorModel,eviden
     if(existing){existing.weight+=weight/2;if(relations.length&&existing.alternatives.length<64)existing.alternatives.push({pair,fixed,tieOrder});}
     else grouped.set(signature,{pair,fixed,tieOrder,vector:Array.from(signature,Number),signature,weight:weight/2,alternatives:[]});}
   }
-  rows=[...grouped.values()];
-  if(relations.length){const memo=new Map(),complete=fixed=>{const k=[...fixed].map(([id,c])=>id+'='+key(c)).join('|');if(!memo.has(k))memo.set(k,extendable(relations,fixed));return memo.get(k);};rows=rows.flatMap(r=>{let completion=complete(r.fixed),chosen=r;if(!completion){for(const a of r.alternatives){completion=complete(a.fixed);if(completion){chosen={...r,...a};break;}}}if(!completion){fallbacks.add('unrepresented-constrained-stratum');return [];}return [{...chosen,completion}];});}
+  rows=[...grouped.values()];if(runtime){runtime.classes=rows.length;runtime.pairEnumerationMs=performance.now()-ts;}ts=performance.now();
+  if(relations.length){const memo=new Map(),complete=fixed=>{if(runtime)runtime.completionRequests++;const k=[...fixed].map(([id,c])=>id+'='+key(c)).join('|');if(!memo.has(k))memo.set(k,extendable(relations,fixed,runtime,optimizeCompletion));else if(runtime)runtime.completionCacheHits++;return memo.get(k);};rows=rows.flatMap(r=>{let completion=complete(r.fixed),chosen=r;if(!completion){for(const a of r.alternatives){completion=complete(a.fixed);if(completion){chosen={...r,...a};break;}}}if(!completion){fallbacks.add('unrepresented-constrained-stratum');return [];}return [{...chosen,completion}];});}
+  if(runtime)runtime.constraintCompletionMs=performance.now()-ts;
   rows=rows.map(({alternatives,...r})=>({...r,importance}));
  }
  const hypothesisCache=new Map();
@@ -148,7 +153,7 @@ export function buildActionSpeedContext({dex,view,sets,profile,priorModel,eviden
   for(const reason of [...(original?.base.unresolved||[]),...context.unresolved])fallbacks.add(reason);
   return effectiveSpeed(raw,context);
  }
- return {revision:ACTION_SPEED_REVISION,config,mode,comparisons:result?.comparisons||[],recognized:result?.recognized||[],contradictions:result?.contradictions||[],applicationErrors:result?.applicationErrors||[],hypotheses,speed,fallbacks,rawMoment,constructionMs:performance.now()-start};
+ return {revision:ACTION_SPEED_REVISION,config,mode,comparisons:result?.comparisons||[],recognized:result?.recognized||[],contradictions:result?.contradictions||[],applicationErrors:result?.applicationErrors||[],hypotheses,speed,fallbacks,rawMoment,runtime,constructionMs:performance.now()-start};
 }
 export function actionSpeedScenarios(responses,c,ctx){
  const started=performance.now(),pairs=[];for(const a of responses[0])for(const b of responses[1]){

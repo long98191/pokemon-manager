@@ -50,16 +50,18 @@ function heuristicComparisons(dex,baseline,mode){
 }
 // Public inputs only. One extraction shared by all requested ratings; one
 // solve per distinct historical tier. Never re-use higher-tier domains.
-export function observeBattleKnowledgeSpeed({dex,view,sets=[],priorTeam={},ratings=KNOWLEDGE_RATINGS,baseline,evidenceCache}){
- const configs=ratings.map(knowledgeSpeedConfig),original=baseline||observeSpeedBoard({dex,view,sets});
+export function observeBattleKnowledgeSpeed({dex,view,sets=[],priorTeam={},ratings=KNOWLEDGE_RATINGS,baseline,evidenceCache,runtime}){
+ let ts=performance.now();const configs=ratings.map(knowledgeSpeedConfig),original=baseline||observeSpeedBoard({dex,view,sets});if(runtime)runtime.legalBoardMs=performance.now()-ts;ts=performance.now();
  const args={dex,view,sets,baseline:original},extracted=configs.some(c=>c.evidenceTier)?(evidenceCache?evidenceCache.extract(args):extractSpeedEvidence(args)):null;
+ if(runtime)runtime.extractionMs=performance.now()-ts;
  const classified=extracted?.relations.map(r=>({id:r.id,kind:r.kind,minimum:evidenceRecognitionRating(r),turn:r.turn,raw:r.raw}))||[];
  const histories=new Map(),results={};
  for(const config of configs){
   const k=config.rating;
   if(!config.evidenceTier){results[k]={config,board:null,comparisons:heuristicComparisons(dex,original,config.mode),recognized:[],ignored:classified,contradictions:[],applicationErrors:[]};continue;}
-  if(!histories.has(config.evidenceTier))histories.set(config.evidenceTier,conditionSpeedEvidence(args,extracted,r=>evidenceRecognitionRating(r)<=config.evidenceTier));
+  ts=performance.now();if(!histories.has(config.evidenceTier))histories.set(config.evidenceTier,conditionSpeedEvidence(args,extracted,r=>evidenceRecognitionRating(r)<=config.evidenceTier,runtime));if(runtime)runtime.conditionMs=(runtime.conditionMs||0)+performance.now()-ts;ts=performance.now();
   const h=histories.get(config.evidenceTier),board=blendBoard(h.board,priorTeam,config.weights);
+  if(runtime)runtime.reweightMs=(runtime.reweightMs||0)+performance.now()-ts;
   results[k]={config,board,comparisons:board.comparisons,recognized:classified.filter(r=>r.minimum<=config.evidenceTier),ignored:classified.filter(r=>r.minimum>config.evidenceTier),accepted:h.evidence.map(r=>r.id),relations:extracted.relations.filter(r=>h.evidence.some(e=>e.id===r.id)),domains:h.domains,contradictions:h.contradictions,applicationErrors:h.applicationErrors};
  }
  return {revision:BATTLE_KNOWLEDGE_SPEED_REVISION,results,extractedCount:classified.length};

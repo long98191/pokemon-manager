@@ -355,9 +355,8 @@ function applyHistorical({dex,view,sets=[],baseline},extracted,solved){
 
 // Reuse one validated extraction for multiple cognition levels. Filter BEFORE
 // propagation, so an unrecognized edge cannot narrow any retained domain.
-export function conditionSpeedEvidence(args,extracted,recognize=()=>true){
- const relations=extracted.relations.filter(recognize);
- return applyHistorical(args,extracted,solveSpeedConstraints(relations));
+export function conditionSpeedEvidence(args,extracted,recognize=()=>true,runtime){
+ const relations=extracted.relations.filter(recognize),ts=performance.now(),solved=solveSpeedConstraints(relations);if(runtime){runtime.constraintSolveMs=(runtime.constraintSolveMs||0)+performance.now()-ts;runtime.recognizedRelations=relations.length;}const t=performance.now(),out=applyHistorical(args,extracted,solved);if(runtime)runtime.applyHistoricalMs=(runtime.applyHistoricalMs||0)+performance.now()-t;return out;
 }
 // Stateless API is still available for independent observations.
 export function observeHistoricalSpeed(args){

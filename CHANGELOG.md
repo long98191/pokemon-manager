@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.5.3.4.4
+- Current-turn charging execution classification shared across candidate ranking, prediction and simulation; weather bypass, charge boosts, Power Herb, public preparation and continuation.
+- Hierarchical tactical beam, v43 baseline and execution/beam ablations; replay input capture and per-decision profiling.
+- Exact fully-fixed historical constraint fast path; larger optimization pending profiling and acceptance benchmarks.
+
 ### Alpha.6.5.3.4.3
 - Weighted tactical order classes, probability-moment fitting, duplicate tie compression and role-diverse beam.
 - Observer-local public evidence extraction cache, order fidelity metrics and multi-phase frozen benchmarks; retain v42 baseline.
