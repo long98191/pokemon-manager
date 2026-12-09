@@ -94,3 +94,42 @@ test('benchmark recognizes only oracle-confirmed unresolved opponent Illusion',(
  assert.equal(speedReferenceIdentity(observed,{...ref,illusion:null},'opponent'),'mismatch');
  assert.equal(speedReferenceIdentity({...observed,species:ref.species,name:ref.name},ref,'opponent'),'exact');
 });
+
+import {createHistoricalSpeedEngine} from '../src/ai/doubles-speed-evidence.mjs';
+import {observeHistoricalSpeed as observeV22,solveSpeedConstraints as solveV22} from '../src/ai/doubles-speed-evidence-v2.2.mjs';
+const eq22=(actual,expected)=>assert.deepEqual({...actual,revision:expected.revision},expected);
+test('linear worklist solver matches 2.2 for randomized weak inequalities, missing maps and contradictions',()=>{
+ let seed=2027;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ for(let trial=0;trial<200;trial++){
+  const ids=['A','B','C','D','E'],domains=ids.map(()=>({candidates:Array.from({length:1+Math.floor(random()*12)},(_,i)=>({sp:i,nature:100,speed:i,probability:1/12}))}));
+  const rs=Array.from({length:16},(_,i)=>{
+   const a=Math.floor(random()*ids.length),b=(a+1+Math.floor(random()*(ids.length-1)))%ids.length;
+   const speeds=d=>Object.fromEntries(d.candidates.filter(()=>random()>.15).map(c=>['100:'+c.sp,Math.floor(random()*10)]));
+   return {id:String(i),kind:'test',turn:1,earlier:ids[a],later:ids[b],earlierRegistered:random()<.05?'changed':ids[a],laterRegistered:ids[b],earlierSpeeds:speeds(domains[a]),laterSpeeds:speeds(domains[b]),trickRoom:random()<.5,domains:[domains[a],domains[b]]};
+  });
+  assert.deepEqual(solveSpeedConstraints(rs),solveV22(rs));
+ }
+});
+test('persistent engine matches 2.2 on every growing prefix and repeats, switches and sheet changes',()=>{
+ const x=fixture({others:true}),engine=createHistoricalSpeedEngine({dex});
+ function check(view=x.view(),sets=x.sets){const before=structuredClone(view),expected=observeV22({dex,view,sets}),actual=engine.observe({view,sets});eq22(actual,expected);eq22(engine.observe({view,sets}),expected);assert.deepEqual(view,before);}
+ check();
+ const lines=['|turn|1','|move|p2a: Sneasler|Tackle|p1a: Charizard','|move|p1a: Charizard|Tackle|p2a: Sneasler','|-boost|p2a: Sneasler|spe|1','|move|p2b: Incineroar|Tackle|p1b: Incineroar','|','|-heal|p2a: Sneasler|100/100|[from] item: Leftovers','|upkeep','|turn|2','|switch|p2a: Sneasler|Sneasler|100/100','|move|p1a: Charizard|Tackle|p2a: Sneasler','|move|p2a: Sneasler|Tackle|p1a: Charizard','|turn|3'];
+ for(const l of lines){x.add(l);check();}
+ assert.ok(engine.metrics.contextHits>0);assert.ok(engine.metrics.unchangedExtractions>0);
+ const resets=engine.metrics.resets,changed=x.view();changed.opponent.pokemon.find(p=>p.sheet?.species==='Sneasler').sheet.nature='Timid';check(changed);assert.ok(engine.metrics.resets>resets);
+ const rewritten=x.view();rewritten.battleEvents[0].raw+=' ';check(rewritten);
+ const shortened=x.view();shortened.battleEvents.pop();check(shortened);
+ check(x.view(),x.sets.map(s=>({...s,evs:{spe:0}})));
+ engine.clear();check();
+});
+test('persistent engine preserves Illusion safeguards, separates perspectives and bounds the cache',()=>{
+ specs.zoroarkhisui={name:'Zoroark-Hisui',baseSpecies:'Zoroark',baseStats:{spe:110},types:['Normal','Ghost'],abilities:{0:'Illusion'}};
+ const x=fixture(),engine=createHistoricalSpeedEngine({dex}),tiny=createHistoricalSpeedEngine({dex,maxEvents:1});
+ x.sets.push(set('Zoroark-Hisui',32,'Timid'));
+ for(const l of ['|turn|1','|move|p1a: Charizard|Tackle|p2a: Sneasler','|move|p2a: Sneasler|Tackle|p1a: Charizard','|replace|p1a: Zoroark-Hisui|Zoroark-Hisui|100/100','|turn|2','|move|p1a: Zoroark-Hisui|Tackle|p2a: Sneasler','|move|p2a: Sneasler|Tackle|p1a: Zoroark-Hisui']){
+  x.add(l);const view=x.view(),expected=observeV22({dex,view,sets:x.sets});eq22(engine.observe({view,sets:x.sets}),expected);eq22(tiny.observe({view,sets:x.sets}),expected);
+ }
+ assert.ok(tiny.metrics.oversizeFallbacks>0);assert.equal(tiny.metrics.peakBoards,0);
+ const y=fixture();const before=engine.metrics.resets;eq22(engine.observe({view:y.view(),sets:y.sets}),observeV22({dex,view:y.view(),sets:y.sets}));assert.ok(engine.metrics.resets>before);
+});

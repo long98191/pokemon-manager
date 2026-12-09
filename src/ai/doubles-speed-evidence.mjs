@@ -1,10 +1,12 @@
 // Shadow-only, public historical Speed evidence. Constraints are on investment
 // and Nature, not on the effective stat of a temporary battle form.
+import {isDeepStrictEqual} from 'node:util';
+import {solveSpeedConstraints as solveReference} from './doubles-speed-evidence-v2.2.mjs';
 import {knowledgeID as id} from './doubles-knowledge.mjs';
 import {findRegisteredForm} from '../battle/form-identity.mjs';
 import {buildSpeedDistribution,rebaseSpeedDistribution,speedModifierContext,effectiveSpeed,aggregateSpeed,observeSpeedBoard,compareSpeedDistributions} from './doubles-speed.mjs';
 import {abilityAnnouncement,entryAnnouncementEligible,entryAbilityBracket,residualAnnouncement} from './doubles-speed-brackets.mjs';
-export const SPEED_EVIDENCE_REVISION='speed-evidence-2.2';
+export const SPEED_EVIDENCE_REVISION='speed-evidence-2.3';
 const sides=['p1','p2'],key=(side,p)=>side+':'+p.id,investment=c=>c.nature+':'+c.sp;
 const flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&!!v);
 const orderAbilities=new Set(['prankster','galewings','triage','stall','myceliummight','quickdraw','dancer']);
@@ -44,16 +46,17 @@ function ownIdentityAmbiguous(x,ownSide,sets,events){
  const entry=events.findLast(e=>e.side===ownSide&&e.actorId===x.p.id&&['switch','drag','replace'].includes(e.tag));
  return entry?.tag!=='replace';
 }
-function eventBoard(dex,ctx,view,sets,sheets,events){
+function eventBoard(dex,ctx,view,sets,sheets,actorEvents){
  const out=new Map(),mode=view.sheetMode||'open';
  for(const side of sides)for(const mon of ctx.board[side]||[])if(alive(mon)){
   const x=historicalPokemon(dex,mon,side,view.perspective,sets,sheets,mode);if(x)out.set(key(side,mon),{...x,physicalSide:side});
  }
  const board=[...out.values()].map(x=>({pokemon:x.p,side:x.side}));
  for(const x of out.values()){
+  const events=actorEvents(x.p.id);
   x.context=speedModifierContext({dex,pokemon:x.p,side:x.side,mode,field:ctx.field,conditions:ctx.sideConditions[x.physicalSide],board,events});
   // Do not certify historical context if it relies on untracked changes.
-  const prior=events.filter(e=>e.actorId===x.p.id),entry=prior.findLastIndex(e=>['switch','drag','replace'].includes(e.tag));
+  const prior=events,entry=prior.findLastIndex(e=>['switch','drag','replace'].includes(e.tag));
   if(prior.slice(entry+1).some(e=>['-endability','-transform','-copyboost','-swapboost'].includes(e.tag)))x.context.unresolved.push('ambiguous-historical-state');
   if(x.p.identityUncertain||ownIdentityAmbiguous(x,view.perspective,sets,events))x.context.unresolved.push('ambiguous-identity');
   const p={...x.p,species:x.p.registeredSpecies};delete p.stats;
@@ -76,36 +79,85 @@ function relation(e1,e2,board,room,kind,metadata={}){
  const map=z=>Object.fromEntries(z.current.candidates.map(c=>[investment(c),effectiveSpeed(c.speed,z.context)]));
  return {id:kind+':'+e1.sequence+':'+e2.sequence,kind,turn:e2.turn,earlier:a,later:b,earlierSpecies:x.p.species,laterSpecies:y.p.species,earlierRegistered:x.p.registeredSpecies,laterRegistered:y.p.registeredSpecies,events:[e1.sequence,e2.sequence],raw:[e1.raw,e2.raw],trickRoom:room,earlierSpeeds:map(x),laterSpeeds:map(y),domains:[x.domain,y.domain],relation:room?'<=':'>=',...metadata};
 }
-const supports=(r,a,b)=>{const x=r.earlierSpeeds[investment(a)],y=r.laterSpeeds[investment(b)];return Number.isFinite(x)&&Number.isFinite(y)&&(r.trickRoom?x<=y:x>=y);};
-// Arc consistency retains all globally feasible assignments, though it is
-// not complete joint posterior enumeration. No probabilistic independence
-// claim is made about two constrained opponents.
-function propagate(domains,relations){
- let changed=true;while(changed){changed=false;for(const r of relations){
-  const a=domains.get(r.earlier),b=domains.get(r.later);
-  const na=a.filter(x=>b.some(y=>supports(r,x,y))),nb=b.filter(y=>na.some(x=>supports(r,x,y)));
-  if(!na.length||!nb.length)return false;
-  if(na.length!==a.length){domains.set(r.earlier,na);changed=true;}
-  if(nb.length!==b.length){domains.set(r.later,nb);changed=true;}
- }}return true;
+// For a weak inequality, a candidate has support iff it is compatible
+// with the extremum of the other domain. Missing/nonfinite mappings never
+// provide support. Preserve candidate order and exact ties.
+function extremum(xs,speeds,min){
+ let best=min?Infinity:-Infinity;
+ for(const c of xs){const v=speeds[investment(c)];if(Number.isFinite(v))best=min?Math.min(best,v):Math.max(best,v);}
+ return best;
 }
-export function solveSpeedConstraints(relations){
- let domains=new Map(),accepted=[],contradictions=[],narrowing=0;const registrations=new Map();
- for(const r of relations){
+function revise(r,a,b){
+ const v=extremum(b,r.laterSpeeds,!r.trickRoom);
+ const na=a.filter(c=>{const s=r.earlierSpeeds[investment(c)];return Number.isFinite(s)&&Number.isFinite(v)&&(r.trickRoom?s<=v:s>=v);});
+ const w=extremum(na,r.earlierSpeeds,r.trickRoom);
+ const nb=b.filter(c=>{const s=r.laterSpeeds[investment(c)];return Number.isFinite(s)&&Number.isFinite(w)&&(r.trickRoom?w<=s:w>=s);});
+ return [na,nb];
+}
+function freshSolver(){
+ return {domains:new Map(),accepted:[],contradictions:[],narrowing:0,registrations:new Map(),adjacency:new Map(),relations:[]};
+}
+// Previous domains are already arc-consistent. Only a newly inserted edge
+// and edges incident to a changed domain need revisiting. A failed trial
+// never changes accepted domains, registrations or the dependency graph.
+function propagate(trial,r,adjacency,metrics){
+ const queue=[r],queued=new Set(queue);
+ const enqueue=edge=>{if(!queued.has(edge)){queued.add(edge);queue.push(edge);}};
+ const changed=k=>{for(const edge of adjacency.get(k)||[])enqueue(edge);if(k===r.earlier||k===r.later)enqueue(r);};
+ for(let i=0;i<queue.length;i++){
+  const edge=queue[i];queued.delete(edge);
+  if(metrics)metrics.constraintVisits++;
+  const a=trial.get(edge.earlier),b=trial.get(edge.later),[na,nb]=revise(edge,a,b);
+  if(!na.length||!nb.length)return false;
+  if(na.length!==a.length){trial.set(edge.earlier,na);changed(edge.earlier);}
+  if(nb.length!==b.length){trial.set(edge.later,nb);changed(edge.later);}
+ }
+ return true;
+}
+function advanceSolver(state,relations,metrics){
+ // Self edges cannot arise from the extractor; retain the legacy public
+ // solver semantics for synthetic callers that nevertheless supply one.
+ if(relations.some(r=>r.earlier===r.later))return solveReference(relations);
+ for(const r of relations.slice(state.relations.length)){
   const reg=[[r.earlier,r.earlierRegistered],[r.later,r.laterRegistered]];
- if(reg.some(([k,s])=>s&&registrations.has(k)&&id(s)!==id(registrations.get(k)))){contradictions.push({id:r.id,kind:r.kind,turn:r.turn,raw:r.raw,reason:'identity-changed'});continue;}
- const trial=new Map(domains);
+  state.relations.push(r);if(metrics)metrics.relationsProcessed++;
+  if(reg.some(([k,s])=>s&&state.registrations.has(k)&&id(s)!==id(state.registrations.get(k)))){
+   state.contradictions.push({id:r.id,kind:r.kind,turn:r.turn,raw:r.raw,reason:'identity-changed'});continue;
+  }
+  const trial=new Map(state.domains);
   for(const [i,k] of [r.earlier,r.later].entries())if(!trial.has(k))trial.set(k,r.domains[i].candidates);
   const before=[...trial.values()].reduce((n,x)=>n+x.length,0);
-  if(!propagate(trial,[...accepted,r])){contradictions.push({id:r.id,kind:r.kind,turn:r.turn,raw:r.raw});continue;}
-  const removed=before-[...trial.values()].reduce((n,x)=>n+x.length,0);if(removed)narrowing++;
-  domains=trial;for(const [k,s] of reg)if(s)registrations.set(k,s);accepted.push({...r,removed});
+  if(!propagate(trial,r,state.adjacency,metrics)){state.contradictions.push({id:r.id,kind:r.kind,turn:r.turn,raw:r.raw});continue;}
+  const removed=before-[...trial.values()].reduce((n,x)=>n+x.length,0);
+  if(removed)state.narrowing++;
+  state.domains=trial;
+  for(const [k,s] of reg){if(s)state.registrations.set(k,s);const edges=state.adjacency.get(k)||[];edges.push(r);state.adjacency.set(k,edges);}
+  state.accepted.push({...r,removed});
  }
+ return state;
+}
+export function solveSpeedConstraints(relations){
+ const {domains,accepted,contradictions,narrowing}=advanceSolver(freshSolver(),relations);
  return {domains,accepted,contradictions,narrowing};
 }
-export function extractSpeedEvidence({dex,view,sets=[]}){
- const events=view.battleEvents||[],sheets=sheetEntries(view),relations=[],skipped={},rejected=[],announcements={},residualCandidates={},cache=new Map(),usedAnnouncements=new Set();
- const boardAt=(e,after=false)=>{const k=e.sequence+':'+Number(after);if(!cache.has(k)){const ctx=after?e.after:e.before;cache.set(k,eventBoard(dex,ctx,view,sets,sheets,events.filter(x=>after?x.sequence<=e.sequence:x.sequence<e.sequence)));}return cache.get(k);};
+// Index the exact actorId filter used by 2.2. Prefix cutoff remains the
+// original sequence comparison, not a turn approximation.
+function indexEvents(events,index=new Map(),start=0){
+ for(let i=start;i<events.length;i++){const e=events[i],a=index.get(e.actorId)||[];a.push(e);index.set(e.actorId,a);}
+ return index;
+}
+function actorPrefix(index,actorId,sequence,after,ordered){
+ const a=index.get(actorId)||[];
+ if(!ordered)return a.filter(e=>after?e.sequence<=sequence:e.sequence<sequence);
+ let lo=0,hi=a.length;while(lo<hi){const mid=(lo+hi)>>>1;if(after?a[mid].sequence<=sequence:a[mid].sequence<sequence)lo=mid+1;else hi=mid;}
+ return a.slice(0,lo);
+}
+const orderedEvents=events=>events.every((e,i)=>Number.isFinite(e.sequence)&&(!i||events[i-1].sequence<e.sequence));
+export function extractSpeedEvidence(args){return extract(args);}
+function extract({dex,view,sets=[]},persistent=null){
+ const events=persistent?.events??view.battleEvents??[],sheets=persistent?.inputs.sheets??sheetEntries(view),relations=[],skipped={},rejected=[],announcements={},residualCandidates={},cache=persistent?.boards??new Map(),usedAnnouncements=new Set();
+ const index=persistent?.index??indexEvents(events),ordered=persistent?true:orderedEvents(events),metrics=persistent?.metrics;
+ const boardAt=(e,after=false)=>{const k=e.sequence+':'+Number(after);if(!cache.has(k)){if(metrics)metrics.contextMisses++;const ctx=after?e.after:e.before;cache.set(k,eventBoard(dex,ctx,view,sets,sheets,actor=>actorPrefix(index,actor,e.sequence,after,ordered)));}else if(metrics)metrics.contextHits++;return cache.get(k);};
  const kindFor=(a,b)=>a.effect==='intimidate'&&b.effect==='intimidate'?'opening-intimidate':'entry-ability';
  const globalMoves=new Set(['afteryou','quash','instruct','round','firepledge','waterpledge','grasspledge','pursuit','allyswitch','shelltrap','focuspunch','beakblast','metronome','assist','copycat','naturepower','mefirst','mirrormove','snatch','magiccoat']);
  const hazardousTags=new Set(['drag','replace','swap','-transform','-endability','-copyboost','-swapboost']);
@@ -285,17 +337,71 @@ function filterDistribution(d,allowed){
  const candidates=normalize(keep);
  return {...d,candidates,...(d.values?{values:aggregateSpeed(candidates)}:{})};
 }
-export function observeHistoricalSpeed({dex,view,sets=[],baseline}){
- const original=baseline||observeSpeedBoard({dex,view,sets}),extracted=extractSpeedEvidence({dex,view,sets}),solved=solveSpeedConstraints(extracted.relations),applicationErrors=[];
+function applyHistorical({dex,view,sets=[],baseline},extracted,solved){
+ const original=baseline||observeSpeedBoard({dex,view,sets}),applicationErrors=[],firstByIdentity=new Map();
+ for(const r of solved.accepted)for(const k of [r.earlier,r.later])if(!firstByIdentity.has(k))firstByIdentity.set(k,r);
  const enemy=view.perspective==='p1'?'p2':'p1';
  const opponent=original.opponent.map(x=>{
   const k=x&&enemy+':'+x.observationId,candidates=k&&solved.domains.get(k);if(!candidates||x.base.unresolved.length||x.effective.unresolved.includes('illusion'))return x;
- const first=solved.accepted.find(r=>r.earlier===k||r.later===k),registered=first?.[first.earlier===k?'earlierRegistered':'laterRegistered'];if(registered&&id(registered)!==id(x.registeredSpecies)){applicationErrors.push({id:x.observationId,species:x.species,reason:'identity-changed'});return x;}
+ const first=firstByIdentity.get(k),registered=first?.[first.earlier===k?'earlierRegistered':'laterRegistered'];if(registered&&id(registered)!==id(x.registeredSpecies)){applicationErrors.push({id:x.observationId,species:x.species,reason:'identity-changed'});return x;}
   const allowed=new Set(candidates.map(investment)),base=filterDistribution(x.base,allowed),effective=filterDistribution(x.effective,allowed);
   if(!base||!effective){applicationErrors.push({id:x.observationId,species:x.species});return x;}
   return {...x,base,effective};
  });
  const comparisons=original.own.flatMap(a=>a?opponent.flatMap(b=>b?[{ownSlot:a.slot,opponentSlot:b.slot,...compareSpeedDistributions(a.effective,b.effective,{trickRoom:original.trickRoom})}]:[]):[]);
- const domains=[...solved.domains].map(([id,candidates])=>{const r=solved.accepted.find(r=>r.earlier===id||r.later===id);return {id,candidates:normalize(candidates),registeredSpecies:r?.[r.earlier===id?'earlierRegistered':'laterRegistered']};});
- return {board:{...original,opponent,comparisons},revision:SPEED_EVIDENCE_REVISION,domains,evidence:solved.accepted.map(({domains,...r})=>r),contradictions:solved.contradictions,narrowing:solved.narrowing,skipped:extracted.skipped,rejected:extracted.rejected,announcements:extracted.announcements,residualCandidates:extracted.residualCandidates,applicationErrors};
+ const domains=[...solved.domains].map(([id,candidates])=>{const r=firstByIdentity.get(id);return {id,candidates:normalize(candidates),registeredSpecies:r?.[r.earlier===id?'earlierRegistered':'laterRegistered']};});
+ return {board:{...original,opponent,comparisons},revision:SPEED_EVIDENCE_REVISION,domains,evidence:solved.accepted.map(({domains,...r})=>r),contradictions:[...solved.contradictions],narrowing:solved.narrowing,skipped:extracted.skipped,rejected:extracted.rejected,announcements:extracted.announcements,residualCandidates:extracted.residualCandidates,applicationErrors};
+}
+
+// Stateless API is still available for independent observations.
+export function observeHistoricalSpeed(args){
+ const extracted=extractSpeedEvidence(args),solved=solveSpeedConstraints(extracted.relations);
+ return applyHistorical(args,extracted,solved);
+}
+// Cache only public ledger snapshots and the observer's own sets. No oracle
+// input, no global mutable cache, no cross-battle or cross-perspective reuse.
+// The tracker clones snapshots; equality therefore cannot depend on identity.
+// The complete prior prefix is checked, including before/after contexts and
+// undefined fields. Changed sheets, truncation, rewrites and identity changes
+// reflected in those inputs force a clean rebuild.
+const samePrefix=(old,next)=>old.length<=next.length&&old.every((v,i)=>isDeepStrictEqual(v,next[i]));
+function freezeDeep(x){
+ if(x&&typeof x==='object'&&!Object.isFrozen(x)){for(const v of Object.values(x))freezeDeep(v);Object.freeze(x);}
+ return x;
+}
+export function createHistoricalSpeedEngine({dex,maxEvents=2048}={}){
+ if(!dex||!Number.isInteger(maxEvents)||maxEvents<1)throw Error('Invalid historical Speed engine configuration');
+ const metrics={calls:0,resets:0,oversizeFallbacks:0,contextHits:0,contextMisses:0,unchangedExtractions:0,solverRebuilds:0,relationsProcessed:0,constraintVisits:0,peakEvents:0,peakBoards:0};
+ let state=null,solver=freshSolver(),last=null;
+ const reset=()=>{state=null;solver=freshSolver();metrics.resets++;};
+ function observe({view,sets=[],baseline}){
+  const args={dex,view,sets,baseline},events=view.battleEvents||[],inputs={perspective:view.perspective,mode:view.sheetMode||'open',sets,sheets:sheetEntries(view)};
+  const begin=performance.now();metrics.calls++;
+  const cacheable=events.length<=maxEvents&&orderedEvents(events);
+  if(!cacheable){
+   if(state)reset();metrics.oversizeFallbacks++;
+   const t=performance.now(),extracted=extractSpeedEvidence(args),u=performance.now(),solved=solveSpeedConstraints(extracted.relations),v=performance.now(),out=applyHistorical(args,extracted,solved);
+   last={validation:t-begin,extraction:u-t,solving:v-u,application:performance.now()-v,events:events.length,unchanged:false,fallback:true};return out;
+  }
+  if(state&&(!isDeepStrictEqual(state.inputs,inputs)||!samePrefix(state.events,events)))reset();
+  if(!state)state={inputs:structuredClone(inputs),events:[],index:new Map(),boards:new Map(),extracted:null,metrics};
+  const previous=state.events.length,unchanged=!!state.extracted&&previous===events.length;
+  if(previous<events.length){state.events.push(...structuredClone(events.slice(previous)));indexEvents(state.events,state.index,previous);}
+  metrics.peakEvents=Math.max(metrics.peakEvents,state.events.length);
+  const t=performance.now();
+  if(unchanged)metrics.unchangedExtractions++;
+  else state.extracted=freezeDeep(extract({...args,sets:state.inputs.sets},state));
+  const extracted=state.extracted,u=performance.now();
+  if(!unchanged){
+   if(!samePrefix(solver.relations,extracted.relations)){solver=freshSolver();metrics.solverRebuilds++;}
+   solver=advanceSolver(solver,extracted.relations,metrics);
+  }
+  metrics.peakBoards=Math.max(metrics.peakBoards,state.boards.size);
+  const v=performance.now(),out=applyHistorical(args,extracted,solver);
+  last={validation:t-begin,extraction:u-t,solving:v-u,application:performance.now()-v,events:events.length,unchanged,fallback:false};
+  return out;
+ }
+ // Returned cached diagnostics are read-only; current-board objects are
+ // rebuilt per request. Drop the instance at battle end, or clear explicitly.
+ return {observe,clear:reset,metrics,get last(){return last;}};
 }
