@@ -80,3 +80,6 @@ test('ambiguous form is excluded, malformed ladder mass fails loudly',()=>{
  const x=structuredClone(ladderFixture);x.pokemon[0].name='Floette';const a=auditLadderSpreads({dex,archive:x});assert.equal(a.metadata.usablePokemon,0);assert.equal(a.metadata.excluded[0].reason,'ambiguous-form');
  x.pokemon[0].listedMassPct=100;assert.throws(()=>auditLadderSpreads({dex,archive:x}),/Invalid ladder mass/);
 });
+
+import {readFileSync} from 'node:fs';
+test('complete archive has exactly 213 ranked entries, 11 pages, and 2130 original spread rows',()=>{const a=JSON.parse(readFileSync(new URL('../data/competitive/reg-ma/ladder-season1-spreads.json',import.meta.url)));assert.equal(a.status,'complete');assert.equal(a.pokemon.length,213);assert.ok(a.pokemon.every((p,i)=>p.rank===i+1&&p.spreads.length===10));assert.equal(a.pokemon.reduce((n,p)=>n+p.spreads.length,0),2130);assert.equal(a.indexedEntriesWithoutSpreadData.length,0);assert.equal(a.pageCoverage.length,11);const bad=structuredClone(a);bad.pokemon.pop();bad.extractedPokemon--;assert.throws(()=>auditLadderSpreads({dex,archive:bad}),/coverage gate/);});

@@ -13,3 +13,7 @@ Ranks 25–60 added from individual cached URLs (pages 2–3); 58 profiles, 580 
 
 ### Page 4 expansion
 Ranks 61–80 added, for 78 profiles and 780 listed spreads. Ranks 6 and 9 remain explicitly unavailable; ranks 81–213 are not yet transcribed. The existing build-model correction consumes the expanded archive without retuning.
+
+## Alpha 6.5.3.3.5.2 — complete ladder archive
+
+The new canonical input is ladder-season1-spreads.json (213 ranked entries, 2,130 top-ten spread rows, pages 1–11). The 78-entry partial archive and v4 mapper remain frozen for paired comparison. Floette is mapped using the source species URL /champions/pokemon/floette-eternal-flower/; regional and size forms have explicit aliases. Maushold and Vivillon cosmetic family priors may be shared only after the pinned dex confirms equal stats, types and abilities; these are not extra observations. Strict completeness and simulator mapping audit before validation. All published percentages and missing mass retained; no synthetic builds. Existing ladder weight .5, ratio bounds [1/3,3], 10% floor and similarity model unchanged to isolate the database expansion. The grouped and battle benchmarks compare replica-only, old partial, and full model; external population overlap unknown. Full source re-transcription not performed; structural archive validity is not a guarantee of transcription accuracy. Shadow-only. No Battle Knowledge integration.

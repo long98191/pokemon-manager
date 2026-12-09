@@ -2,7 +2,7 @@
 import {knowledgeID as id} from './doubles-knowledge.mjs';
 import {aggregateSpeed,compareSpeedDistributions} from './doubles-speed.mjs';
 import {ladderAnchor,ladderRatio,shiftLadderContext} from './doubles-speed-ladder.mjs';
-export const PRIOR_REVISION='competitive-speed-4';
+export const PRIOR_REVISION='competitive-speed-5';
 export const PRIOR_LAYERS=['uniform','rule','species','nature','build'];
 export const DEFAULT_PRIOR_CONFIG=Object.freeze({floor:0.10,speciesStrength:8,natureStrength:6,buildStrength:5,cacheLimit:512,ladderWeight:.5});
 const SP=Array.from({length:33},(_,i)=>i),keys=['hp','atk','def','spa','spd','spe'];
