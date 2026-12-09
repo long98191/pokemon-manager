@@ -1,9 +1,10 @@
 // Shadow-only competitive SP inference. No opponent hidden stats, own sets or BK.
 import {knowledgeID as id} from './doubles-knowledge.mjs';
 import {aggregateSpeed,compareSpeedDistributions} from './doubles-speed.mjs';
-export const PRIOR_REVISION='competitive-speed-2';
+import {ladderAnchor,ladderRatio,shiftLadderContext} from './doubles-speed-ladder.mjs';
+export const PRIOR_REVISION='competitive-speed-3';
 export const PRIOR_LAYERS=['uniform','rule','species','nature','build'];
-export const DEFAULT_PRIOR_CONFIG=Object.freeze({floor:0.10,speciesStrength:8,natureStrength:6,buildStrength:5,cacheLimit:512});
+export const DEFAULT_PRIOR_CONFIG=Object.freeze({floor:0.10,speciesStrength:8,natureStrength:6,buildStrength:5,cacheLimit:512,ladderWeight:.5});
 const SP=Array.from({length:33},(_,i)=>i),keys=['hp','atk','def','spa','spd','spe'];
 const uniform=()=>SP.map(()=>1/33),normalize=a=>{const sum=a.reduce((s,x)=>s+x,0);return sum>0?a.map(x=>x/sum):uniform();};
 const mix=(a,b,w)=>a.map((x,i)=>x*(1-w)+b[i]*w);
@@ -115,8 +116,8 @@ function referenceRows(dex,teams){
  const rows=[];for(const t of teams){const ctx=teamSpeedContext(t.publicRoster||t.sets.map(s=>publicBuild(s,dex)));for(const s of t.sets){const b=publicBuild(s,dex);rows.push({build:b,context:ctx,features:features(dex,b,ctx),sp:s.evs.spe,weight:1/counts.get(fullBuildKey(s,dex))});}}
  return rows;
 }
-export function buildPriorDatabase({dex,teams,legalSpecies,config={}}){
- const cfg={...DEFAULT_PRIOR_CONFIG,...config};if(!(cfg.floor>0&&cfg.floor<1)||!['speciesStrength','natureStrength','buildStrength','cacheLimit'].every(k=>Number.isFinite(cfg[k])&&cfg[k]>0)||!Number.isInteger(cfg.cacheLimit))throw Error('Invalid prior config');
+export function buildPriorDatabase({dex,teams,legalSpecies,config={},ladder={profiles:{},metadata:null}}){
+ const cfg={...DEFAULT_PRIOR_CONFIG,...config};if(!(cfg.floor>0&&cfg.floor<1)||!['speciesStrength','natureStrength','buildStrength','cacheLimit'].every(k=>Number.isFinite(cfg[k])&&cfg[k]>0)||!Number.isInteger(cfg.cacheLimit)||!Number.isFinite(cfg.ladderWeight)||cfg.ladderWeight<0||cfg.ladderWeight>1)throw Error('Invalid prior config');
  const rows=referenceRows(dex,teams),index={},freq={};for(const r of rows){(index[r.build.species]??=[]).push(r);freq[r.build.species]=(freq[r.build.species]||0)+r.weight;}
  const tiers=[];for(const [species,n] of Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,24)){const s=dex.species.get(species);if(!s.baseStats)continue;for(const m of [100,110])tiers.push({species,speed:Math.floor((s.baseStats.spe+52)*m/100),weight:Math.sqrt(n)});}
  const profiles={},aliases={};const empty=teamSpeedContext([]);
@@ -124,10 +125,11 @@ export function buildPriorDatabase({dex,teams,legalSpecies,config={}}){
   if(!s?.exists||!Number.isFinite(s.baseStats?.spe))continue;const species=id(s.name||s.id);
   if(s.battleOnly||s.isMega){const parents=Array.isArray(s.battleOnly)?s.battleOnly:[s.battleOnly||s.changesFrom||s.baseSpecies];aliases[species]=parents.filter(Boolean).map(id);continue;}
   const r=index[species]||[],counts=hist(r),base=rulePrior(dex,publicBuild({species}),empty,tiers),speciesPrior=smooth(counts,base,cfg.speciesStrength);
-  const nature={};for(const n of ['plus','neutral','minus']){const nr=r.filter(x=>x.features.nature===n),c=hist(nr);nature[n]={count:nr.length,effectiveCount:sum(c),counts:c,prior:mix(smooth(c,speciesPrior,cfg.natureStrength),uniform(),cfg.floor)};}
-  profiles[species]={species:s.name,baseSpeed:s.baseStats.spe,count:r.length,effectiveCount:sum(counts),counts,source:r.length?'empirical-smoothed':'rule-fallback',prior:mix(speciesPrior,uniform(),cfg.floor),nature};
+  const l=cfg.ladderWeight>0?ladder.profiles[species]:null,oldMarginal=mix(speciesPrior,uniform(),cfg.floor),anchored=l?mix(ladderAnchor(speciesPrior,l,cfg.ladderWeight),uniform(),cfg.floor):oldMarginal,ratio=l?ladderRatio(oldMarginal,anchored):null;
+  const nature={};for(const n of ['plus','neutral','minus']){const nr=r.filter(x=>x.features.nature===n),c=hist(nr);nature[n]={count:nr.length,effectiveCount:sum(c),counts:c,prior:mix(shiftLadderContext(smooth(c,speciesPrior,cfg.natureStrength),ratio),uniform(),cfg.floor)};}
+  profiles[species]={species:s.name,baseSpeed:s.baseStats.spe,count:r.length,effectiveCount:sum(counts),counts,source:l?'ladder-anchored':r.length?'empirical-smoothed':'rule-fallback',prior:anchored,nature,...(l?{ladder:{rank:l.rank,listedMass:l.listedMass,unlistedMass:l.unlistedMass,ratio}}:{})};
  }
- return {revision:PRIOR_REVISION,config:cfg,teamCount:teams.length,setCount:rows.length,effectiveCount:sum(rows.map(r=>r.weight)),tiers,profiles,aliases,index};
+ return {revision:PRIOR_REVISION,config:cfg,teamCount:teams.length,setCount:rows.length,effectiveCount:sum(rows.map(r=>r.weight)),tiers,profiles,aliases,index,ladder:ladder.metadata};
 }
 export function createSpeedPriorModel({dex,database}){
  const {config:cfg,profiles,index,tiers}=database,cache=new Map(),metrics={hits:0,misses:0,evictions:0};
@@ -138,7 +140,7 @@ export function createSpeedPriorModel({dex,database}){
   const nr=rows.filter(r=>r.features.nature===f.nature),nature=p?.nature[f.nature]?.prior||species;
   const conditioned=smooth(p?.counts||SP.map(()=>0),rule,cfg.speciesStrength),contextBase=f.nature==='unknown'?conditioned:smooth(hist(nr),conditioned,cfg.natureStrength);
   const weighted=rows.map(r=>({...r,weight:r.weight*similarity(b,r.build,f,r.features,ctx,r.context)})),c=hist(weighted),build=smooth(c,contextBase,cfg.buildStrength);
-  return Object.freeze({public:Object.freeze({...b,moves:Object.freeze([...b.moves])}),count:rows.length,effectiveCount:p?.effectiveCount||0,natureCount:nr.length,similarityMass:sum(c),features:Object.freeze(f),distributions:Object.freeze({uniform:Object.freeze(uniform()),rule:Object.freeze(floor(rule)),species:Object.freeze([...species]),nature:Object.freeze([...nature]),build:Object.freeze(floor(build))})});
+  return Object.freeze({public:Object.freeze({...b,moves:Object.freeze([...b.moves])}),count:rows.length,effectiveCount:p?.effectiveCount||0,natureCount:nr.length,similarityMass:sum(c),...(p?.ladder?{ladder:{rank:p.ladder.rank,listedMass:p.ladder.listedMass,unlistedMass:p.ladder.unlistedMass}}:{}),features:Object.freeze(f),distributions:Object.freeze({uniform:Object.freeze(uniform()),rule:Object.freeze(floor(rule)),species:Object.freeze([...species]),nature:Object.freeze([...nature]),build:Object.freeze(floor(shiftLadderContext(build,p?.ladder?.ratio)))})});
  }
  function getTeam(view){
   const mode=view.sheetMode||'open';if(mode==='full')return Object.freeze({});

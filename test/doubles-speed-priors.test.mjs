@@ -55,3 +55,28 @@ test('speed benchmark samples disjoint seeded groups and plays only cross-group 
  const pairs=new Map();for(const x of blocks){assert.ok(x.a>=0&&x.a<10&&x.b>=10&&x.b<20);const key=x.a+':'+x.b;pairs.set(key,(pairs.get(key)||0)+1);}
  assert.equal(pairs.size,100);assert.ok([...pairs.values()].every(n=>n===2));
 });
+
+import {auditLadderSpreads,ladderAnchor,ladderRatio,shiftLadderContext} from '../src/ai/doubles-speed-ladder.mjs';
+const ladderFixture={schema:'ladder-spreads-v1',regulation:'M-A',expectedPokemon:213,extractedPokemon:1,status:'partial',pokemon:[{rank:1,name:'Sneasler',listedMassPct:82.2,speedListedMassPct:Array.from({length:33},(_,i)=>i===32?80:i===15?2.2:0),spreads:[{usagePct:80,sp:{hp:2,atk:32,def:0,spa:0,spd:0,spe:32}},{usagePct:2.2,sp:{hp:20,atk:0,def:31,spa:0,spd:0,spe:15}}]}]};
+test('ladder preserves missing mass; never treats top spreads as a complete histogram',()=>{
+ const l=auditLadderSpreads({dex,archive:ladderFixture}).profiles.sneasler,u=Array(33).fill(1/33),a=ladderAnchor(u,l,.5);
+ approx(l.listedMass,.822);approx(l.unlistedMass,.178);approx(a[32],.4+.589/33);approx(a[0],.589/33);approx(a.reduce((s,x)=>s+x,0),1);
+ assert.equal(ladderAnchor(u,l,0),u);assert.equal(ladderAnchor(u,null,.5),u);
+ const ratio=ladderRatio(u,a);assert.ok(ratio.every(x=>x>=1/3&&x<=3));approx(shiftLadderContext(u,ratio).reduce((s,x)=>s+x,0),1);
+});
+test('ladder correction retains conditional differences, positive support, and unchanged uncovered and rule predictions',()=>{
+ const ladder=auditLadderSpreads({dex,archive:ladderFixture}),withLadder=createSpeedPriorModel({dex,database:buildPriorDatabase({dex,teams:sample,ladder})}),old=model(sample);
+ const v=view([sn,inc]),a=withLadder.getTeam(v),b=old.getTeam(v);
+ assert.deepEqual(a.incineroar,b.incineroar);assert.deepEqual(a.sneasler.distributions.rule,b.sneasler.distributions.rule);
+ assert.ok(a.sneasler.distributions.species[32]>b.sneasler.distributions.species[32]);
+ for(const d of Object.values(a.sneasler.distributions)){approx(d.reduce((n,x)=>n+x,0),1);assert.ok(d.every(x=>x>=.1/33-1e-12));}
+ const alternative=withLadder.getTeam(view([set('Sneasler',0,'Brave','Iron Ball')])).sneasler;
+ assert.deepEqual(a.sneasler.distributions.species,alternative.distributions.species);assert.notDeepEqual(a.sneasler.distributions.build,alternative.distributions.build);
+ const disabled=createSpeedPriorModel({dex,database:buildPriorDatabase({dex,teams:sample,ladder,config:{ladderWeight:0}})});
+ assert.deepEqual(disabled.getTeam(v),b);
+ assert.deepEqual(reweightSpeedBoard(board([15,32]),a).opponent[0].base.candidates.map(c=>c.sp),[15,32]);
+});
+test('ambiguous form is excluded, malformed ladder mass fails loudly',()=>{
+ const x=structuredClone(ladderFixture);x.pokemon[0].name='Floette';const a=auditLadderSpreads({dex,archive:x});assert.equal(a.metadata.usablePokemon,0);assert.equal(a.metadata.excluded[0].reason,'ambiguous-form');
+ x.pokemon[0].listedMassPct=100;assert.throws(()=>auditLadderSpreads({dex,archive:x}),/Invalid ladder mass/);
+});

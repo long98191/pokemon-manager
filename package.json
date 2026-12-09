@@ -1,6 +1,6 @@
 {
   "name": "pokemon-manager-mvp",
-  "version": "0.2.0-beta.2-alpha.6.5.3.3.4",
+  "version": "0.2.0-beta.2-alpha.6.5.3.3.5",
   "private": true,
   "type": "module",
   "engines": {
@@ -29,7 +29,8 @@
     "benchmark:speed-priors": "node scripts/benchmark-speed-priors.mjs",
     "benchmark:speed-priors-battles": "node scripts/benchmark-speed.mjs --priors --no-v1",
     "audit:speed-team-import": "node scripts/audit-speed-team-import.mjs",
-    "benchmark:speed-performance": "node scripts/benchmark-speed.mjs --priors --no-v1 --compare-v22"
+    "benchmark:speed-performance": "node scripts/benchmark-speed.mjs --priors --no-v1 --compare-v22",
+    "benchmark:speed-ladder": "node scripts/benchmark-speed.mjs --priors --no-v1 --compare-ladder"
   },
   "dependencies": {
     "@pkmn/sim": "0.11.0",
