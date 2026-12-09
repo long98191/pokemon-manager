@@ -98,7 +98,7 @@ function referenceRows(dex,teams){
  return rows;
 }
 export function buildPriorDatabase({dex,teams,legalSpecies,config={}}){
- const cfg={...DEFAULT_PRIOR_CONFIG,...config};if(!(cfg.floor>0&&cfg.floor<1)||!['speciesStrength','natureStrength','buildStrength','cacheLimit'].every(k=>Number.isFinite(cfg[k])&&cfg[k]>0))throw Error('Invalid prior config');
+ const cfg={...DEFAULT_PRIOR_CONFIG,...config};if(!(cfg.floor>0&&cfg.floor<1)||!['speciesStrength','natureStrength','buildStrength','cacheLimit'].every(k=>Number.isFinite(cfg[k])&&cfg[k]>0)||!Number.isInteger(cfg.cacheLimit))throw Error('Invalid prior config');
  const rows=referenceRows(dex,teams),index={},freq={};for(const r of rows){(index[r.build.species]??=[]).push(r);freq[r.build.species]=(freq[r.build.species]||0)+r.weight;}
  const tiers=[];for(const [species,n] of Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,24)){const s=dex.species.get(species);if(!s.baseStats)continue;for(const m of [100,110])tiers.push({species,speed:Math.floor((s.baseStats.spe+52)*m/100),weight:Math.sqrt(n)});}
  const profiles={},aliases={};const empty=teamSpeedContext([]);

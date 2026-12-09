@@ -10,7 +10,7 @@ import {DoublesObservation} from './doubles-observation.mjs';
 import {doublesActions,trappedSlotsFromError,knownShadowTagTrap} from './doubles-requests.mjs';
 import {battlerProfileFor} from '../ai/battler-profile.mjs';
 import {chooseDoubles} from '../ai/doubles-agent.mjs';
-export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeoutMs=30000,agents={},diagnostics=false,tuningByPlayer={},previewByPlayer={},fixedPreview={},onBenchmarkDecision,onChoiceRejection,onBenchmarkSpeedReference,sheetMode=process.env.POKEMON_TEAM_SHEET||'open'}){
+export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeoutMs=30000,agents={},diagnostics=false,tuningByPlayer={},previewByPlayer={},fixedPreview={},onBenchmarkDecision,onBenchmarkPreview,onChoiceRejection,onBenchmarkSpeedReference,sheetMode=process.env.POKEMON_TEAM_SHEET||'open'}){
  const started=performance.now(),players=[a,b],sides=['p1','p2'],packed=players.map(p=>showdownValidate(p.team,DEVELOPMENT_FORMAT)),sets=packed.map(p=>ChampionsTeams.unpack(p));
  sheetMode=resolveSheetMode(sheetMode);
  const sheets=sets.map(s=>publicSheet(s,sheetMode));
@@ -53,6 +53,7 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  stats.decisionTimes.push(ms);pstat.decisionTimes.push(ms);
  if(selected?.slots)pstat.selection={id:choice,slots:selected.slots,species:selected.slots.map(j=>view.own[j]?.species)};
  for(const p of selected?.parts||[]){if(p.kind==='switch')pstat[view.forced?'forcedSwitches':'voluntarySwitches']++;if(p.mega)pstat.mega++;if(p.kind==='move'){const m=championsDex.moves.get(p.move);if(['protect','detect','spikyshield','kingsshield','banefulbunker','silktrap','burningbulwark'].includes(m.id))pstat.protects++;if(m.heal)pstat.recovery++;if(m.category!=='Status')pstat.attacks++;}}
+ if(onBenchmarkPreview&&view.phase==='preview')onBenchmarkPreview({playerId:player.id,view,sheet:sheets[1-i]});
  if(onBenchmarkDecision&&view.phase!=='preview')onBenchmarkDecision({playerId:player.id,side,view,actions,sets:sets[i],history,profile,decision:d,selected,ms,trapSlots,requestFlags:(req.active||[]).map(a=>({trapped:!!a?.trapped,maybeTrapped:!!a?.maybeTrapped}))});
  // Diagnostic-only truth, after the chooser returns. Never attach to view,
  // history, profile, estimator or any production decision input.
