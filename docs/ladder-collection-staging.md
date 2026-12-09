@@ -9,3 +9,7 @@
 ## Hydrapple and page 8
 
 Hydrapple restored from user table. All page 8 tables transcribed and checked for legal SP, unique rows and original mass. 160 ranks, 1,600 spreads. No release.
+
+## Page 9
+
+All 20 tables transcribed and checked for legal SP, unique rows and original mass. 180 ranks, 1,800 spreads. No release.
