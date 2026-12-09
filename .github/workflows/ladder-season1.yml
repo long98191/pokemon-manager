@@ -1,0 +1,33 @@
+name: Archive M-A ladder stat spreads
+on:
+  push:
+    branches: [data/ladder-ma-season1]
+    paths: ['.github/workflows/ladder-season1.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/data/ladder-ma-season1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install beautifulsoup4
+      - run: python scripts/scrape-ladder-season1.py
+      - name: Save validated archive
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/competitive/reg-ma/ladder-season1-spreads.json data/competitive/reg-ma/ladder-season1-spreads.csv
+          if ! git diff --cached --quiet; then
+            git commit -m 'Archive 213 published M-A ladder stat spread distributions'
+            git push origin HEAD:refs/heads/data/ladder-ma-season1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ladder-season1-spreads
+          path: data/competitive/reg-ma/ladder-season1-spreads.*
