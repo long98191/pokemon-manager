@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.5.3.4.3
+- Weighted tactical order classes, probability-moment fitting, duplicate tie compression and role-diverse beam.
+- Observer-local public evidence extraction cache, order fidelity metrics and multi-phase frozen benchmarks; retain v42 baseline.
+- Acceptance targets pending simulator measurement.
+
 ### Alpha.6.5.3.4.2
 - Integrate attribute-dependent Speed cognition into the live sequential chooser with bounded weighted hypotheses, dynamic effective Speed, and a selectable legacy Speed baseline.
 - Preserve existing response and utility coefficients, global scenario cap, and preview behavior. Add action-level diagnostics, independent BK CLI overrides, and focused scenario tests. Authentic validation and calibration pending.

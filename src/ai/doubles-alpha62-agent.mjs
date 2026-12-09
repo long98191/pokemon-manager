@@ -1,3 +1,4 @@
+import {buildActionSpeedContext as buildV42,actionSpeedScenarios as scenariosV42} from './doubles-speed-action-v42.mjs';
 import {buildActionSpeedContext,actionSpeedScenarios} from './doubles-speed-action.mjs';
 import {targetOf,reserveCandidates,fakeOutEligible,estimatedPP,supportEffect,canTaunt} from './doubles-effectiveness.mjs';
 import {effectiveItem,effectiveAbility,megaForm,speedEstimate,inferredSpread,championsStats} from './doubles-knowledge.mjs';
@@ -129,13 +130,26 @@ export function selectBeam(rows,cap){
  for(const x of sorted){const family=x.events.map(e=>e.kind==='attack'?(e.spread?'spread':'attack')+':'+(e.part?.targetLoc??0):e.kind).join('|');if(!families.has(family)){families.add(family);add(x);}if(out.length>=cap)break;}
  for(const x of sorted)add(x);return out;
 }
+// Tactical coverage without final-score bonuses.
+export function selectCalibratedBeam(rows,cap){
+ const sorted=[...rows].sort((a,b)=>b.cheap-a.cheap||a.a.id.localeCompare(b.a.id)),out=[],seen=new Set(),add=x=>{if(x&&!seen.has(x.a.id)&&out.length<cap){out.push(x);seen.add(x.a.id);}};
+ const attack=e=>e?.kind==='attack'&&!e.invalid&&e.move!=='fakeout';
+ const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||['taunt','fakeout'].includes(e.move)&&!e.invalid:false;
+ for(const x of sorted.slice(0,Math.max(1,Math.floor(cap*.48))))add(x);
+ const queues=[];for(const kind of ['protect','switch','control','interrupt'])for(const slot of [0,1]){
+  const keys=new Set(),q=[];for(const x of sorted){const a=x.events[slot]||{},b=x.events[1-slot];if(!category(a,kind)||!attack(b))continue;const k=[b.part?.targetLoc??0,b.spread,!!a.megaMon,!!b.megaMon,a.kind==='switch'?a.replacement?.id:''].join(':');if(!keys.has(k)){keys.add(k);q.push(x);}}queues.push(q);
+ }
+ queues.push(sorted.filter(x=>x.events.length===2&&x.events.every(attack)&&x.events[0].part?.targetLoc>0&&x.events[0].part.targetLoc===x.events[1].part?.targetLoc));
+ for(let round=0;round<2;round++)for(const q of queues)add(q.find(x=>!seen.has(x.a.id)));
+ for(const x of selectBeam(sorted,cap))add(x);for(const x of sorted)add(x);return out;
+}
 function potential(remaining,dex){
  const foes=remaining.slice(2).filter(x=>x.alive>.001),own=remaining.slice(0,2).filter(x=>x.alive>.001);
  if(!foes.length||!own.length)return 0;
  const matchup=(a,b)=>a.reduce((n,x)=>n+x.alive*Math.max(0,...b.map(y=>Math.max(0,...(x.p.types||[]).map(t=>typeMult(dex,t,y.p)))*y.alive)),0);
  return (matchup(own,foes)-matchup(foes,own))*.08+(own.reduce((n,x)=>n+x.hp,0)-foes.reduce((n,x)=>n+x.hp,0))*.15;
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,legacySpeed=true,priorModel}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,legacySpeed=true,priorModel,speedV42=false,evidenceCache}){
  const c=alpha5Config(profile,resolveAlpha6Tuning(tuning)),weights=alpha5Weights(c);
  if(view.phase==='preview')return preview({view,actions,sets,dex,c,r,diagnostics,profile});
  const valid=actions.filter(a=>a.parts);if(!valid.length)return {actionId:actions[0].id,metrics:{...est.metrics(),expanded:actions.length,retained:1,responses:0,evaluated:0,scenarios:0}};
@@ -145,7 +159,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  for(const i of [0,1]){const x=z[i].x,y=z[1-i].x;if(events[1-i].kind==='protect')cheap+=x.allyDamage*.7;if(events[i].kind==='helpinghand'&&y.targets.length)cheap+=.2*y.targets.reduce((n,t)=>n+t.damage,0);}
  for(const i of [0,1]){const d=z[0].x.targets.find(t=>t.i===i),e=z[1].x.targets.find(t=>t.i===i);if(d&&e){const h=monHP(view.activeOpp[i]);cheap-=Math.max(0,d.damage+e.damage-h);if(d.damage<h&&e.damage<h&&d.damage+e.damage>=h)cheap+=.3;}}
  return {a,events,cheap};});
- const beam=selectBeam(rows,benchmarkExhaustive?rows.length:Math.min(c.beam,rows.length)),pred=view.forced?[[],[]]:predict(view,dex,est,c,last,sets),speedContext=!legacySpeed&&!view.forced?buildActionSpeedContext({dex,view,sets,profile,priorModel}):null,scenarios=view.forced?[{events:[],weight:1,variant:0,tieOrder:0,pair:0}]:speedContext?actionSpeedScenarios(pred,c,speedContext):jointScenarios(pred,c,view.sheetMode==='full');
+ const beam=(legacySpeed||speedV42?selectBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(c.beam,rows.length)),pred=view.forced?[[],[]]:predict(view,dex,est,c,last,sets),speedContext=!legacySpeed&&!view.forced?(speedV42?buildV42:buildActionSpeedContext)({dex,view,sets,profile,priorModel,evidenceCache}):null,scenarios=view.forced?[{events:[],weight:1,variant:0,tieOrder:0,pair:0}]:speedContext?(speedV42?scenariosV42:actionSpeedScenarios)(pred,c,speedContext):jointScenarios(pred,c,view.sheetMode==='full');
  const enrich=p=>{if(!p)return p;const inf=inferredSpread(dex,p,sets);return {...p,stats:championsStats(dex,p.species,inf.sp,inf.nature),max:championsStats(dex,p.species,inf.sp,inf.nature).hp};};
  const reserves=[reserveCandidates(view,0),reserveCandidates(view,1).map(enrich)],board=[view.activeOwn,view.activeOpp.map(enrich)],trickRoom=!!(view.field.conditions['Trick Room']||view.field.conditions.TrickRoom);
  const damage=(p,q,e,targetSide,context)=>est.damage(p,q,dex.moves.get(e.move),e.side===1,targetSide===e.side,context);
@@ -162,5 +176,5 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
   return {actionId:a.id,label:a.label,score,noise,finalScore:score+noise,components,features:avg,cheap,...(diagnostics?{samples}:{})};
  }).sort((a,b)=>b.finalScore-a.finalScore||a.actionId.localeCompare(b.actionId));
  const best=scored[0],rawBest=[...scored].sort((a,b)=>b.score-a.score||a.actionId.localeCompare(b.actionId))[0];
- return {actionId:best.actionId,metrics:{...est.metrics(),expanded:actions.length,retained:beam.length,responses:pred.reduce((n,x)=>n+x.length,0),evaluated:beam.length,scenarios:beam.length*scenarios.length,noiseChanged:Number(best.actionId!==rawBest.actionId),stalled:Number(stalled)},...(diagnostics?{profile,config:c,weights,predictions:pred,actionSpeed:speedContext?{revision:speedContext.revision,config:speedContext.config,comparisons:speedContext.comparisons,recognized:speedContext.recognized,contradictions:speedContext.contradictions,applicationErrors:speedContext.applicationErrors,fallbacks:[...speedContext.fallbacks],constructionMs:speedContext.constructionMs,scenarioCount:scenarios.length}:null,speedEstimates:board.map((mons,side)=>mons.map(p=>p?[-1,0,1].map(v=>speedEstimate(dex,p,side,sets,v,view.field,side===0?view.ownSideConditions:view.opponent.sideConditions)):null)),history:{stagnant:history.stagnant,repeats:history.repeats},calculatorFailures:est.failures||[],deterministicBest:rawBest.actionId,candidates:benchmarkExhaustive?scored:scored.slice(0,12),...(benchmarkCaptureDamage?{damageSamples:est.damageSamples||[]}: {})}:{})};
+ return {actionId:best.actionId,metrics:{...est.metrics(),expanded:actions.length,retained:beam.length,responses:pred.reduce((n,x)=>n+x.length,0),evaluated:beam.length,scenarios:beam.length*scenarios.length,noiseChanged:Number(best.actionId!==rawBest.actionId),stalled:Number(stalled)},...(diagnostics?{profile,config:c,weights,predictions:pred,actionSpeed:speedContext?{revision:speedContext.revision,config:speedContext.config,comparisons:speedContext.comparisons,recognized:speedContext.recognized,contradictions:speedContext.contradictions,applicationErrors:speedContext.applicationErrors,fallbacks:[...speedContext.fallbacks],constructionMs:speedContext.constructionMs,compression:speedContext.compression,scenarioCount:scenarios.length}:null,speedEstimates:board.map((mons,side)=>mons.map(p=>p?[-1,0,1].map(v=>speedEstimate(dex,p,side,sets,v,view.field,side===0?view.ownSideConditions:view.opponent.sideConditions)):null)),history:{stagnant:history.stagnant,repeats:history.repeats},calculatorFailures:est.failures||[],deterministicBest:rawBest.actionId,beamActionIds:beam.map(x=>x.a.id),candidates:benchmarkExhaustive?scored:scored.slice(0,12),...(benchmarkCaptureDamage?{damageSamples:est.damageSamples||[]}: {})}:{})};
 }

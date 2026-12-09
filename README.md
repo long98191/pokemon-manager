@@ -296,3 +296,14 @@ Default attributes turn evaluation now uses Battle Knowledge Speed cognition onc
 Run `npm test` and `npm run test:showdown` first. Paired A/B smoke: `npm run benchmark:doubles -- --games 2 --a attributes --b attributes-speed-legacy --attributes-a 12 --attributes-b 12 --bk-a 12 --bk-b 12 --pick-a 1234 --pick-b 1234 --trace alpha65342-eye.json --out alpha65342-smoke.json`. Larger comparison: same command without trace, with --games 400. Repeat at BK 20 and use benchmark:attributes --attribute battleKnowledge --ratings 1,3,5,8,10,11,13,15,16,20 for isolated skill sweeps. Production priors use the committed archive; preset benchmark is not a new held-out replica-team study. Runtime/strength acceptance and full timing-specific controlled fixture coverage remain pending measured results.
 
 Held-out action benchmark: `npm run benchmark:speed-actions -- --teams-per-side 3 --seeds 1 --test-bk 12 --control-bk 12 --out alpha65342-actions.json` (36 games; use --teams-per-side 10 --seeds 1 for 400). For a quick four-game smoke use --teams-per-side 1 --eyes 1. Test BK 20 vs legacy BK 20, or use --control-policy attributes --test-bk 16 --control-bk 15 to isolate knowledge. The report includes held-out training counts, fixed selections, paired block scores, timing, fallbacks and frozen ratings/legacy/exhaustive eye tests. The existing shadow speed benchmark still generates games with the legacy ordering model.
+
+## Alpha.6.5.3.4.3: action evaluation calibration
+
+Weighted joint order classes replace equal-mass sampling; current cross-side order, possible Mega forms, Tailwind and one-stage shifts guide compression. Identical represented order outcomes coalesce. Role/slot tactical beam coverage uses unchanged final utility. The global scenario cap remains unchanged. Public ledger extraction caches are per observer; tier solving remains stateless. Select attributes-speed-v42 for the previous integration and attributes-speed-legacy for the pre-integration baseline.
+
+Run npm test and npm run test:showdown. Repeat the previous 36-game schedule:
+```sh
+npm run benchmark:speed-actions -- --teams-per-side 3 --seeds 1 --test-bk 12 --control-bk 12 --eyes 9 --mid-eyes 9 --late-eyes 9 --out alpha65343-actions36.json
+npm run benchmark:speed-actions -- --teams-per-side 3 --seeds 1 --test-bk 12 --control-bk 12 --control-policy attributes-speed-v42 --eyes 9 --mid-eyes 9 --late-eyes 9 --out alpha65343-v42.json
+```
+The report includes actual allocated order probabilities, cognition and joint moments, simulator references after choosing, and v42/current beam regret. Dynamic order signatures and indirect constraint mass remain approximate; late eyes depend on battles reaching turn 6. Runtime and calibration targets require measured validation.

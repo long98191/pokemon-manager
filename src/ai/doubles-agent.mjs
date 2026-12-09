@@ -64,12 +64,12 @@ function individual(a,view,est,sets=null){
  if(a.mega)util+=.04;
  return {score:targets.reduce((s,t)=>s+Math.min(hp(foes[t.i]),t.damage)+.4*t.ko,0)+util-allyDamage*.7,targets,allyDamage,utility:util};
 }
-export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,priorModel}){
+export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,priorModel,evidenceCache}){
  if(!actions.length)throw Error('No joint actions');
  if(policy==='champteams-static'&&view.phase!=='preview')return chooseChampTeamsStatic({view,actions,sets,dex,diagnostics});
- if(view.phase==='preview'&&['attributes','attributes-speed-legacy'].includes(policy))return chooseOpponentAwarePreview({view,actions,sets,dex,r,profile,diagnostics});
+ if(view.phase==='preview'&&['attributes','attributes-speed-legacy','attributes-speed-v42'].includes(policy))return chooseOpponentAwarePreview({view,actions,sets,dex,r,profile,diagnostics});
  if(view.phase==='preview'&&policy==='attributes-own-only')return chooseOwnPreview({actions,sets,dex,r,profile,diagnostics});
- if(policy==='attributes'||policy==='attributes-speed-legacy'||policy==='attributes-own-only'||policy==='attributes-preview-legacy')return chooseAlpha62({view,actions,sets,r,profile,dex,est:estimator(view,sets,3,benchmarkCaptureDamage),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,legacySpeed:policy==='attributes-speed-legacy',priorModel});
+ if(policy==='attributes'||policy==='attributes-speed-legacy'||policy==='attributes-speed-v42'||policy==='attributes-own-only'||policy==='attributes-preview-legacy')return chooseAlpha62({view,actions,sets,r,profile,dex,est:estimator(view,sets,3,benchmarkCaptureDamage),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,legacySpeed:policy==='attributes-speed-legacy',speedV42:policy==='attributes-speed-v42',priorModel,evidenceCache});
  if(policy==='attributes-v61')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
  if(policy==='attributes-v5')return chooseAlpha5({view,actions,sets,r,profile,dex,est:estimator(view,sets,true),individual,diagnostics,tuning,history});
  if(policy==='attributes-v4')return chooseAttributeDoubles({view,actions,sets,r,profile,dex,est:estimator(view,sets),individual,diagnostics});

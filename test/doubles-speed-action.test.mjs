@@ -58,3 +58,15 @@ test('actual sequential score: exact tie weights remain symmetric',()=>{
  const a=make('Garchomp','own',0,'a'),b=make('Garchomp','opp',0,'a'),r=evaluate(a,b,[atk(0),atk(1)]);
  assert.equal(r.ko,.5);assert.equal(r.lost,.5);
 });
+
+import {compressOrderClasses,orderMoment} from '../src/ai/doubles-speed-compression.mjs';
+import {selectCalibratedBeam} from '../src/ai/doubles-alpha62-agent.mjs';
+test('calibrated order classes preserve rare probability and coalesce duplicates',()=>{
+ const rows=[{vector:[1,0],weight:.05,pair:[100]},{vector:[1,0],weight:.05,pair:[101]},{vector:[0,0],weight:.9,pair:[140]}];const out=compressOrderClasses(rows,4);assert.equal(out.length,2);assert.ok(Math.abs(orderMoment(out,2)[0]-.1)<1e-12);
+});
+test('over-budget compression preserves deterministic comparisons and normalizes',()=>{
+ const rows=[{vector:[1,0,0],weight:.4},{vector:[1,1,0],weight:.3},{vector:[1,0,1],weight:.2},{vector:[1,1,1],weight:.1}];for(const cap of [1,2,3,4]){const out=compressOrderClasses(rows,cap,[12,1,1]);assert.ok(out.length<=cap);assert.ok(Math.abs(out.reduce((n,x)=>n+x.weight,0)-1)<1e-9);assert.ok(Math.abs(orderMoment(out,3)[0]-1)<1e-9);assert.ok(out.every(x=>rows.some(r=>r.vector===x.vector)));}
+});
+test('calibrated beam retains Protect and partner attack in both orientations',()=>{
+ const atk={kind:'attack',part:{targetLoc:1}},protect={kind:'protect'},rows=Array.from({length:40},(_,i)=>({a:{id:'attack'+i},events:[atk,atk],cheap:100-i}));rows.push({a:{id:'protect-left'},events:[protect,atk],cheap:-1},{a:{id:'protect-right'},events:[atk,protect],cheap:-2});const out=selectCalibratedBeam(rows,23);assert.equal(out.length,23);assert.ok(out.some(x=>x.a.id==='protect-left'));assert.ok(out.some(x=>x.a.id==='protect-right'));assert.equal(new Set(out.map(x=>x.a.id)).size,23);
+});

@@ -411,3 +411,16 @@ export function createHistoricalSpeedEngine({dex,maxEvents=2048}={}){
  // rebuilt per request. Drop the instance at battle end, or clear explicitly.
  return {observe,clear:reset,metrics,get last(){return last;}};
 }
+
+export function createSpeedEvidenceCache({dex,maxEvents=2048}={}){
+ let state=null;const metrics={contextHits:0,contextMisses:0};
+ return {extract({view,sets=[]}){
+  const events=view.battleEvents||[],inputs={perspective:view.perspective,mode:view.sheetMode||'open',sets,sheets:sheetEntries(view)};
+  if(events.length>maxEvents||!orderedEvents(events)){state=null;return extractSpeedEvidence({dex,view,sets});}
+  if(state&&(!isDeepStrictEqual(state.inputs,inputs)||!samePrefix(state.events,events)))state=null;
+  if(!state)state={inputs:structuredClone(inputs),events:[],index:new Map(),boards:new Map(),extracted:null,metrics};
+  const previous=state.events.length;if(state.extracted&&previous===events.length)return state.extracted;
+  state.events.push(...structuredClone(events.slice(previous)));indexEvents(state.events,state.index,previous);
+  state.extracted=freezeDeep(extract({dex,view,sets:state.inputs.sets},state));return state.extracted;
+ },metrics,clear(){state=null;}};
+}

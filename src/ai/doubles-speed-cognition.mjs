@@ -50,9 +50,9 @@ function heuristicComparisons(dex,baseline,mode){
 }
 // Public inputs only. One extraction shared by all requested ratings; one
 // solve per distinct historical tier. Never re-use higher-tier domains.
-export function observeBattleKnowledgeSpeed({dex,view,sets=[],priorTeam={},ratings=KNOWLEDGE_RATINGS,baseline}){
+export function observeBattleKnowledgeSpeed({dex,view,sets=[],priorTeam={},ratings=KNOWLEDGE_RATINGS,baseline,evidenceCache}){
  const configs=ratings.map(knowledgeSpeedConfig),original=baseline||observeSpeedBoard({dex,view,sets});
- const args={dex,view,sets,baseline:original},extracted=configs.some(c=>c.evidenceTier)?extractSpeedEvidence(args):null;
+ const args={dex,view,sets,baseline:original},extracted=configs.some(c=>c.evidenceTier)?(evidenceCache?evidenceCache.extract(args):extractSpeedEvidence(args)):null;
  const classified=extracted?.relations.map(r=>({id:r.id,kind:r.kind,minimum:evidenceRecognitionRating(r),turn:r.turn,raw:r.raw}))||[];
  const histories=new Map(),results={};
  for(const config of configs){
