@@ -42,3 +42,16 @@ test('Mega-form records join their registered species without inventing a base a
  assert.equal(m.getTeam(view([pasted])).charizardmegay.count,1);
  assert.equal(excludeEvaluationTeams([{title:'Mega',sets:[pasted]}],[{title:'Base',sets:[ch]}],realDex).excludedSets,1);
 });
+
+import {sampleSpeedTeams,crossSpeedBlocks} from '../scripts/speed-benchmark-schedule.mjs';
+test('speed benchmark samples disjoint seeded groups and plays only cross-group matchups',()=>{
+ const pool=Array.from({length:30},(_,i)=>({title:'Replica '+String(i).padStart(3,'0')}));
+ const a=sampleSpeedTeams(pool,10,2027),b=sampleSpeedTeams([...pool].reverse(),10,2027);
+ assert.deepEqual(a,b);assert.notDeepEqual(a,sampleSpeedTeams(pool,10,2028));
+ assert.equal(a.groupA.length,10);assert.equal(a.groupB.length,10);assert.equal(new Set([...a.groupA,...a.groupB].map(t=>t.title)).size,20);
+ assert.throws(()=>sampleSpeedTeams(pool,16,2027));
+ const blocks=crossSpeedBlocks(10,2,2027);assert.equal(blocks.length,200);assert.equal(blocks.length*2,400);
+ assert.equal(new Set(blocks.map(x=>x.seed)).size,200);assert.deepEqual(blocks,crossSpeedBlocks(10,2,2027));
+ const pairs=new Map();for(const x of blocks){assert.ok(x.a>=0&&x.a<10&&x.b>=10&&x.b<20);const key=x.a+':'+x.b;pairs.set(key,(pairs.get(key)||0)+1);}
+ assert.equal(pairs.size,100);assert.ok([...pairs.values()].every(n=>n===2));
+});
