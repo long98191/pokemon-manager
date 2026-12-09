@@ -133,3 +133,32 @@ test('persistent engine preserves Illusion safeguards, separates perspectives an
  assert.ok(tiny.metrics.oversizeFallbacks>0);assert.equal(tiny.metrics.peakBoards,0);
  const y=fixture();const before=engine.metrics.resets;eq22(engine.observe({view:y.view(),sets:y.sets}),observeV22({dex,view:y.view(),sets:y.sets}));assert.ok(engine.metrics.resets>before);
 });
+
+import {observeBattleKnowledgeSpeed,knowledgeSpeedConfig,evidenceRecognitionRating} from '../src/ai/doubles-speed-cognition.mjs';
+test('knowledge progression: ignore, base stats, simple evidence, full history at 16',()=>{
+ const x=fixture();x.add('|turn|1','|move|p2a: Sneasler|Tackle|p1a: Charizard','|move|p1a: Charizard|Tackle|p2a: Sneasler','|turn|2');
+ const view=x.view(),before=JSON.stringify(view),r=observeBattleKnowledgeSpeed({dex,view,sets:x.sets,ratings:[1,2,3,4,5,8,11,13,15,16,20]}).results;
+ assert.equal(JSON.stringify(view),before);
+ for(const k of [1,2]){assert.equal(r[k].board,null);assert.equal(r[k].comparisons[0].firstProbability,.5);}
+ for(const k of [3,4]){assert.equal(r[k].board,null);assert.equal(r[k].comparisons[0].firstProbability,.25);assert.equal(r[k].comparisons[0].deterministic,false);}
+ assert.equal(r[4].recognized.length,0);assert.equal(r[5].recognized.length,1);assert.equal(r[5].board.opponent[0].base.candidates.length,6);
+ assert.deepEqual(r[16].board.opponent,x.run().board.opponent);assert.deepEqual(r[20].board.opponent,x.run().board.opponent);
+ for(let k=5;k<=20;k++){const w=Object.values(knowledgeSpeedConfig(k).weights);assert.ok(w.every(x=>x>=0));assert.ok(Math.abs(w.reduce((a,b)=>a+b,0)-1)<1e-12);}
+ assert.equal(knowledgeSpeedConfig(16).evidenceTier,16);assert.equal(knowledgeSpeedConfig(20).weights.build,1);
+});
+test('complex post-dispatch deduction is unavailable until 16; stable Trick Room begins at 8',()=>{
+ const x=fixture();x.add('|turn|1','|move|p2a: Sneasler|Tackle|p1a: Charizard','|-boost|p1a: Charizard|spe|1','|move|p1a: Charizard|Tackle|p2a: Sneasler');
+ const r=observeBattleKnowledgeSpeed({dex,view:x.view(),sets:x.sets,ratings:[5,8,15,16,20]}).results;
+ assert.equal(r[15].recognized.length,0);assert.equal(r[15].board.opponent[0].base.candidates.length,33);assert.equal(r[16].recognized.length,1);assert.equal(r[16].board.opponent[0].base.candidates.length,6);
+ const y=fixture();y.add('|-fieldstart|move: Trick Room','|turn|1','|move|p2a: Sneasler|Tackle|p1a: Charizard','|move|p1a: Charizard|Tackle|p2a: Sneasler');
+ const z=observeBattleKnowledgeSpeed({dex,view:y.view(),sets:y.sets,ratings:[5,8,16]}).results;
+ assert.equal(z[5].recognized.length,0);assert.equal(z[8].recognized.length,1);assert.equal(z[8].board.opponent[0].base.candidates.at(-1).speed,167);
+ assert.equal(evidenceRecognitionRating({kind:'opening-intimidate'}),11);assert.equal(evidenceRecognitionRating({kind:'residual-order'}),13);assert.equal(evidenceRecognitionRating({kind:'future-validated'}),16);
+});
+test('unrecognized edges cannot propagate through recognized historical constraints',()=>{
+ const first={...rel('A','B',ds(),ds(),false,1),kind:'move-order',earlierSpecies:'A',earlierRegistered:'A',laterSpecies:'B',laterRegistered:'B'};
+ const second={...rel('B','C',ds(),exact(3),false,2),kind:'residual-order'};
+ const low=solveSpeedConstraints([first,second].filter(r=>evidenceRecognitionRating(r)<=5));
+ const high=solveSpeedConstraints([first,second].filter(r=>evidenceRecognitionRating(r)<=16));
+ assert.equal(low.domains.get('A').length,3);assert.deepEqual(high.domains.get('A').map(c=>c.sp),[3]);assert.equal(low.domains.has('C'),false);
+});
