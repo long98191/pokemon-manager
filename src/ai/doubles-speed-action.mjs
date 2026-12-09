@@ -80,25 +80,32 @@ export function buildActionSpeedContext({dex,view,sets,profile,priorModel,eviden
    return [mon,megaForm(dex,mon,{mega:true},sets,i<2?0:1)].filter(Boolean).map(q=>({base:dex.species.get(q.species).baseStats?.spe,context:speedModifierContext({dex,pokemon:q,side,mode,field:view.field,conditions,board:publicBoard.map(x=>x.pokemon===mon?{pokemon:q,side}:x),events:view.battleEvents})}));});
   const values=(i,c)=>variants[i]?.map(f=>{const raw=c&&Number.isInteger(c.sp)&&[90,100,110].includes(c.nature)?Math.floor((f.base+20+c.sp)*c.nature/100):c?.speed??f.base;return [effectiveSpeed(raw,f.context),effectiveSpeed(raw,{...f.context,stage:Math.max(-6,f.context.stage-1)}),effectiveSpeed(raw,{...f.context,stage:Math.min(6,f.context.stage+1)})];})||[];
   const ownV=[0,1].map(i=>values(i,own[i]?.base.candidates[0])),oppV=candidates.map((cs,i)=>cs.map(c=>values(i+2,c))),room=result.board.trickRoom,comparisons=result.comparisons||[],importance=[];
-  function vectorFor(a,b,tieOrder){
-   const vs=[...ownV,oppV[0][a],oppV[1][b]],v=[];
-   const cmp=(x,y,i,j,w)=>{v.push(x===y?Number(tieOrder?i>j:i<j):Number(room?x<y:x>y));if(importance.length<v.length)importance.push(w);};
-   for(const q of comparisons)cmp(vs[q.ownSlot][0][0],vs[q.opponentSlot+2][0][0],q.ownSlot,q.opponentSlot+2,16);
-   for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)for(const x of vs[i])for(const y of vs[j]){
-    cmp(x[0],y[0],i,j,4);cmp(x[0]*2,y[0],i,j,1);cmp(x[0],y[0]*2,i,j,1);cmp(x[1],y[0],i,j,1);cmp(x[0],y[1],i,j,1);cmp(x[2],y[0],i,j,1);cmp(x[0],y[2],i,j,1);}
-   return v;
+  // Reuse all cross-side and own-side feature strings across the Cartesian
+  // product. Only the opponent/opponent comparisons depend on both candidates.
+  function feature(x,y,i,j,tieOrder,w,weights){if(weights)weights.push(w);return x===y?(tieOrder?i>j:i<j)?'1':'0':(room?x<y:x>y)?'1':'0';}
+  function pairVector(xs,ys,i,j,tieOrder,weights){
+   let s='';const cmp=(x,y,w)=>{s+=feature(x,y,i,j,tieOrder,w,weights);};
+   for(const x of xs)for(const y of ys){cmp(x[0],y[0],4);cmp(x[0]*2,y[0],1);cmp(x[0],y[0]*2,1);cmp(x[1],y[0],1);cmp(x[0],y[1],1);cmp(x[2],y[0],1);cmp(x[0],y[2],1);}return s;
+  }
+  for(const c of comparisons)importance.push(16);
+  for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)pairVector(i<2?ownV[i]:oppV[i-2][0],j<2?ownV[j]:oppV[j-2][0],i,j,0,importance);
+  const ownPairs=[0,1].map(t=>pairVector(ownV[0],ownV[1],0,1,t));
+  const cross=[0,1].map(t=>[0,1].map(i=>[0,1].map(j=>oppV[j].map(v=>({current:ownV[i].length&&v.length?feature(ownV[i][0][0],v[0][0],i,j+2,t,16):'',dynamic:pairVector(ownV[i],v,i,j+2,t)})))));
+  function signatureFor(a,b,t){
+   const indexes=[a,b],cs=cross[t];
+   return comparisons.map(q=>cs[q.ownSlot][q.opponentSlot][indexes[q.opponentSlot]].current).join('')+ownPairs[t]+cs[0][0][a].dynamic+cs[0][1][b].dynamic+cs[1][0][a].dynamic+cs[1][1][b].dynamic+pairVector(oppV[0][a],oppV[1][b],2,3,t);
   }
   const grouped=new Map();
   for(let a=0;a<candidates[0].length;a++)for(let b=0;b<candidates[1].length;b++){
    const pair=[candidates[0][a],candidates[1][b]],weight=(pair[0]?.probability??1)*(pair[1]?.probability??1);
    const fixed=relations.length?new Map(entries.flatMap((e,i)=>e?.observationId&&pair[i]&&pair[i].sp!=null?[[enemy+':'+e.observationId,pair[i]]]:[])):null;
    if(relations.some(r=>!relationOK(r,fixed.get(r.earlier),fixed.get(r.later))))continue;
-   for(const tieOrder of [0,1]){const vector=vectorFor(a,b,tieOrder),signature=vector.join(''),existing=grouped.get(signature);
+   for(const tieOrder of [0,1]){const signature=signatureFor(a,b,tieOrder),existing=grouped.get(signature);
     if(existing){existing.weight+=weight/2;if(relations.length&&existing.alternatives.length<64)existing.alternatives.push({pair,fixed,tieOrder});}
-    else grouped.set(signature,{pair,fixed,tieOrder,vector,signature,weight:weight/2,alternatives:[]});}
+    else grouped.set(signature,{pair,fixed,tieOrder,vector:Array.from(signature,Number),signature,weight:weight/2,alternatives:[]});}
   }
   rows=[...grouped.values()];
-  if(relations.length)rows=rows.flatMap(r=>{let completion=extendable(relations,r.fixed),chosen=r;if(!completion){for(const a of r.alternatives){completion=extendable(relations,a.fixed);if(completion){chosen={...r,...a};break;}}}if(!completion){fallbacks.add('unrepresented-constrained-stratum');return [];}return [{...chosen,completion}];});
+  if(relations.length){const memo=new Map(),complete=fixed=>{const k=[...fixed].map(([id,c])=>id+'='+key(c)).join('|');if(!memo.has(k))memo.set(k,extendable(relations,fixed));return memo.get(k);};rows=rows.flatMap(r=>{let completion=complete(r.fixed),chosen=r;if(!completion){for(const a of r.alternatives){completion=complete(a.fixed);if(completion){chosen={...r,...a};break;}}}if(!completion){fallbacks.add('unrepresented-constrained-stratum');return [];}return [{...chosen,completion}];});}
   rows=rows.map(({alternatives,...r})=>({...r,importance}));
  }
  const hypothesisCache=new Map();
@@ -144,7 +151,7 @@ export function buildActionSpeedContext({dex,view,sets,profile,priorModel,eviden
  return {revision:ACTION_SPEED_REVISION,config,mode,comparisons:result?.comparisons||[],recognized:result?.recognized||[],contradictions:result?.contradictions||[],applicationErrors:result?.applicationErrors||[],hypotheses,speed,fallbacks,rawMoment,constructionMs:performance.now()-start};
 }
 export function actionSpeedScenarios(responses,c,ctx){
- const pairs=[];for(const a of responses[0])for(const b of responses[1]){
+ const started=performance.now(),pairs=[];for(const a of responses[0])for(const b of responses[1]){
   if(a.kind==='switch'&&b.kind==='switch'&&a.replacement?.id===b.replacement?.id||a.megaMon&&b.megaMon)continue;
   pairs.push({events:[a,b],weight:a.weight*b.weight});
  }
@@ -162,5 +169,5 @@ export function actionSpeedScenarios(responses,c,ctx){
   const n=ctx.comparisons.length,m=orderMoment(final.map(s=>({...s.hypothesis,weight:s.weight})),ctx.rawMoment.length);
   ctx.compression={scenarioCount:final.length,responseCount:rs.length,comparisons:ctx.comparisons.map((c,i)=>({ownSlot:c.ownSlot,opponentSlot:c.opponentSlot,cognition:c.firstProbability,joint:ctx.rawMoment[i],compressed:m[i],unresolved:c.unresolved,deterministic:c.deterministic})),dynamicMAE:m.length>n?m.slice(n).reduce((s,x,i)=>s+Math.abs(x-ctx.rawMoment[n+i]),0)/(m.length-n):0};
  }
- return final;
+ ctx.hypothesisMs=performance.now()-started;return final;
 }
