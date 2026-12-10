@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.5.4.1.1
+- Correct Gen 0 move metadata and convolve multi-hit rolls into weighted total damage; retain accuracy and weighted KO evaluation. Add ordinary Choice Band/Specs stat compatibility for mechanical fixtures.
+- Supply target-count spread context and certain Helping Hand to calculator; retain legacy estimator for historical policies and frozen comparison.
+- Extend damage audit with paired baseline, uncertain KO thresholds, item/multi-hit cases and sampled sequential expectations. Build inference and attribute tuning unchanged.
+
 ### Alpha.6.5.4.1 (audit only)
 - Add a shadow damage-calculation audit of the production doubles estimator against pinned Champions engine HP changes, with full/open-sheet comparison and per-fixture roll, KO, fallback and cache diagnostics.
 - Add deterministic fixtures and report tooling, including spread, multi-hit, damage modifiers, survival and explicit skipped/unsupported observations. Existing chooser, attributes, runtime version and scoring remain unchanged pending audit results.

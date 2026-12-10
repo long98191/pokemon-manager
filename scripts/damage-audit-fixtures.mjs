@@ -3,6 +3,7 @@
 import {championsDex as dex,ChampionsStreams,ChampionsTeams} from '../src/teams/champions-engine.mjs';
 import {DEVELOPMENT_FORMAT} from '../src/teams/formats.mjs';
 import {publicSheet,championsStats} from '../src/ai/doubles-knowledge.mjs';
+import {simulateSequence} from '../src/ai/doubles-alpha62-sequence.mjs';
 import {estimator} from '../src/ai/doubles-agent.mjs';
 import {compareDamage,summarizeDamage,DAMAGE_AUDIT_REVISION} from './damage-audit-core.mjs';
 const set=(species,moves=['Splash'],extra={})=>({name:species,species,moves,ability:'Pressure',item:'',nature:'Serious',level:50,evs:{hp:32,atk:32,def:2},ivs:{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},...extra});
@@ -27,6 +28,15 @@ export const fixtures=[
  {id:'focus-sash',a:atk,b:set('Dragonite',['Splash'],{item:'Focus Sash',evs:{hp:2,atk:32,spe:32}}),boosts:{atk:6},survival:true},
  {id:'sturdy',a:atk,b:set('Dragonite',['Splash'],{ability:'Sturdy',evs:{hp:2,atk:32,spe:32}}),boosts:{atk:6},survival:true},
  {id:'helping-hand',a:atk,b:foe,help:true,external:true},
+ {id:'ko-edge-high',a:atk,b:foe,targetHP:43},
+ {id:'ko-edge-mid',a:atk,b:foe,targetHP:40},
+ {id:'ko-edge-low',a:atk,b:foe,targetHP:38},
+ {id:'choice-specs',a:{...spa,item:'Choice Specs'},b:special},
+ {id:'muscle-band',a:{...atk,item:'Muscle Band'},b:foe},
+ {id:'wise-glasses',a:{...spa,item:'Wise Glasses'},b:special},
+ {id:'variable-multi-hit',a:{...atk,moves:['Rock Blast']},b:special},
+ {id:'skill-link-multi-hit',a:{...atk,ability:'Skill Link',moves:['Rock Blast']},b:special},
+ {id:'triple-axel',a:{...atk,moves:['Triple Axel']},b:special},
  {id:'sitrus-berry',a:atk,b:{...foe,item:'Sitrus Berry'},targetHP:60,survival:true},
 ];
 const fill=xs=>[...xs,...['Talonflame','Rotom-Wash','Lucario','Weavile','Venusaur','Blastoise'].filter(s=>!xs.some(x=>x.species===s)).slice(0,6-xs.length).map(s=>set(s))];
@@ -50,13 +60,16 @@ export async function runDamageFixture(f,seed){
   if(f.targetHP)target.hp=Math.max(1,Math.round(target.maxhp*f.targetHP/100));
   const beforeHP=target.hp,maxHP=target.maxhp,move=dex.moves.get(a.moves[0]);
   assertFixture(move.exists,'missing move '+a.moves[0]);
-  const context={weather:f.weather||null,conditions:{}},side=f.screen==='reflect'?{Reflect:1}:f.screen==='lightscreen'?{'Light Screen':1}:{};
+  const context={weather:f.weather||null,conditions:{},...(f.spread?{spreadTargets:move.target==='allAdjacent'?3:2}: {})},side=f.screen==='reflect'?{Reflect:1}:f.screen==='lightscreen'?{'Light Screen':1}:{};
   const view={field:context,ownSideConditions:{},opponent:{sideConditions:side}};
   const own=mon(attacker,a),full=mon(target,f.b,publicSheet([f.b],'full')[0]),open=mon(target,f.b,publicSheet([f.b],'open')[0]);
   // Explicitly do not leak actual stats into ordinary open-sheet estimator.
   delete open.stats;delete open.max;
   const referenceStats=championsStats(dex,f.b.species,f.b.evs,f.b.nature);
   const e=estimator(view,teams[0],3,true),start=performance.now(),fullEstimate=e.damage(own,full,move),openEstimate=e.damage(own,open,move),repeat=e.damage(own,full,move),ms=performance.now()-start;
+  const rawMetrics=e.metrics(),rawFailures=[...e.failures];
+  const legacy=estimator(view,teams[0],3,false,true),legacyEstimate=legacy.damage(own,full,move),legacyOpenEstimate=legacy.damage(own,open,move);
+  const seq=f.survival||f.help?simulateSequence({board:[[own,mon(battle.sides[0].active[1],ally)],[full,null]],events:[...(f.help?[{side:0,slot:1,kind:'helpinghand',priority:5,move:'helpinghand'}]:[]),{side:0,slot:0,kind:'attack',move:move.id,targets:[{side:1,slot:0}]}],config:{precision:1},damageCorrections:true,field:context,sideConditions:[{},side],speed:p=>p?.stats?.spe||0,damage:(p,q,event,targetSide,ctx)=>e.damage(p,q,move,false,false,ctx)}):null;
   const cacheStable=repeat===fullEstimate;
   const from=battle.log.length;
   await stream.write('>p1 move 1'+(f.spread?'':' 1')+', move 1'+(f.help?' -1':'')+'\n>p2 move 1, move 1');
@@ -67,13 +80,13 @@ export async function runDamageFixture(f,seed){
   const residual=targetDamageLines.some(l=>l.includes('[from]')),healed=log.some(l=>l.startsWith('|-heal|p2a:'));
   const exclude=!executed?'not-executed':crit?'critical-hit':miss?'miss':f.survival?'sequence-survival-effect':f.external?'sequence-helping-hand':residual||healed?'other-hp-change':null;
   const eligible=!exclude&&afterHP<=beforeHP;
-  return {fixture:f.id,seed,move:move.id,attacker:a.species,target:f.b.species,beforeHP,afterHP,maxHP,executed,crit,miss,immune,exclude,log,fullEstimate,openEstimate,full:compareDamage({estimate:fullEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),open:compareDamage({estimate:openEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),calculator:e.metrics(),calculatorFailures:e.failures,cacheStable,calculatorMs:ms,statsCheck:{engineHP:maxHP,formulaHP:referenceStats.hp},targetDamageLines};
+  return {fixture:f.id,seed,move:move.id,attacker:a.species,target:f.b.species,beforeHP,afterHP,maxHP,executed,crit,miss,immune,exclude,log,fullEstimate,openEstimate,legacyEstimate,legacyOpenEstimate,legacyFull:compareDamage({estimate:legacyEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),legacyOpen:compareDamage({estimate:legacyOpenEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),sequence:seq?{expectedHP:seq.remaining[2].hp*maxHP,expectedAlive:seq.remaining[2].alive,actualHP:afterHP,actualAlive:Number(afterHP>0),eligible:executed&&!crit&&!miss,features:seq.features}:null,full:compareDamage({estimate:fullEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),open:compareDamage({estimate:openEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),calculator:rawMetrics,calculatorFailures:rawFailures,cacheStable,calculatorMs:ms,statsCheck:{engineHP:maxHP,formulaHP:referenceStats.hp},targetDamageLines};
  }finally{await stream.writeEnd();}
 }
 export async function auditDamage({samples=16,seed=2027,filter=''}={}){
  const selected=fixtures.filter(f=>!filter||f.id.includes(filter));if(!selected.length)throw Error('No matching fixtures');
  const rows=[],errors=[],start=performance.now();
  for(const f of selected)for(let i=0;i<samples;i++){try{rows.push(await runDamageFixture(f,(seed+i)>>>0));}catch(e){errors.push({fixture:f.id,seed:(seed+i)>>>0,error:String(e.stack||e)});}}
- const summarize=rs=>({full:summarizeDamage(rs.map(r=>r.full)),open:summarizeDamage(rs.map(r=>r.open)),fallbacks:rs.reduce((n,r)=>n+r.calculator.fallbacks,0),calls:rs.reduce((n,r)=>n+r.calculator.calls,0),hits:rs.reduce((n,r)=>n+r.calculator.hits,0),cacheFailures:rs.filter(r=>!r.cacheStable).length,hpStatMismatches:rs.filter(r=>r.statsCheck.engineHP!==r.statsCheck.formulaHP).length,meanCalculatorMs:rs.length?rs.reduce((n,r)=>n+r.calculatorMs,0)/rs.length:null});
- return {revision:DAMAGE_AUDIT_REVISION,config:{samples,seed,filter},planned:selected.length*samples,completed:rows.length,complete:errors.length===0,elapsedMs:performance.now()-start,summary:summarize(rows),fixtures:selected.map(f=>({id:f.id,...summarize(rows.filter(r=>r.fixture===f.id)),errors:errors.filter(e=>e.fixture===f.id).length})),errors,rows,notes:['Actual HP loss is an observed sampled outcome, not an exhaustive engine damage distribution. Critical hits and misses excluded from conditional roll comparison.','Full-sheet isolates known investments; open-sheet measures current combined formula/build assumptions. Survival and Helping Hand fixtures are logged but excluded from raw-roll comparison; sequence semantics require a separate reference.','Fixtures are mechanical, not team-legality tests. No simulator truth enters live action selection.']};
+ const summarize=rs=>({full:summarizeDamage(rs.map(r=>r.full)),open:summarizeDamage(rs.map(r=>r.open)),legacyFull:summarizeDamage(rs.map(r=>r.legacyFull)),legacyOpen:summarizeDamage(rs.map(r=>r.legacyOpen)),sequence:rs.filter(r=>r.sequence?.eligible).map(r=>r.sequence).reduce((s,r)=>({n:s.n+1,absoluteHPErrorSum:s.absoluteHPErrorSum+Math.abs(r.expectedHP-r.actualHP),aliveBrierSum:s.aliveBrierSum+(r.expectedAlive-r.actualAlive)**2}),{n:0,absoluteHPErrorSum:0,aliveBrierSum:0}),fallbacks:rs.reduce((n,r)=>n+r.calculator.fallbacks,0),calls:rs.reduce((n,r)=>n+r.calculator.calls,0),hits:rs.reduce((n,r)=>n+r.calculator.hits,0),cacheFailures:rs.filter(r=>!r.cacheStable).length,hpStatMismatches:rs.filter(r=>r.statsCheck.engineHP!==r.statsCheck.formulaHP).length,meanCalculatorMs:rs.length?rs.reduce((n,r)=>n+r.calculatorMs,0)/rs.length:null});
+ return {revision:DAMAGE_AUDIT_REVISION,config:{samples,seed,filter},planned:selected.length*samples,completed:rows.length,complete:errors.length===0,elapsedMs:performance.now()-start,summary:summarize(rows),fixtures:selected.map(f=>({id:f.id,...summarize(rows.filter(r=>r.fixture===f.id)),errors:errors.filter(e=>e.fixture===f.id).length})),errors,rows,notes:['Actual HP loss is an observed sampled outcome, not an exhaustive engine damage distribution. Critical hits and misses excluded from conditional roll comparison.','Full-sheet isolates known investments; open-sheet measures current combined formula/build assumptions. Survival and Helping Hand fixtures are excluded from raw-roll comparison; separate sequence expectations are compared with sampled engine outcomes.','Fixtures are mechanical, not team-legality tests. No simulator truth enters live action selection.']};
 }

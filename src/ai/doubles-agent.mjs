@@ -4,6 +4,7 @@ import {chooseOwnPreview} from './own-team-preview.mjs';
 import {chooseChampTeamsStatic} from './champteams/adapter.mjs';
 import {chooseAlpha62} from './doubles-alpha62-agent.mjs';
 import {stage} from './doubles-effectiveness.mjs';
+import {correctedDamage} from './damage-distribution.mjs';
 import {calculate,Generations,Pokemon,Move,Field} from '@smogon/calc';
 import {chooseAlpha6} from './doubles-alpha6-agent.mjs';
 import {effectiveItem,effectiveAbility,inferredSpread,championsStats,megaForm,weatherForAbility} from './doubles-knowledge.mjs';
@@ -25,19 +26,26 @@ function mon(p,sets,foe=false){
  return new Pokemon(gen,p.species,{level:50,evs,nature:set.nature||(physical?'Jolly':'Timid'),ability:dex.abilities.get(p.ability||p.revealedAbility||set.ability||species.abilities[0]).name,item:p.itemRemoved?'':dex.items.get(foe?p.revealedItem||'':p.item||'').name||'',boosts:p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.round((species.baseStats.hp+75+(evs.hp||0))*hp(p))),overrides:{baseStats:species.baseStats,types:p.types||species.types}});
 }
 // Offline audit uses the exact production estimator, not a duplicate formula.
-export function estimator(view,sets,enhanced=false,captureDamage=false){
- const dynamic=enhanced>=2,corrected=enhanced===3,failures=[];
+export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDamage=false){
+ const dynamic=enhanced>=2,corrected=enhanced===3,modern=corrected&&!legacyDamage,failures=[];
  const makeMon=(p,foe)=>{if(!dynamic)return mon(p,sets,foe);const species=dex.species.get(p.species),own=!foe&&sets.find(s=>ID(s.name||s.species)===ID(p.name)||ID(s.species)===ID(p.species)||ID(s.species)===ID(species.baseSpecies)),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets),stats=championsStats(dex,p.species,inf.sp,inf.nature);return new Pokemon(gen,p.species,{level:50,evs:inf.sp,nature:inf.nature||'Serious',ability:dex.abilities.get(effectiveAbility(p)||species.abilities[0]).name,item:dex.items.get(effectiveItem(p)).name||'',boosts:corrected?Object.fromEntries(Object.entries(p.boosts||{}).map(([k,v])=>[k,stage(v)])):p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.min(stats.hp,Math.round(stats.hp*hp(p)))),overrides:{baseStats:species.baseStats,types:p.types||species.types}});};
  const cache=new Map(),damageSamples=[];let calls=0,fallbacks=0,hits=0;
  function damage(p,q,m,foe=false,ally=false,context=view.field){
+ if(modern&&['allAdjacent','allAdjacentFoes'].includes(m.target)&&context.spreadTargets==null&&view.activeOwn&&view.activeOpp){const enemies=foe?view.activeOwn:view.activeOpp,friends=foe?view.activeOpp:view.activeOwn;context={...context,spreadTargets:enemies.filter(alive).length+(m.target==='allAdjacent'?Math.max(0,friends.filter(alive).length-1):0)};}
  if(!alive(p)||!alive(q)||m.category==='Status')return {damage:0,ko:0};
  const key=JSON.stringify([p,q,m.id,foe,ally,...(dynamic?[context]:[])]);if(cache.has(key)){hits++;return cache.get(key);}
  calls++;
  let d;try{
- const a=makeMon(p,foe),b=makeMon(q,enhanced?(foe?ally:!ally):!foe&&!ally),defSide=dynamic?(context.sideConditions?.[(foe?1:0)^(ally?0:1)]||(foe!==ally?view.ownSideConditions:view.opponent.sideConditions)):(foe?view.ownSideConditions:view.opponent.sideConditions),field=dynamic?context:view.field,f=new Field({gameType:'Doubles',weather:weather[field.weather],terrain:terrain[Object.keys(field.conditions||{}).find(k=>terrain[k])],attackerSide:{},defenderSide:{isReflect:!!defSide?.Reflect,isLightScreen:!!defSide?.['Light Screen']}});
+ const a=makeMon(p,foe),b=makeMon(q,enhanced?(foe?ally:!ally):!foe&&!ally),defSide=dynamic?(context.sideConditions?.[(foe?1:0)^(ally?0:1)]||(foe!==ally?view.ownSideConditions:view.opponent.sideConditions)):(foe?view.ownSideConditions:view.opponent.sideConditions),field=dynamic?context:view.field,f=new Field({gameType:'Doubles',weather:weather[field.weather],terrain:terrain[Object.keys(field.conditions||{}).find(k=>terrain[k])],attackerSide:modern?{isHelpingHand:context.helpingHand===1}:{},defenderSide:{isReflect:!!defSide?.Reflect,isLightScreen:!!defSide?.['Light Screen'],...(modern?{isAuroraVeil:!!defSide?.['Aurora Veil']}: {})}});
+ if(modern){
+ const {rows,accuracy}=correctedDamage({gen,calculate,Move,a,b,m,field:f,context});
+ const maxHP=b.maxHP(),rolls=rows.map(x=>x.damage/maxHP),weights=rows.map(x=>x.weight),total=weights.reduce((n,x)=>n+x,0);
+ d={damage:rows.reduce((s,x)=>s+x.damage/maxHP*x.weight,0)/total*accuracy,ko:rows.reduce((s,x)=>s+(x.damage/maxHP>=hp(q)?x.weight:0),0)/total*accuracy,rolls,weights,accuracy,maxHP,helpingHandApplied:context.helpingHand===1};
+ }else{
  const result=calculate(gen,a,b,new Move(gen,m.name,{overrides:{basePower:m.basePower,type:m.type,category:m.category}}),f),rolls=flat(result.damage),acc=typeof m.accuracy==='number'?m.accuracy/100:1;
  if(!rolls.length||rolls.some(x=>!Number.isFinite(x)))throw Error('Invalid damage rolls');
  d={damage:rolls.reduce((s,x)=>s+x/b.maxHP(),0)/rolls.length*acc,ko:rolls.filter(x=>x/b.maxHP()>=hp(q)).length/rolls.length*acc,...(enhanced?{rolls:rolls.map(x=>x/b.maxHP()),accuracy:acc}:{})};
+ }
  }catch(error){fallbacks++;if(corrected&&failures.length<8)failures.push({message:String(error?.message||error),move:m.id,attacker:p,defender:q,field:context});const mult=(q.types||dex.species.get(q.species).types).reduce((s,t)=>s*(dex.getImmunity(m.type,t)?2**dex.getEffectiveness(m.type,t):0),1);d={damage:(m.basePower||0)/250*mult,ko:0};}
  if(captureDamage&&damageSamples.length<32&&Array.isArray(d.rolls))damageSamples.push({attacker:p.species,defender:q.species,move:m.id,remaining:hp(q),damage:d});
  cache.set(key,d);return d;
@@ -67,12 +75,12 @@ function individual(a,view,est,sets=null,execution=null){
  if(a.mega)util+=.04;
  return {score:targets.reduce((s,t)=>s+Math.min(hp(foes[t.i]),t.damage)+.4*t.ko,0)+util-allyDamage*.7,targets,allyDamage,utility:util};
 }
-export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,priorModel,evidenceCache}){
+export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,benchmarkLegacyDamage=false,priorModel,evidenceCache}){
  if(!actions.length)throw Error('No joint actions');
  if(policy==='champteams-static'&&view.phase!=='preview')return chooseChampTeamsStatic({view,actions,sets,dex,diagnostics});
- if(view.phase==='preview'&&['attributes','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam'].includes(policy))return chooseOpponentAwarePreview({view,actions,sets,dex,r,profile,diagnostics});
+ if(view.phase==='preview'&&['attributes','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam'].includes(policy))return chooseOpponentAwarePreview({view,actions,sets,dex,r,profile,diagnostics});
  if(view.phase==='preview'&&policy==='attributes-own-only')return chooseOwnPreview({actions,sets,dex,r,profile,diagnostics});
- if(policy==='attributes'||policy==='attributes-speed-legacy'||policy==='attributes-speed-v42'||policy==='attributes-speed-v43'||policy==='attributes-v44-execution'||policy==='attributes-v44-beam'||policy==='attributes-own-only'||policy==='attributes-preview-legacy')return chooseAlpha62({view,actions,sets,r,profile,dex,est:estimator(view,sets,3,benchmarkCaptureDamage),individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,legacySpeed:policy==='attributes-speed-legacy',speedV42:policy==='attributes-speed-v42',speedV43:policy==='attributes-speed-v43',calibration:policy==='attributes-v44-execution'?'execution':policy==='attributes-v44-beam'?'beam':'full',priorModel,evidenceCache});
+ if(policy==='attributes'||policy==='attributes-damage-legacy'||policy==='attributes-speed-legacy'||policy==='attributes-speed-v42'||policy==='attributes-speed-v43'||policy==='attributes-v44-execution'||policy==='attributes-v44-beam'||policy==='attributes-own-only'||policy==='attributes-preview-legacy')return chooseAlpha62({view,actions,sets,r,profile,dex,est:estimator(view,sets,3,benchmarkCaptureDamage,benchmarkLegacyDamage||policy!=='attributes'),individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:policy==='attributes'&&!benchmarkLegacyDamage,legacySpeed:policy==='attributes-speed-legacy',speedV42:policy==='attributes-speed-v42',speedV43:policy==='attributes-speed-v43',calibration:policy==='attributes-v44-execution'?'execution':policy==='attributes-v44-beam'?'beam':'full',priorModel,evidenceCache});
  if(policy==='attributes-v61')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
  if(policy==='attributes-v5')return chooseAlpha5({view,actions,sets,r,profile,dex,est:estimator(view,sets,true),individual,diagnostics,tuning,history});
  if(policy==='attributes-v4')return chooseAttributeDoubles({view,actions,sets,r,profile,dex,est:estimator(view,sets),individual,diagnostics});
