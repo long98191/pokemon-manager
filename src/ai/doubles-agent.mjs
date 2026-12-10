@@ -24,7 +24,8 @@ function mon(p,sets,foe=false){
  const evs=foe?{hp:2,[physical?'atk':'spa']:32,spe:32}:set.evs||{};
  return new Pokemon(gen,p.species,{level:50,evs,nature:set.nature||(physical?'Jolly':'Timid'),ability:dex.abilities.get(p.ability||p.revealedAbility||set.ability||species.abilities[0]).name,item:p.itemRemoved?'':dex.items.get(foe?p.revealedItem||'':p.item||'').name||'',boosts:p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.round((species.baseStats.hp+75+(evs.hp||0))*hp(p))),overrides:{baseStats:species.baseStats,types:p.types||species.types}});
 }
-function estimator(view,sets,enhanced=false,captureDamage=false){
+// Offline audit uses the exact production estimator, not a duplicate formula.
+export function estimator(view,sets,enhanced=false,captureDamage=false){
  const dynamic=enhanced>=2,corrected=enhanced===3,failures=[];
  const makeMon=(p,foe)=>{if(!dynamic)return mon(p,sets,foe);const species=dex.species.get(p.species),own=!foe&&sets.find(s=>ID(s.name||s.species)===ID(p.name)||ID(s.species)===ID(p.species)||ID(s.species)===ID(species.baseSpecies)),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets),stats=championsStats(dex,p.species,inf.sp,inf.nature);return new Pokemon(gen,p.species,{level:50,evs:inf.sp,nature:inf.nature||'Serious',ability:dex.abilities.get(effectiveAbility(p)||species.abilities[0]).name,item:dex.items.get(effectiveItem(p)).name||'',boosts:corrected?Object.fromEntries(Object.entries(p.boosts||{}).map(([k,v])=>[k,stage(v)])):p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.min(stats.hp,Math.round(stats.hp*hp(p)))),overrides:{baseStats:species.baseStats,types:p.types||species.types}});};
  const cache=new Map(),damageSamples=[];let calls=0,fallbacks=0,hits=0;
