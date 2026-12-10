@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.4.2.1 (shadow only)
+- Add joint six-stat competitive build priors from the existing audited 213-entry ladder archive and deduplicated replica sets; preserve published and unlisted mass, legal fallback support, and verified form mappings.
+- Add exact joint/marginal probability queries, legal sampling, nature stat projection, and grouped held-out benchmark. Production Speed and damage estimation, attributes and runtime version unchanged.
+
 ### Alpha.6.5.4.1.1
 - Correct Gen 0 move metadata and convolve multi-hit rolls into weighted total damage; retain accuracy and weighted KO evaluation. Add ordinary Choice Band/Specs stat compatibility for mechanical fixtures.
 - Supply target-count spread context and certain Helping Hand to calculator; retain legacy estimator for historical policies and frozen comparison.
