@@ -52,3 +52,14 @@ npm run benchmark:build-damage-optimization -- --out alpha654243-performance.jso
 ```
  
 Compare same cases, both context and speed-reconciled. Cold stage caches independently reset; warm repeats reuse only their own stage. Stage order rotates, CPU and wall time measured, prior construction excluded. Accuracy relative to exact and oracle separated; fractions multiply by 100 for pp. Full-health raw damage thresholds only. Develop-push CI runs an independent smoke and full paired performance job, retaining the JSON reports as artifacts. No live integration or final budget selection until calibration.
+
+## 6.5.4.2.4.4 — Calibration and complete-turn timing
+Benchmark-only injection into chooseDoubles, default unchanged. The adapter evaluates actual public HP state, uses corrected hit-conditional rolls/nominal accuracy, reuses legal projections across decisions, and compares fixed 8, fixed 16 and calibrated 8 with one optional refinement to 16 or 32 (both-hidden capped at 16). Unsupported dynamic dependencies, transformed/unknown identities and multi-hit moves retain baseline. This is a marginal timing proxy: it does not preserve one opponent build across sequential events or condition on action-order evidence. No production integration, no attribute behavior changes. The old adaptive and exact reference are frozen.
+ 
+```sh
+npm run test:build-damage-calibration
+npm run benchmark:build-damage-turns -- --teams-per-side 1 --max-states 8 --out alpha654244-smoke.json
+npm run benchmark:build-damage-turns -- --out alpha654244-turns.json
+```
+ 
+Default: 3 teams per side, 9 cross blocks, 18 baseline-driven capture games, all non-forced move requests, both perspectives. Each state replay uses identical seed/profile (BK and DC 20), no diagnostics; match-side prior/projection caches persist, raw calculator resets per decision. Warm repeat checks deterministic decisions. Separate initial/session/prior time, complete decision time, CPU, p50/p95/max, under-100ms fraction, action agreement, calculator and mixture coverage, partial HP and first/later decisions. Action agreement is not strength. An untimed partial-HP audit compares fixed8/fixed16/calibrated to exact marginal mixtures on up to four single-hidden requests per selected state (24 states by default). No oracle-based action accuracy or win rate claimed. Full turn CI artifact on develop.

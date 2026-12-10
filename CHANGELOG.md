@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.4.2.4.4 (shadow only)
+- Calibrate fixed 8/16 and one-step public-HP-sensitive 8→16/32 damage budgets; lazy match-side projection caching and benchmark-only partial-HP adapter preserving nominal accuracy.
+- Add paired full-turn real-chooser benchmark on baseline-driven frozen move requests, independent match-side caches and CPU/latency reporting. Production runtime and default chooser behavior unchanged; shared sequential build/Speed evidence integration deferred.
+
 ### Alpha.6.5.4.2.4.1–3 (shadow only)
 - Factor target HP out of eligible full-health absolute damage calculations, then normalize per joint hypothesis; retain exact fallback and paired lossless regression checks.
 - Add deterministic mass-preserving weighted representative compression and public KO-sensitive adaptive budgets. Compare exact, lossless, fixed 4/8/16/32 and adaptive on independent cold/warm caches; report CPU time, calls and error against exact and full-sheet oracle.
