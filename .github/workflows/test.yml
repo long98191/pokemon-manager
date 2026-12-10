@@ -16,3 +16,22 @@ jobs:
       - run: npm install
       - run: npm test
       - run: npm run test:showdown
+  damage-performance:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run benchmark:build-damage-optimization -- --max-folds 1 --teams-per-fold 1 --both-hidden-per-fold 0 --special-outgoing-per-fold 0 --out alpha654243-smoke.json
+      - run: npm run benchmark:build-damage-optimization -- --out alpha654243-performance.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alpha654243-performance
+          path: |
+            alpha654243-smoke.json
+            alpha654243-performance.json

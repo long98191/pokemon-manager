@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.5.4.2.4.1–3 (shadow only)
+- Factor target HP out of eligible full-health absolute damage calculations, then normalize per joint hypothesis; retain exact fallback and paired lossless regression checks.
+- Add deterministic mass-preserving weighted representative compression and public KO-sensitive adaptive budgets. Compare exact, lossless, fixed 4/8/16/32 and adaptive on independent cold/warm caches; report CPU time, calls and error against exact and full-sheet oracle.
+- Production Speed, damage, chooser, attributes and version remain unchanged.
+
 ### Alpha.6.5.4.2.3 (shadow only)
 - Add exact legal SP-subset projections including speed-conditioned implicit background, weighted damage/KO mixtures, correlated combined attacks and both-hidden opponent friendly fire for supported frozen-board moves.
 - Add paired held-out oracle benchmark and regression tests; production estimator, Speed, attributes, action selection and runtime version unchanged.

@@ -8,7 +8,9 @@ const dp=Array.from({length:7},()=>Array(67).fill(0));dp[0].fill(1);
 for(let n=1;n<=6;n++)for(let b=0;b<=66;b++)for(let x=0;x<=Math.min(32,b);x++)dp[n][b]+=dp[n-1][b-x];
 if(dp[6][66]!==LEGAL_VECTOR_COUNT)throw Error('Legal vector count mismatch');
 const zero=()=>Object.fromEntries(STAT_KEYS.map(k=>[k,0]));
-const cache=new WeakMap();
+let cache=new WeakMap();
+// Benchmark-only cold projection isolation.
+export function resetDamageProjectionCache(){cache=new WeakMap();}
 export function projectInvestment(d,keys){
  if(new Set(keys).size!==keys.length||keys.some(k=>!STAT_KEYS.includes(k))||keys.length>3)throw Error('Unsupported projection axes');
  keys=STAT_KEYS.filter(k=>keys.includes(k));let c=cache.get(d);if(!c){c=new Map();cache.set(d,c);}const ck=keys.join(',');if(c.has(ck))return c.get(ck);
@@ -55,7 +57,7 @@ export function unconditionalDamage(estimate){
 }
 function withSpread(p,sp){return sp?{...p,sheet:{...p.sheet,sp:{...sp}}}:p;}
 function publicOnly(p){if(p?.sheet?.sp||p?.stats||p?.max!==undefined||p?.maxHP!==undefined||p?.maxhp!==undefined||p?.evs||p?.sp)throw Error('Hidden investment in inferred participant');if(!p?.sheet?.nature)throw Error('Known nature required');}
-export function createDamageReference({estimator,view,sets=[],maxPairs=120000}){
+export function createDamageReference({estimator,view,sets=[],maxPairs=120000,project=projectInvestment}){
  const est=estimator(view,sets,3,false),memo=new Map(),metrics={requests:0,unique:0,hits:0,fallbacks:0};
  function calc(a,b,m,foe,ally,context,sa,sb,ka,kb){
   const k=JSON.stringify([a,b,m.id,foe,ally,context,ka,kb]);metrics.requests++;
@@ -68,7 +70,7 @@ export function createDamageReference({estimator,view,sets=[],maxPairs=120000}){
   if((a.hp??100)!==100||(b.hp??100)!==100)throw Error('Reference requires full HP board');
   if(attackerPrior){if(!foe)throw Error('Inferred own attacker');publicOnly(a);}
   if(defenderPrior){if(!(foe?ally:!ally))throw Error('Inferred own defender');publicOnly(b);}
-  const ap=attackerPrior?projectInvestment(attackerPrior,dep.attacker):null,bp=defenderPrior?projectInvestment(defenderPrior,dep.defender):null,ar=ap?.rows||unit,br=bp?.rows||unit,map=new Map();
+  const ap=attackerPrior?project(attackerPrior,dep.attacker):null,bp=defenderPrior?project(defenderPrior,dep.defender):null,ar=ap?.rows||unit,br=bp?.rows||unit,map=new Map();
   if(ar.length*br.length>maxPairs)throw Error('Exact pair budget exceeded: '+ar.length*br.length);
   for(const x of ar)for(const y of br){const d=calc(a,b,move,foe,ally,context,x.sp,y.sp,x.key,y.key),p=x.probability*y.probability;for(let i=0;i<d.rolls.length;i++)merge(map,d.rolls[i],p*d.weights[i]);}
   return {...fromMap(map),projection:{attacker:ar.length,defender:br.length,pairs:ar.length*br.length,attackerExplicit:ap?.sourceExplicit??1,defenderExplicit:bp?.sourceExplicit??1,attackerBackground:ap?.backgroundMass??0,defenderBackground:bp?.backgroundMass??0}};
@@ -77,7 +79,7 @@ export function createDamageReference({estimator,view,sets=[],maxPairs=120000}){
   const d1=damageDependencies(move,a,b),d2=damageDependencies(secondMove,second,b);
   if(!d1||!d2||(a.hp??100)!==100||(second.hp??100)!==100||(b.hp??100)!==100)throw Error('Unsupported combined projection');
   if(defenderPrior)publicOnly(b);
-  const p=defenderPrior?projectInvestment(defenderPrior,[...new Set([...d1.defender,...d2.defender])]):null,rows=p?.rows||unit,map=new Map();
+  const p=defenderPrior?project(defenderPrior,[...new Set([...d1.defender,...d2.defender])]):null,rows=p?.rows||unit,map=new Map();
   if(rows.length>maxPairs)throw Error('Combined pair budget exceeded');
   for(const y of rows){
    const k1=d1.defender.map(k=>y.sp?.[k]).join(','),k2=d2.defender.map(k=>y.sp?.[k]).join(',');

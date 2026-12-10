@@ -41,3 +41,14 @@ npm run benchmark:build-damage -- --teams-per-fold 8 --eye-limit 60 --out alpha6
 ```
 
 The benchmark uses grouped held-out replica splits, evenly spaced teams per fold, a known own roster from another held-out team, and public move selection. Oracle investments are used only for scoring. The oracle is the same corrected calculator, not independent engine truth; run benchmark:damage-audit separately. Report mean damage MAE, W1, expected/excess CRPS, KO MAE and expected/excess Brier, uncertain KO errors, false near-certain (>=95%) and false-safe (<=5%) predictions, projection size and calculator/cache costs. Oracle-derived raw damage thresholds supplement fixed cutoffs and never feed inference. Shared cache timings depend on model order and are not live latency. Masked tests alias speed-reconciled to context. Unsupported or unavailable matchups are logged as skips; calculator failures produce error records and nonzero exit. Case selection is sampled, not all 5,688 builds. No production integration or approximate compression until later cycles.
+
+## 6.5.4.2.4.1–3 — Shadow damage optimization
+Eligible fixed-board damage calls reuse integer absolute rolls across defender HP SP; full-health, ordinary fixed-power whitelist and conservative item/ability exclusions only. Unverified conditions retain the exact path. Every benchmark lossless result must equal exact distribution and KO probabilities. Weighted recursive partitioning selects legal representatives and retains cluster probability, including background. Adaptive begins with four representatives, compares at least one finer budget and refines to 32 near public KO cutoffs or if mean/KO convergence fails. It is heuristic, not a certified error bound. Same defender representative retained across combined attacks. The exact reference defaults are unchanged.
+ 
+```sh
+npm run test:build-damage-optimization
+npm run benchmark:build-damage-optimization -- --max-folds 1 --teams-per-fold 1 --both-hidden-per-fold 0 --special-outgoing-per-fold 0 --out alpha654243-smoke.json
+npm run benchmark:build-damage-optimization -- --out alpha654243-performance.json
+```
+ 
+Compare same cases, both context and speed-reconciled. Cold stage caches independently reset; warm repeats reuse only their own stage. Stage order rotates, CPU and wall time measured, prior construction excluded. Accuracy relative to exact and oracle separated; fractions multiply by 100 for pp. Full-health raw damage thresholds only. Develop-push CI runs an independent smoke and full paired performance job, retaining the JSON reports as artifacts. No live integration or final budget selection until calibration.
