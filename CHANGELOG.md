@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.4.2.2 (shadow only)
+- Add bounded legal investment neighbourhood smoothing with explicit synthetic support and a global legal probability floor, plus nature, item, ability, move and team context conditioning and conservative sparse-species transfer.
+- Add exact conditional Speed marginal reconciliation and paired held-out/leave-species-out benchmarks; freeze joint-v1 and retain production Speed, damage, attributes and version unchanged.
+
 ### Alpha.6.5.4.2.1 (shadow only)
 - Add joint six-stat competitive build priors from the existing audited 213-entry ladder archive and deduplicated replica sets; preserve published and unlisted mass, legal fallback support, and verified form mappings.
 - Add exact joint/marginal probability queries, legal sampling, nature stat projection, and grouped held-out benchmark. Production Speed and damage estimation, attributes and runtime version unchanged.
