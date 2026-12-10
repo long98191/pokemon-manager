@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.4.2.3 (shadow only)
+- Add exact legal SP-subset projections including speed-conditioned implicit background, weighted damage/KO mixtures, correlated combined attacks and both-hidden opponent friendly fire for supported frozen-board moves.
+- Add paired held-out oracle benchmark and regression tests; production estimator, Speed, attributes, action selection and runtime version unchanged.
+
 ### Alpha.6.5.4.2.2 (shadow only)
 - Add bounded legal investment neighbourhood smoothing with explicit synthetic support and a global legal probability floor, plus nature, item, ability, move and team context conditioning and conservative sparse-species transfer.
 - Add exact conditional Speed marginal reconciliation and paired held-out/leave-species-out benchmarks; freeze joint-v1 and retain production Speed, damage, attributes and version unchanged.
