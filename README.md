@@ -70,7 +70,7 @@ node build-preview.mjs   # rebuild the standalone preview
 
 `test/doubles-policies.test.mjs` pins each policy's settings, so a behaviour change has to be a deliberate edit to that table.
 
-CI benchmark jobs are opt-in: run the Game tests workflow manually, or include `[bench]` in the head commit message of a push.
+CI benchmark jobs are opt-in: run the Game tests workflow manually, or push a commit whose subject starts with `[bench]`, for example `[bench] Tune speed priors`.
 
 ## Verification and limits
 

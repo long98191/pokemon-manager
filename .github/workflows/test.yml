@@ -22,8 +22,8 @@ jobs:
       - run: npm test
       - run: npm run test:showdown
   damage-performance:
-    # Benchmarks are opt-in: run the workflow manually, or put [bench] in the head commit message.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[bench]'))
+    # Benchmarks are opt-in: run the workflow manually, or start the head commit subject with [bench].
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[bench]'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -42,8 +42,8 @@ jobs:
             reports/alpha654243-smoke.json
             reports/alpha654243-performance.json
   damage-turn-performance:
-    # Benchmarks are opt-in: run the workflow manually, or put [bench] in the head commit message.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[bench]'))
+    # Benchmarks are opt-in: run the workflow manually, or start the head commit subject with [bench].
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[bench]'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -66,8 +66,8 @@ jobs:
             reports/alpha6542457-smoke.json
             reports/alpha6542457-turns36.json
   damage-evidence:
-    # Benchmarks are opt-in: run the workflow manually, or put [bench] in the head commit message.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[bench]'))
+    # Benchmarks are opt-in: run the workflow manually, or start the head commit subject with [bench].
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[bench]'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -84,8 +84,8 @@ jobs:
           name: alpha65431-smoke
           path: reports/alpha65431-smoke.json
   damage-likelihood:
-    # Benchmarks are opt-in: run the workflow manually, or put [bench] in the head commit message.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[bench]'))
+    # Benchmarks are opt-in: run the workflow manually, or start the head commit subject with [bench].
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[bench]'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
