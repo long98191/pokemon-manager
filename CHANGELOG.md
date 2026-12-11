@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.4.3.2.3 (fixture and context correction)
+- Assault Vest fixture uses a damaging move; compare per-hit HP to the defender's private protocol oracle rather than end-of-turn HP. Audit both observers and test subsequent recoil/healing separation.
+- Eviolite defender evidence explicitly deferred until its engine/calculator mismatch is resolved. Retain the failing fixture as an explicit two-perspective rejection regression; no relaxation of nonzero true likelihood for evaluated observations.
+
 ### Alpha.6.5.4.3.2.1–3 (historical likelihood corrective cycle)
 - Separate successful spread targets from execution target count; protected/missed spread regression and original 2-3-1 block replay. Resolve public initial registrations including explicitly observed, stone-verified Mega forms; normalize weather, use historical explicit sheets in calculator.
 - Broaden context guards for supported damage modifiers, nontriggered survival effects and HP-sensitive defender abilities, with exact per-HP marginalization and mechanical fixtures. Continue deferring ambiguous context.

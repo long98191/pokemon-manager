@@ -6,7 +6,7 @@ import {weightedDamage} from './damage-distribution.mjs';
 import {STAT_KEYS,legalInvestment} from './doubles-build-priors.mjs';
 import {findRegisteredForm,originForms} from '../battle/form-identity.mjs';
 import {canFactorHP} from './doubles-build-damage-optimized.mjs';
-export const DAMAGE_LIKELIHOOD_REVISION='damage-likelihood-4';
+export const DAMAGE_LIKELIHOOD_REVISION='damage-likelihood-4.1';
 const at=(ctx,x)=>ctx?.board?.[x.side]?.[x.slot];
 const sum=xs=>xs.reduce((a,b)=>a+b,0);
 const flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&v);
@@ -84,6 +84,9 @@ function guardMon(p,{attacker=false,move,after}={}){
  if(!p)return 'missing-registration';
  const a=id(p.revealedAbility),i=id(p.revealedItem);
  if(unsafeAbilities.has(a))return 'unverified-ability';
+ // Eviolite is not certified against the pinned Champions calculator.
+ // Do not turn its failed fixture into an investment constraint.
+ if(!attacker&&i==='eviolite')return 'unverified-eviolite';
  if(unsafeItems.has(i)||i.endsWith('gem'))return 'unverified-item';
  if(i.endsWith('berry')&&!['sitrusberry','oranberry','figyberry','wikiberry','magoberry','aguavberry','iapapaberry','lumberry','chestoberry','rawstberry','aspearberry','cheriberry','pechaberry','persimberry'].includes(i)){
   if(!resistBerries[i]||!attacker&&(move.id==='weatherball'||resistBerries[i]===id(move.type)))return 'unverified-item';

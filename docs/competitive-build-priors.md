@@ -159,3 +159,5 @@ npm run benchmark:damage-likelihood -- --teams-per-side 3 --seeds 2 --out alpha6
 ```
 
 The protected-target Icy Wind fixture and targeted replay are separate validations; the replay requires four mirrored observer records at the original sequence with two execution targets and nonzero true likelihood. Additional new fixtures cover observed Mega defense, Multiscale at full and partial HP, common held damage modifiers and nontriggered Focus Sash. Unverified damage-affecting abilities remain deferred until their own audit.
+
+Corrective fixture follow-up: Assault Vest cannot use Splash; Water Gun avoids forced Struggle. Direct-hit fixture oracle independently parses defender-private HP from engine protocol and is never supplied to the likelihood evaluator. End-of-turn HP is not used for likelihood fixture validation. Eviolite is an explicit unverified defender-item context following the failed Chansey fixture; both observers must defer it. No claim of Eviolite support until its mechanical mismatch is resolved. All evaluated observations still require nonzero truth likelihood.
