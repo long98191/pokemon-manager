@@ -1,3 +1,4 @@
+import {observedLastMoves} from '../battle/doubles-log-summary.mjs';
 import {observedChargePreparations,moveExecution,chargeEffect,weatherActive,immediateFraction,preliminaryAttack,isChargingMove} from './doubles-move-execution.mjs';
 import {buildActionSpeedContext as buildV42,actionSpeedScenarios as scenariosV42} from './doubles-speed-action-v42.mjs';
 import {buildActionSpeedContext,actionSpeedScenarios} from './doubles-speed-action.mjs';
@@ -27,10 +28,6 @@ export function legalThreatMoves(dex,p,targets,c){
  return [...known.map(move=>({move,source:'revealed'})),...guesses.map(move=>({move,source:'learnset hypothesis'}))];
 }
 function normalize(rows,cap){const x=rows.filter(r=>Number.isFinite(r.weight)&&r.weight>0).sort((a,b)=>b.weight-a.weight).slice(0,cap),s=x.reduce((n,r)=>n+r.weight,0);return s?x.map(r=>({...r,weight:r.weight/s})):[];}
-function lastMoves(view){
- const out=[['',''],['','']];for(const line of view.log||[]){const [,tag,who,move]=line.split('|');if(!/^p[12][ab]: /.test(who||''))continue;const s=who.slice(0,2)===view.perspective?0:1,i=who[2]==='b'?1:0;if(['switch','drag','replace'].includes(tag))out[s][i]='';if(tag==='move')out[s][i]=move;}
- return out;
-}
 function priority(m,p){const a=effectiveAbility(p);return (m.priority||0)+(m.category==='Status'&&a==='prankster'?1:0)+(m.type==='Flying'&&a==='galewings'&&monHP(p)>=1?1:0);}
 // megaForm also serves historical policies; keep provenance conversion local
 // to the Alpha62 chooser, including prediction's prospective Mega attackers.
@@ -192,7 +189,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  if(view.phase==='preview')return preview({view,actions,sets,dex,c,r,diagnostics,profile});
  const valid=actions.filter(a=>a.parts);if(!valid.length)return {actionId:actions[0].id,metrics:{...est.metrics(),expanded:actions.length,retained:1,responses:0,evaluated:0,scenarios:0}};
  est.setPhase?.('preliminary');
- const last=lastMoves(view),prepared=executionRefined?observedChargePreparations(view):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
+ const last=observedLastMoves(view,sequenceMetrics),prepared=executionRefined?observedChargePreparations(view,sequenceMetrics):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
  if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&effectiveAbility(p)!==effectiveAbility(view.activeOwn[e.slot])&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&effectiveAbility(partner.megaMon)!==effectiveAbility(view.activeOwn[partner.slot])&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});

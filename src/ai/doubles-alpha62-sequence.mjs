@@ -72,7 +72,7 @@ export function hitOutcomeOptimized(d,remaining,precision=1,scale=1,cache=null,m
  ko=Number(lo>=remaining-1e-8)+Number(mid>=remaining-1e-8)+Number(hi>=remaining-1e-8);
  return {damage:accuracy*useful/3,ko:remaining>0?accuracy*ko/3:0};
 }
-export function createSequenceMetrics(){return {rollouts:0,queueSorts:0,comparatorCalls:0,speedCalls:0,speedContextBuilds:0,speedCacheHits:0,speedInvalidations:0,modifierLookups:0,modifierCacheHits:0,modifierSignatureBuilds:0,hitOutcomes:0,rollTerms:0,distributionCacheHits:0,distributionPreparations:0,moveLookups:0,moveCacheHits:0,sequentialMs:0};}
+export function createSequenceMetrics(){return {rollouts:0,queueSorts:0,comparatorCalls:0,speedCalls:0,speedContextBuilds:0,speedCacheHits:0,speedInvalidations:0,modifierLookups:0,modifierCacheHits:0,modifierSignatureBuilds:0,hitOutcomes:0,rollTerms:0,distributionCacheHits:0,distributionPreparations:0,moveLookups:0,moveCacheHits:0,logSummaryReads:0,logLinesRescanned:0,sequentialMs:0};}
 const actor=(p,side,slot)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1});
 const key=(s,i)=>s*2+i;
 export function simulateSequence({board,events,damage,speed,config,trickRoom=false,history={},tieOrder=0,field={},sideConditions=[{},{}],forced=false,effectiveness=()=>1,reserves=[[],[]],actionSpeed=false,ignoreRoom=false,executionRefined=false,damageCorrections=false,optimizeSequence=false,sequenceMetrics=null,hitCache=null}){

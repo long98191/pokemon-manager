@@ -112,3 +112,12 @@ npm run test:sequence-performance
 npm run benchmark:sequence-performance -- --teams-per-side 1 --max-states 8 --audit-states 4 --out alpha6542455-smoke.json
 npm run benchmark:sequence-performance -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542455-turns36.json
 ```
+
+## 6.5.4.2.4.5.6 — Observation pipeline
+Opt-in shadow tracker appends detached deeply frozen historical events and snapshots only current mutable state plus shallow log/event arrays. No log pruning or evidence loss. Incremental slot summaries preserve the legacy parsers, including replace resets and historical swap behavior; legacy views without valid summaries still scan logs. Both sides' reference and optimized trackers ingest identical public protocol streams, compare raw snapshots and summaries at every request, and report paired ingest/snapshot costs by turn. Chooser replay uses the same optimized sequential path in both modes and measures historical rescans plus action/score/evidence equivalence. Complete-turn replay latency includes ingestion since prior request, snapshot, sheet attachment, legal-action generation, prior conditioning and decision; excludes simulator, request parsing, audit and UI. Reference production tracker drives capture; no production defaults changed. No immutable ledger sharing across the benchmark's explicit structuredClone capture boundary.
+
+```sh
+npm run test:observation-performance
+npm run benchmark:observation-performance -- --teams-per-side 1 --max-states 8 --audit-states 4 --out alpha6542456-smoke.json
+npm run benchmark:observation-performance -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542456-turns36.json
+```

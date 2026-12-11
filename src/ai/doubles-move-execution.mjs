@@ -1,4 +1,5 @@
 // Alpha 6.5.3.4.4: public current-turn execution, not a Turn 2 forecast.
+import {observedCharges} from '../battle/doubles-log-summary.mjs';
 import {effectiveItem,effectiveAbility} from './doubles-knowledge.mjs';
 import {changeStages} from './doubles-effectiveness.mjs';
 const id=x=>String(x||'').replace(/^move:\s*/i,'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -7,17 +8,7 @@ const chargeBoosts={electroshot:{spa:1},meteorbeam:{spa:1},skullbash:{def:1}};
 export const isChargingMove=m=>!!m?.flags?.charge||charges.has(id(m?.id||m));
 // Showdown emits move, then -prepare on the charging turn. Reset on
 // continuation, interruption or switch. Do not consult simulator internals.
-export function observedChargePreparations(view){
- const pending=new Map();
- for(const line of view.log||[]){
-  const [,tag,who,move]=line.split('|');if(!/^p[12][ab]: /.test(who||''))continue;
-  const k=(who.slice(0,2)===view.perspective?0:1)+':'+(who[2]==='b'?1:0);
-  if(['move','cant','switch','drag','replace','faint'].includes(tag))pending.delete(k);
-  if(tag==='-prepare')pending.set(k,id(move));
-  if(tag==='-end'&&(id(move)==='twoturnmove'||pending.get(k)===id(move)))pending.delete(k);
- }
- return pending;
-}
+export function observedChargePreparations(view,metrics){return observedCharges(view,metrics);}
 export function weatherActive(weather,board=[]){
  return board.some(p=>p&&!p.fainted&&(p.hp??100)>0&&['airlock','cloudnine'].includes(effectiveAbility(p))&&!p.abilitySuppressed)?null:weather;
 }

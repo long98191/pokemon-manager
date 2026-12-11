@@ -1,15 +1,16 @@
 import {condition,speciesOf} from './requests.mjs';
 import {eventBefore,eventAfter} from './doubles-events.mjs';
+import {createLogSummary,updateLogSummary,copyLogSummary} from './doubles-log-summary.mjs';
 import {sameSpeciesFamily,speciesFamily,findRegisteredForm} from './form-identity.mjs';
 const moveKey=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const clean=x=>String(x||'').replace(/^(move|ability|item): /,'');
 const identName=x=>String(x||'').split(': ').slice(1).join(': ');
 export class DoublesObservation{
- constructor(side,dex){this.side=side;this.dex=dex;this.enemy=side==='p1'?'p2':'p1';this.turn=0;this.log=[];this.battleEvents=[];this.ownIdentities=new Map();this.entryBackups={p1:[null,null],p2:[null,null]};this.own=[];this.roster=[];this.board={p1:[null,null],p2:[null,null]};this.field={weather:null,conditions:{}};this.sides={p1:{},p2:{}};}
+ constructor(side,dex,{optimizeObservation=false}={}){this.optimizeObservation=optimizeObservation;this.logSummary=optimizeObservation?createLogSummary(side):null;this.side=side;this.dex=dex;this.enemy=side==='p1'?'p2':'p1';this.turn=0;this.log=[];this.battleEvents=[];this.ownIdentities=new Map();this.entryBackups={p1:[null,null],p2:[null,null]};this.own=[];this.roster=[];this.board={p1:[null,null],p2:[null,null]};this.field={weather:null,conditions:{}};this.sides={p1:{},p2:{}};}
  types(species){return this.dex.species.get(species).types||[];}
  ingest(line){
  if(!line.startsWith('|')||/^\|(request|split|debug|showteam|t:)\|/.test(line))return;
- this.log.push(line);const event=eventBefore(this,line);try{this.applyLine(line);}finally{eventAfter(this,event);}
+ this.log.push(line);if(this.logSummary)updateLogSummary(this.logSummary,line);const event=eventBefore(this,line);try{this.applyLine(line);}finally{eventAfter(this,event);}
  }
  applyLine(line){const [,tag,a,b,c,...tail]=line.split('|'),side=String(a||'').slice(0,2),slot=String(a||'')[2]==='b'?1:0,board=this.board[side];
  if(tag==='turn'){this.turn=Number(a);return;}
@@ -81,6 +82,10 @@ export class DoublesObservation{
  // Private request order is authoritative, including fainted slots. Never compact
  // the active array or shift a surviving slot-B Pokémon into slot A.
  const activeOwn=[0,1].map(i=>own[i]?.active?own[i]:null);
- return structuredClone({gameType:'doubles',turn:this.turn,phase:req.teamPreview?'preview':req.forceSwitch?.some(Boolean)?'switch':'move',forced:!!req.forceSwitch?.some(Boolean),own,activeOwn,activeOpp:this.board[this.enemy],opponent:{pokemon:this.roster,sideConditions:this.sides[this.enemy]},ownSideConditions:this.sides[this.side],field:this.field,log:this.log.slice(),battleEvents:this.battleEvents,perspective:this.side});
+ const current={gameType:'doubles',turn:this.turn,phase:req.teamPreview?'preview':req.forceSwitch?.some(Boolean)?'switch':'move',forced:!!req.forceSwitch?.some(Boolean),own,activeOwn,activeOpp:this.board[this.enemy],opponent:{pokemon:this.roster,sideConditions:this.sides[this.enemy]},ownSideConditions:this.sides[this.side],field:this.field,perspective:this.side};
+ if(!this.optimizeObservation)return structuredClone({...current,log:this.log.slice(),battleEvents:this.battleEvents});
+ // One clone retains aliases inside current mutable state. Historical event
+ // records are detached/frozen at append time; only their array is copied.
+ return {...structuredClone(current),log:this.log.slice(),battleEvents:this.battleEvents.slice(),logSummary:copyLogSummary(this.logSummary)};
  }
 }

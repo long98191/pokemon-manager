@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.4.2.4.5.6 (shadow observation pipeline)
+- Detached deeply frozen public event records, shallow historical arrays and isolated current board snapshots; incremental slot-based last-move and charge summaries with legacy replay fallback.
+- Dual side-visible observation replay compares snapshots and summary semantics at every request; report ingestion/snapshot/attachment/legal-action timing, historical record clone counts, log scans and observation-inclusive turn latency with paired chooser audits. Production observation and competitive policy defaults unchanged.
+
 ### Alpha.6.5.4.2.4.5.5 (shadow sequential hot paths)
 - Cache effective event speeds across unchanged ordering passes; invalidate on actor replacement, active membership and dynamic field changes. Compact public modifier signatures share contexts across scenarios.
 - Avoid per-hit scaled arrays and repeated weighted distribution allocation; reuse normalized weights within a decision, preserve low-precision scaling before quantization. Cache resolved move metadata per decision.

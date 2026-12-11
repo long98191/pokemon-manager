@@ -1,6 +1,8 @@
 import {createSpeedEvidenceCache} from '../ai/doubles-speed-evidence.mjs';
 import {publicSheet,attachSheet,resolveSheetMode} from '../ai/doubles-knowledge.mjs';
 import {readFileSync} from 'node:fs';
+import {isDeepStrictEqual} from 'node:util';
+import {observedLastMoves,observedCharges} from './doubles-log-summary.mjs';
 import {resolveDoublesTuning,resolveAlpha6Tuning} from '../ai/doubles-tuning.mjs';
 import {observeProgress} from '../ai/doubles-sequence.mjs';
 import {championsDex,ChampionsTeams,ChampionsStreams} from '../teams/champions-engine.mjs';
@@ -11,7 +13,7 @@ import {DoublesObservation} from './doubles-observation.mjs';
 import {doublesActions,trappedSlotsFromError,knownShadowTagTrap} from './doubles-requests.mjs';
 import {battlerProfileFor} from '../ai/battler-profile.mjs';
 import {chooseDoubles} from '../ai/doubles-agent.mjs';
-export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeoutMs=30000,agents={},diagnostics=false,tuningByPlayer={},previewByPlayer={},fixedPreview={},onBenchmarkDecision,onBenchmarkPreview,onChoiceRejection,onBenchmarkSpeedReference,priorModel,sheetMode=process.env.POKEMON_TEAM_SHEET||'open'}){
+export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeoutMs=30000,agents={},diagnostics=false,tuningByPlayer={},previewByPlayer={},fixedPreview={},onBenchmarkDecision,onBenchmarkPreview,onChoiceRejection,onBenchmarkSpeedReference,benchmarkObservation=false,onBenchmarkObservation,priorModel,sheetMode=process.env.POKEMON_TEAM_SHEET||'open'}){
  const started=performance.now(),players=[a,b],sides=['p1','p2'],packed=players.map(p=>showdownValidate(p.team,DEVELOPMENT_FORMAT)),sets=packed.map(p=>ChampionsTeams.unpack(p));
  sheetMode=resolveSheetMode(sheetMode);
  const sheets=sets.map(s=>publicSheet(s,sheetMode));
@@ -28,14 +30,24 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  watch(async()=>{for await(const _ of streams.omniscient){}});
  watch(async()=>{for await(const chunk of streams.spectator){for(const line of chunk.split('\n')){if(!line.startsWith('|')||/^\|(request|split|debug|showteam|t:)\|/.test(line))continue;log.push(line);if(line.startsWith('|turn|'))turn=+line.split('|')[2];if(line.startsWith('|win|')||/^\|tie\|?$/.test(line)){const winner=line.startsWith('|win|')?players[sides.indexOf(line.slice(5))]?.id:null;if(winner===undefined)throw Error('Unknown winner');finish(null,winner);return;}}touch();}if(!done)finish(Error('Battle ended without result'));});
  for(const [i,side] of sides.entries())watch(async()=>{
- const player=players[i],stream=streams[side],r=rng(hash(seed,player.id)),previewR=rng(hash(seed,player.id+'-preview')),tracker=new DoublesObservation(side,championsDex);
+ const player=players[i],stream=streams[side],r=rng(hash(seed,player.id)),previewR=rng(hash(seed,player.id+'-preview')),tracker=new DoublesObservation(side,championsDex),shadow=benchmarkObservation?new DoublesObservation(side,championsDex,{optimizeObservation:true}):null;
+ let ingestion={referenceMs:0,optimizedMs:0,lines:0},snapshotCount=0,ingestCount=0;
+ function ingest(line){if(!shadow){tracker.ingest(line);return;}const n=tracker.log.length;const run=(x,k)=>{const t=performance.now();x.ingest(line);ingestion[k]+=performance.now()-t;};if(ingestCount++%2){run(shadow,'optimizedMs');run(tracker,'referenceMs');}else{run(tracker,'referenceMs');run(shadow,'optimizedMs');}ingestion.lines+=tracker.log.length-n;}
+ function snapshotPair(req){
+  if(!shadow)return {rawView:tracker.snapshot(req),comparison:null};
+  let rawView,optimized,referenceMs,optimizedMs;const ref=()=>{const t=performance.now();rawView=tracker.snapshot(req);referenceMs=performance.now()-t;},opt=()=>{const t=performance.now();optimized=shadow.snapshot(req);optimizedMs=performance.now()-t;};if(snapshotCount++%2){opt();ref();}else{ref();opt();}
+  const {logSummary,...current}=optimized;
+  if(!isDeepStrictEqual(current,rawView)||!isDeepStrictEqual(observedLastMoves(optimized),observedLastMoves(rawView))||!isDeepStrictEqual(observedCharges(optimized),observedCharges(rawView)))throw Error('Observation replay mismatch at '+side+' turn '+tracker.turn);
+  const comparison={referenceMs,optimizedMs,ingestion:{...ingestion},events:rawView.battleEvents.length,logLines:rawView.log.length,referenceEventsCloned:rawView.battleEvents.length,optimizedEventsCloned:0,logSummary};ingestion={referenceMs:0,optimizedMs:0,lines:0};return {rawView,comparison};
+ }
  const profile=battlerProfileFor(player,0),requestedPolicy=agents[player.id]||process.env.POKEMON_DOUBLES_AI||'attributes',tuning=['attributes','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam','attributes-v61','attributes-v5','attributes-preview-legacy','attributes-own-only'].includes(requestedPolicy)||['attributes','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam','attributes-v61','attributes-v5','attributes-preview-legacy','attributes-own-only'].includes(previewByPlayer[player.id])?(requestedPolicy==='attributes-v5'?resolveDoublesTuning:resolveAlpha6Tuning)(tuningByPlayer[player.id]??(process.env.POKEMON_AI_TUNING_FILE?JSON.parse(readFileSync(process.env.POKEMON_AI_TUNING_FILE,'utf8')):process.env.POKEMON_AI_TUNING||'standard')):undefined;
  let history={};const evidenceCache=createSpeedEvidenceCache({dex:championsDex});
  let req,rev=0,scheduled=false,rejected=new Set(),confirmedTrapped=new Set(),last=null,error=null,retries=0;
  function schedule(){if(scheduled||done)return;scheduled=true;setImmediate(()=>{scheduled=false;void decide().catch(e=>finish(e));});}
  async function decide(){
  if(done||!req||req.wait)return;
- const observationStarted=performance.now(),revision=rev,rawView=tracker.snapshot(req),policyForView=rawView.phase==='preview'?(previewByPlayer[player.id]||requestedPolicy):requestedPolicy,view=policyForView==='attributes-v5'?rawView:attachSheet(rawView,sheets[1-i],championsDex),observationMs=performance.now()-observationStarted,actionsStarted=performance.now(),{actions,slots}=doublesActions(req,view,rejected,confirmedTrapped),legalActionMs=performance.now()-actionsStarted;
+ const observationStarted=performance.now(),revision=rev,{rawView,comparison:observationComparison}=snapshotPair(req),sheetStarted=performance.now(),policyForView=rawView.phase==='preview'?(previewByPlayer[player.id]||requestedPolicy):requestedPolicy,view=policyForView==='attributes-v5'?rawView:attachSheet(rawView,sheets[1-i],championsDex),sheetMs=performance.now()-sheetStarted,observationMs=observationComparison?observationComparison.referenceMs+sheetMs:performance.now()-observationStarted,actionsStarted=performance.now(),{actions,slots}=doublesActions(req,view,rejected,confirmedTrapped),legalActionMs=performance.now()-actionsStarted;
+ if(observationComparison){Object.assign(observationComparison,{sheetMs,legalActionMs});onBenchmarkObservation?.({playerId:player.id,turn:rawView.turn,phase:rawView.phase,...observationComparison});}
  const trapSlots=rawView.phase==='move'?(req.active||[]).flatMap((a,j)=>a?.maybeTrapped&&!a.trapped&&knownShadowTagTrap(a,view.activeOwn[j],view.activeOpp,view.activeOwn)?[j]:[]):[];
  byPlayer[player.id].knownTrapBlocks+=trapSlots.length;
  if(!actions.length)throw Error('No legal doubles actions');
@@ -55,7 +67,7 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  if(selected?.slots)pstat.selection={id:choice,slots:selected.slots,species:selected.slots.map(j=>view.own[j]?.species)};
  for(const p of selected?.parts||[]){if(p.kind==='switch')pstat[view.forced?'forcedSwitches':'voluntarySwitches']++;if(p.mega)pstat.mega++;if(p.kind==='move'){const m=championsDex.moves.get(p.move);if(['protect','detect','spikyshield','kingsshield','banefulbunker','silktrap','burningbulwark'].includes(m.id))pstat.protects++;if(m.heal)pstat.recovery++;if(m.category!=='Status')pstat.attacks++;}}
  if(onBenchmarkPreview&&view.phase==='preview')onBenchmarkPreview({playerId:player.id,view,sheet:sheets[1-i]});
- if(onBenchmarkDecision&&view.phase!=='preview')onBenchmarkDecision({playerId:player.id,side,view,actions,sets:sets[i],history,profile,decision:d,selected,ms,observationMs,legalActionMs,trapSlots,requestFlags:(req.active||[]).map(a=>({trapped:!!a?.trapped,maybeTrapped:!!a?.maybeTrapped}))});
+ if(onBenchmarkDecision&&view.phase!=='preview')onBenchmarkDecision({playerId:player.id,side,view,actions,sets:sets[i],history,profile,decision:d,selected,ms,observationMs,legalActionMs,...(observationComparison?{observationComparison}:{}),trapSlots,requestFlags:(req.active||[]).map(a=>({trapped:!!a?.trapped,maybeTrapped:!!a?.maybeTrapped}))});
  // Diagnostic-only truth, after the chooser returns. Never attach to view,
  // history, profile, estimator or any production decision input.
  if(onBenchmarkSpeedReference&&view.phase==='move'){
@@ -74,7 +86,7 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  if(line.startsWith('|request|')){req=JSON.parse(line.slice(9));rev++;if(!error){rejected=new Set();confirmedTrapped=new Set();retries=0;last=null;}if(req&&!req.wait)schedule();}
  else if(line.startsWith('|error|')){error=line.slice(7);stats.errors++;byPlayer[player.id].errors++;if(last)rejected.add(last);for(const slot of trappedSlotsFromError(error,last,req))confirmedTrapped.add(slot);
  const failure={turn:tracker.turn,side,playerId:player.id,choice:last,error,confirmedTrapped:[...confirmedTrapped],requestFlags:(req?.active||[]).map(a=>({trapped:!!a?.trapped,maybeTrapped:!!a?.maybeTrapped})),publicOpponents:tracker.board[tracker.enemy].map(p=>p?{species:p.species,ability:p.revealedAbility}:null)};byPlayer[player.id].rejections.push(failure);onChoiceRejection?.(failure);if(!/^\[(Invalid|Unavailable) choice\]/i.test(error)||++retries>8)throw Error(error+' [side '+side+', turn '+tracker.turn+', submitted '+JSON.stringify(last)+']');rev++;if(/^\[Invalid choice\]/i.test(error))schedule();}
- else{tracker.ingest(line);if(/^\|(turn|switch|drag|move)\|/.test(line)){error=null;rejected=new Set();confirmedTrapped=new Set();retries=0;last=null;}}
+ else{ingest(line);if(/^\|(turn|switch|drag|move)\|/.test(line)){error=null;rejected=new Set();confirmedTrapped=new Set();retries=0;last=null;}}
  }touch();}
  });
  touch();

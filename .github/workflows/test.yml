@@ -46,13 +46,14 @@ jobs:
           node-version: '22'
       - run: npm install
       - run: npm run test:sequence-performance
+      - run: npm run test:observation-performance
       - run: npm run test:build-damage-calibration
-      - run: npm run benchmark:sequence-performance -- --teams-per-side 1 --max-states 8 --audit-states 4 --out alpha6542455-smoke.json
-      - run: npm run benchmark:sequence-performance -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542455-turns36.json
+      - run: npm run benchmark:observation-performance -- --teams-per-side 1 --max-states 8 --audit-states 4 --out alpha6542456-smoke.json
+      - run: npm run benchmark:observation-performance -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542456-turns36.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: alpha6542455-turns
+          name: alpha6542456-turns
           path: |
-            alpha6542455-smoke.json
-            alpha6542455-turns36.json
+            alpha6542456-smoke.json
+            alpha6542456-turns36.json
