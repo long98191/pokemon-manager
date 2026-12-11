@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.4.2.4.5.2 (shadow calculator pipeline)
+- Compact corrected-calculator keys derived from resolved inputs; benchmark-only mixture keys omit observation metadata. Reuse eligible defender absolute rolls across partial HP and reproject KO at current remaining HP. Retain attacker HP and exclude threshold-sensitive mechanics.
+- Incremental identical-hit convolution for Bullet Seed, Rock Blast and Icicle Spear; retain legacy fallback and guard choice compatibility under Embargo/Magic Room. Add actual Smogon invocation and key-length metrics plus paired fixed8-reference replay. Production default unchanged.
+
 ### Alpha.6.5.4.2.4.5.1 (shadow compatibility)
 - Separate inferred opponent stats/maximum HP from disclosed stats for active boards, switches, pivots and prospective Mega forms. Preserve sequential HP denominator behavior; reject unexpected undisclosed stats.
 - Track eligible and covered competitive requests by phase with distinct fallback reasons and calculator counts. Gate full-turn replay on real sequential coverage. No live competitive policy or attribute changes.

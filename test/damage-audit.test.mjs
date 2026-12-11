@@ -22,3 +22,20 @@ test('independent two-hit rolls convolve with multiplicity',()=>{assert.deepEqua
 test('weighted KO and mean are preserved in action evaluation',()=>{const r=hitOutcome({rolls:[.2,.4],weights:[.75,.25],accuracy:.8},.3,1);assert.ok(Math.abs(r.damage-.18)<1e-9);assert.ok(Math.abs(r.ko-.2)<1e-9);});
 test('variable and multiaccuracy branches sum to one',()=>{for(const x of [hitCountBranches({multihit:[2,5]},'','',.9),hitCountBranches({multihit:3,multiaccuracy:true},'','',.9)])assert.ok(Math.abs(x.reduce((n,r)=>n+r.weight,0)-1)<1e-9);assert.deepEqual(hitCountBranches({multihit:[2,5]},'Skill Link','',1),[{hits:5,weight:1}]);});
 test('Dex flags are supplied for unsupported moves and single-target spread retains doubles field',()=>{const g={moves:{get:()=>undefined}},m={id:'dualchop',target:'allAdjacentFoes',flags:{contact:1},multihit:2,basePower:40,type:'Dragon',category:'Physical'};const r=moveOverrides(g,m,{spreadTargets:1});assert.equal(r.flags.contact,1);assert.equal(r.multihit,2);assert.equal(r.target,'any');});
+
+import {incrementalHitRows,calcDamageRows,choiceCompatibility,correctedDamage} from '../src/ai/damage-distribution.mjs';
+test('incremental 2–5 hit distribution equals previous independent convolutions',()=>{
+ const raw=Array.from({length:16},(_,i)=>10+Math.floor(i/3)),branches=hitCountBranches({multihit:[2,5]},'','',1),old=new Map();
+ for(const b of branches)for(const r of calcDamageRows(raw,b.hits))old.set(r.damage,(old.get(r.damage)||0)+r.weight*b.weight);
+ const next=incrementalHitRows(raw,branches);assert.equal(next.length,old.size);for(const r of next)assert.ok(Math.abs(r.weight-old.get(r.damage))<1e-12);
+ assert.equal(incrementalHitRows([[1],[2]],branches),null);
+});
+test('eligible variable hits use one calculator invocation and preserve weights',()=>{
+ const m={id:'bulletseed',name:'Bullet Seed',category:'Physical',basePower:25,multihit:[2,5]},gen={moves:{get:()=>({})}},a={ability:'',item:''},b={ability:'',item:''},Move=class{},raw=Array.from({length:16},(_,i)=>10+i%3);let calls=0;
+ const args={gen,Move,a,b,m,field:{},context:{},calculate:()=>{calls++;return {damage:raw};}};
+ const old=correctedDamage(args);assert.equal(calls,4);calls=0;const next=correctedDamage({...args,pipeline:true});assert.equal(calls,1);assert.deepEqual(next,old);
+});
+test('suppressed choice item does not patch clone',()=>{
+ const clone=()=>({}),a={item:'Choice Band',ability:'',clone},b={},m={id:'tackle',basePower:40,category:'Physical'};
+ choiceCompatibility(a,b,m,{embargo:true});assert.equal(a.clone,clone);choiceCompatibility(a,b,m,{magicRoom:true});assert.equal(a.clone,clone);
+});

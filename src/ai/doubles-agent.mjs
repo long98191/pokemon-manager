@@ -26,30 +26,44 @@ function mon(p,sets,foe=false){
  return new Pokemon(gen,p.species,{level:50,evs,nature:set.nature||(physical?'Jolly':'Timid'),ability:dex.abilities.get(p.ability||p.revealedAbility||set.ability||species.abilities[0]).name,item:p.itemRemoved?'':dex.items.get(foe?p.revealedItem||'':p.item||'').name||'',boosts:p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.round((species.baseStats.hp+75+(evs.hp||0))*hp(p))),overrides:{baseStats:species.baseStats,types:p.types||species.types}});
 }
 // Offline audit uses the exact production estimator, not a duplicate formula.
-export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDamage=false){
+export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDamage=false,{pipeline=false}={}){
  const dynamic=enhanced>=2,corrected=enhanced===3,modern=corrected&&!legacyDamage,failures=[];
- const makeMon=(p,foe)=>{if(!dynamic)return mon(p,sets,foe);const species=dex.species.get(p.species),own=!foe&&sets.find(s=>ID(s.name||s.species)===ID(p.name)||ID(s.species)===ID(p.species)||ID(s.species)===ID(species.baseSpecies)),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets),stats=championsStats(dex,p.species,inf.sp,inf.nature);return new Pokemon(gen,p.species,{level:50,evs:inf.sp,nature:inf.nature||'Serious',ability:dex.abilities.get(effectiveAbility(p)||species.abilities[0]).name,item:dex.items.get(effectiveItem(p)).name||'',boosts:corrected?Object.fromEntries(Object.entries(p.boosts||{}).map(([k,v])=>[k,stage(v)])):p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.min(stats.hp,Math.round(stats.hp*hp(p)))),overrides:{baseStats:species.baseStats,types:p.types||species.types}});};
- const cache=new Map(),damageSamples=[];let calls=0,fallbacks=0,hits=0;
+ // Resolve exactly the inputs consumed by the calculator. The compact key
+ // omits observation history, inferred-stat metadata and cosmetic identity.
+ const monInput=(p,foe)=>{const species=dex.species.get(p.species),own=!foe&&sets.find(s=>ID(s.name||s.species)===ID(p.name)||ID(s.species)===ID(p.species)||ID(s.species)===ID(species.baseSpecies)),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets),stats=championsStats(dex,p.species,inf.sp,inf.nature);return {level:50,evs:inf.sp,nature:inf.nature||'Serious',ability:dex.abilities.get(effectiveAbility(p)||species.abilities[0]).name,item:dex.items.get(effectiveItem(p)).name||'',boosts:corrected?Object.fromEntries(Object.entries(p.boosts||{}).map(([k,v])=>[k,stage(v)])):p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.min(stats.hp,Math.round(stats.hp*hp(p)))),overrides:{baseStats:species.baseStats,types:p.types||species.types}};};
+ const makeMon=(p,foe,input)=>dynamic?new Pokemon(gen,p.species,input||monInput(p,foe)):mon(p,sets,foe);
+ const fieldInput=(foe,ally,context)=>{const defSide=dynamic?(context.sideConditions?.[(foe?1:0)^(ally?0:1)]||(foe!==ally?view.ownSideConditions:view.opponent.sideConditions)):(foe?view.ownSideConditions:view.opponent.sideConditions),field=dynamic?context:view.field;return {gameType:'Doubles',weather:weather[field.weather],terrain:terrain[Object.keys(field.conditions||{}).find(k=>terrain[k])],attackerSide:modern?{isHelpingHand:context.helpingHand===1}:{},defenderSide:{isReflect:!!defSide?.Reflect,isLightScreen:!!defSide?.['Light Screen'],...(modern?{isAuroraVeil:!!defSide?.['Aurora Veil']}: {})}};};
+ const withSpreadContext=(m,foe,context)=>{if(modern&&['allAdjacent','allAdjacentFoes'].includes(m.target)&&context.spreadTargets==null&&view.activeOwn&&view.activeOpp){const enemies=foe?view.activeOwn:view.activeOpp,friends=foe?view.activeOpp:view.activeOwn;return {...context,spreadTargets:enemies.filter(alive).length+(m.target==='allAdjacent'?Math.max(0,friends.filter(alive).length-1):0)};}return context;};
+ const ordered=x=>Object.entries(x||{}).sort(([a],[b])=>a<b?-1:a>b?1:0);
+ const suppression=(p,context)=>({embargo:Object.entries(p.volatiles||{}).some(([k,v])=>ID(k)==='embargo'&&!!v),magicRoom:Object.entries(context.conditions||{}).some(([k,v])=>ID(k)==='magicroom'&&!!v)});
+ const signature=(p,x)=>[p.species,x.level,ordered(x.evs),x.nature,x.ability,x.item,ordered(x.boosts),x.status,x.curHP,x.overrides.types];
+ const compact=(p,q,m,foe,ally,context,ai,bi,fi)=>JSON.stringify([signature(p,ai),signature(q,bi),m.id,m.basePower,m.type,m.category,m.target,m.priority,m.accuracy,m.multihit,m.multiaccuracy,ordered(m.flags),m.drain,m.recoil,fi,context.spreadTargets,context.helpingHand===1,suppression(p,context),hp(q)]);
+ // Mixture callers also retain exact public attacker HP, since a rounded HP
+ // for the baseline spread need not equal a projected spread's rounded HP.
+ const mechanicalKey=(p,q,m,foe=false,ally=false,context=view.field)=>{try{context=withSpreadContext(m,foe,context);return compact(p,q,m,foe,ally,context,monInput(p,foe),monInput(q,enhanced?(foe?ally:!ally):!foe&&!ally),fieldInput(foe,ally,context));}catch{return null;}};
+
+ const cache=new Map(),damageSamples=[];let calls=0,fallbacks=0,hits=0,calcInvocations=0,keyBytes=0,keyRequests=0;
  function damage(p,q,m,foe=false,ally=false,context=view.field){
- if(modern&&['allAdjacent','allAdjacentFoes'].includes(m.target)&&context.spreadTargets==null&&view.activeOwn&&view.activeOpp){const enemies=foe?view.activeOwn:view.activeOpp,friends=foe?view.activeOpp:view.activeOwn;context={...context,spreadTargets:enemies.filter(alive).length+(m.target==='allAdjacent'?Math.max(0,friends.filter(alive).length-1):0)};}
+ context=withSpreadContext(m,foe,context);
  if(!alive(p)||!alive(q)||m.category==='Status')return {damage:0,ko:0};
- const key=JSON.stringify([p,q,m.id,foe,ally,...(dynamic?[context]:[])]);if(cache.has(key)){hits++;return cache.get(key);}
+ let ai,bi,fi;const compactEnabled=pipeline&&modern;
+ let key;try{if(compactEnabled)key=compact(p,q,m,foe,ally,context,ai=monInput(p,foe),bi=monInput(q,foe?ally:!ally),fi=fieldInput(foe,ally,context));}catch{ai=bi=fi=undefined;}key??=JSON.stringify([p,q,m.id,foe,ally,...(dynamic?[context]:[])]);keyBytes+=key.length;keyRequests++;if(cache.has(key)){hits++;return cache.get(key);}
  calls++;
  let d;try{
- const a=makeMon(p,foe),b=makeMon(q,enhanced?(foe?ally:!ally):!foe&&!ally),defSide=dynamic?(context.sideConditions?.[(foe?1:0)^(ally?0:1)]||(foe!==ally?view.ownSideConditions:view.opponent.sideConditions)):(foe?view.ownSideConditions:view.opponent.sideConditions),field=dynamic?context:view.field,f=new Field({gameType:'Doubles',weather:weather[field.weather],terrain:terrain[Object.keys(field.conditions||{}).find(k=>terrain[k])],attackerSide:modern?{isHelpingHand:context.helpingHand===1}:{},defenderSide:{isReflect:!!defSide?.Reflect,isLightScreen:!!defSide?.['Light Screen'],...(modern?{isAuroraVeil:!!defSide?.['Aurora Veil']}: {})}});
+ const a=makeMon(p,foe,ai),b=makeMon(q,enhanced?(foe?ally:!ally):!foe&&!ally,bi),f=new Field(fi||fieldInput(foe,ally,context));
  if(modern){
- const {rows,accuracy}=correctedDamage({gen,calculate,Move,a,b,m,field:f,context});
+ const {rows,accuracy}=correctedDamage({gen,calculate:(...args)=>{calcInvocations++;return calculate(...args);},Move,a,b,m,field:f,context,pipeline:compactEnabled,itemSuppression:suppression(p,context)});
  const maxHP=b.maxHP(),rolls=rows.map(x=>x.damage/maxHP),weights=rows.map(x=>x.weight),total=weights.reduce((n,x)=>n+x,0);
  d={damage:rows.reduce((s,x)=>s+x.damage/maxHP*x.weight,0)/total*accuracy,ko:rows.reduce((s,x)=>s+(x.damage/maxHP>=hp(q)?x.weight:0),0)/total*accuracy,rolls,weights,accuracy,maxHP,helpingHandApplied:context.helpingHand===1};
  }else{
- const result=calculate(gen,a,b,new Move(gen,m.name,{overrides:{basePower:m.basePower,type:m.type,category:m.category}}),f),rolls=flat(result.damage),acc=typeof m.accuracy==='number'?m.accuracy/100:1;
+ calcInvocations++;const result=calculate(gen,a,b,new Move(gen,m.name,{overrides:{basePower:m.basePower,type:m.type,category:m.category}}),f),rolls=flat(result.damage),acc=typeof m.accuracy==='number'?m.accuracy/100:1;
  if(!rolls.length||rolls.some(x=>!Number.isFinite(x)))throw Error('Invalid damage rolls');
  d={damage:rolls.reduce((s,x)=>s+x/b.maxHP(),0)/rolls.length*acc,ko:rolls.filter(x=>x/b.maxHP()>=hp(q)).length/rolls.length*acc,...(enhanced?{rolls:rolls.map(x=>x/b.maxHP()),accuracy:acc}:{})};
  }
  }catch(error){fallbacks++;if(corrected&&failures.length<8)failures.push({message:String(error?.message||error),move:m.id,attacker:p,defender:q,field:context});const mult=(q.types||dex.species.get(q.species).types).reduce((s,t)=>s*(dex.getImmunity(m.type,t)?2**dex.getEffectiveness(m.type,t):0),1);d={damage:(m.basePower||0)/250*mult,ko:0};}
  if(captureDamage&&damageSamples.length<32&&Array.isArray(d.rolls))damageSamples.push({attacker:p.species,defender:q.species,move:m.id,remaining:hp(q),damage:d});
  cache.set(key,d);return d;
- }return {damage,metrics:()=>({calls,fallbacks,hits}),failures,damageSamples};
+ }return {damage,metrics:()=>({calls,fallbacks,hits,calcInvocations,keyBytes,keyRequests}),failures,damageSamples,...(pipeline&&modern?{mechanicalKey}:{})};
 }
 const isProtect=p=>['protect','detect','spikyshield','kingsshield','banefulbunker'].includes(ID(p?.move));
 function individual(a,view,est,sets=null,execution=null){

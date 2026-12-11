@@ -9,18 +9,21 @@ const sum=a=>a.reduce((n,x)=>n+x,0);
 // changing power, multi-hit survival interactions or unverified mechanics.
 const safeMoves=new Set('dragonclaw earthquake rockslide stoneedge closecombat drainpunch brickbreak machpunch bulletpunch ironhead iciclecrash icepunch firepunch thunderpunch flareblitz bravebird waterfall liquidation aquajet crunch shadowclaw shadowsneak xscissor poisonjab direclaw playrough highhorsepower woodhammer leafblade powerwhip seedbomb drillrun drillpeck aerialace fakeout firstimpression extremespeed quickattack uturn sacredsword doubleedge tackle psychic psyshock psystrike flamethrower fireblast heatwave overheat hydropump surf muddywater scald waterpulse icebeam blizzard freezedry thunderbolt thunder discharge voltswitch electroweb energyball gigadrain leafstorm solarbeam shadowball darkpulse snarl dazzlinggleam moonblast hypervoice focusblast aurasphere earthpower sludgebomb sludgewave acidspray airslash hurricane dracometeor dragonpulse bugbuzz flashcannon icywind powergem bodypress foulplay'.split(' '));
 const excludedAbilities=new Set('sturdy multiscale shadowshield disguise iceface parentalbond emergencyexit wimpout powerconstruct berserk angerpoint'.split(' '));
-export function canFactorHP(a,b,m,foe,ally){
- return (foe?ally:!ally)&&a.hp===100&&b.hp===100&&!!b.sheet?.sp&&legalInvestment(b.sheet.sp)&&!!b.sheet.nature&&!b.stats&&!b.transformed&&safeMoves.has(id(m.id||m.name))&&!m.multihit&&!excludedAbilities.has(effectiveAbility(a))&&!excludedAbilities.has(effectiveAbility(b))&&!['focussash','focusband'].includes(effectiveItem(b))&&!!damageDependencies(m,a,b);
+const thresholdDefender=new Set(['terashell','shielddown','schooling','zenmode','powerconstruct','multiscale','shadowshield','sturdy','disguise','iceface','berserk','angerpoint','emergencyexit','wimpout','protosynthesis','quarkdrive']);
+export function canFactorHP(a,b,m,foe,ally,{partial=false,dex}={}){
+ const defenderAbility=effectiveAbility(b)||id(dex?.species.get(b.species).abilities?.[0]);
+ const hpSafe=partial?Number.isFinite(a.hp)&&a.hp>0&&a.hp<=100&&Number.isFinite(b.hp)&&b.hp>0&&b.hp<=100&&!thresholdDefender.has(defenderAbility):a.hp===100&&b.hp===100;
+ return (foe?ally:!ally)&&hpSafe&&!!b.sheet?.sp&&legalInvestment(b.sheet.sp)&&!!b.sheet.nature&&!b.stats&&!b.transformed&&safeMoves.has(id(m.id||m.name))&&!m.multihit&&!excludedAbilities.has(effectiveAbility(a))&&!excludedAbilities.has(effectiveAbility(b))&&!['focussash','focusband'].includes(effectiveItem(b))&&!!damageDependencies(m,a,b);
 }
-export function createFactoredEstimator({estimator,dex,view,sets}){
- const raw=estimator(view,sets,3,false),metrics={requests:0,factored:0,rawCacheHits:0,rawCalls:0},cache=new Map();
+export function createFactoredEstimator({estimator,dex,view,sets,pipeline=false}){
+ const raw=estimator(view,sets,3,false,false,{pipeline}),metrics={requests:0,factored:0,partialFactored:0,rawCacheHits:0,rawCalls:0},cache=new Map();
  function damage(a,b,m,foe=false,ally=false,context=view.field){
   metrics.requests++;
-  if(!canFactorHP(a,b,m,foe,ally))return raw.damage(a,b,m,foe,ally,context);
-  metrics.factored++;
-  const targetHP=championsStats(dex,b.species,b.sheet.sp,b.sheet.nature).hp,canonical={...b,sheet:{...b.sheet,sp:{...b.sheet.sp,hp:0}}};
+  if(!canFactorHP(a,b,m,foe,ally,{partial:pipeline,dex}))return raw.damage(a,b,m,foe,ally,context);
+  metrics.factored++;if(a.hp!==100||b.hp!==100)metrics.partialFactored++;
+  const targetHP=championsStats(dex,b.species,b.sheet.sp,b.sheet.nature).hp,canonical={...b,...(pipeline?{hp:100}:{}),sheet:{...b.sheet,sp:{...b.sheet.sp,hp:0}}};
   const canonicalHP=championsStats(dex,b.species,canonical.sheet.sp,b.sheet.nature).hp;
-  const key=JSON.stringify([a,canonical,m.id,foe,ally,context]);let x=cache.get(key);
+  const key=raw.mechanicalKey?.(a,canonical,m,foe,ally,context)??JSON.stringify([a,canonical,m.id,foe,ally,context]);let x=cache.get(key);
   if(x)metrics.rawCacheHits++;else{
    const r=raw.damage(a,canonical,m,foe,ally,context);metrics.rawCalls++;
    if(!Array.isArray(r.rolls)||r.maxHP!==canonicalHP)return raw.damage(a,b,m,foe,ally,context);
@@ -31,7 +34,7 @@ export function createFactoredEstimator({estimator,dex,view,sets}){
   const rolls=x.absolute.map(v=>v/targetHP),weights=x.weights;
   return {rolls,weights,accuracy:x.accuracy,maxHP:targetHP,damage:sum(rolls.map((v,i)=>v*weights[i]))*x.accuracy,ko:sum(rolls.map((v,i)=>v>=b.hp/100?weights[i]:0))*x.accuracy,helpingHandApplied:x.helpingHandApplied};
  }
- return {damage,metrics:()=>raw.metrics(),failures:raw.failures,reuse:metrics};
+ return {damage,metrics:()=>raw.metrics(),failures:raw.failures,reuse:metrics,mechanicalKey:raw.mechanicalKey};
 }
 // Deterministic weighted partitioning. Split the highest weighted-variance
 // cluster along its highest-variance axis; choose a real legal medoid-like row

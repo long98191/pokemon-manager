@@ -4,7 +4,7 @@ import {knowledgeID as id} from './doubles-knowledge.mjs';
 import {damageDependencies,projectInvestment} from './doubles-build-damage.mjs';
 import {compressProjection,createFactoredEstimator} from './doubles-build-damage-optimized.mjs';
 import {weightedDamage} from './damage-distribution.mjs';
-export const CALIBRATION_REVISION='competitive-damage-compatibility-1';
+export const CALIBRATION_REVISION='competitive-damage-pipeline-1';
 export const DEFAULT_BUDGETS=Object.freeze({ordinary:8,bothHidden:8,refined:16,critical:32});
 const sum=a=>a.reduce((n,x)=>n+x,0);
 const validHP=p=>p&&!p.fainted&&Number.isFinite(p.hp)&&p.hp>0&&p.hp<=100+1e-7;
@@ -44,9 +44,9 @@ export function refinementBudget(d,remaining,{base=8,refined=16,critical=32,both
  const hitKO=sum(weightedDamage(d.rolls,d.weights).map(r=>r.damage>=remaining-1e-8?r.weight:0));
  return hitKO>.15&&hitKO<.85&&width>.025?critical:refined;
 }
-export function createCalibratedEstimator({estimator,dex,view,sets,priors,projectionStore=createProjectionStore(),mode='calibrated',onMixture}){
+export function createCalibratedEstimator({estimator,dex,view,sets,priors,projectionStore=createProjectionStore(),mode='calibrated',onMixture,pipeline=true}){
  if(!['fixed8','fixed16','calibrated','exact'].includes(mode))throw Error('Invalid calibration mode');
- const raw=createFactoredEstimator({estimator,dex,view,sets}),memo=new Map();
+ const raw=createFactoredEstimator({estimator,dex,view,sets,pipeline}),memo=new Map();
  const counters=()=>({requests:0,hiddenRequests:0,eligible:0,mixtures:0,cacheHits:0,pairs:0,refinements:0,budgets:{},fallbackReasons:{},mixtureErrors:0});
  const metrics=counters(),phases={};let phase='unclassified',phaseStart=raw.metrics();
  const current=()=>phases[phase]??=( {...counters(),calculatorCalls:0,calculatorHits:0,calculatorFallbacks:0} );
@@ -72,7 +72,8 @@ export function createCalibratedEstimator({estimator,dex,view,sets,priors,projec
   // scenarios. Retain baseline for those, dynamic transformations and multihit.
   if(dep.attacker.includes('spe')||dep.defender.includes('spe')||dep.attacker.includes('hp')||m.multihit||!m.basePower)return skip('dynamic-or-multihit',a,b,m,foe,ally,ctx);
   inc('eligible');
-  const key=JSON.stringify([a,b,m.id,foe,ally,ctx]),cached=memo.get(key);if(cached){inc('cacheHits');return cached;}
+  const mechanical=raw.mechanicalKey?.(a,b,m,foe,ally,ctx);
+  const key=mechanical?JSON.stringify([mechanical,foe,ally,a.hp,b.hp,unknownA?a.sheet.species:null,unknownB?b.sheet.species:null,a.sheet?.nature,b.sheet?.nature]):JSON.stringify([a,b,m.id,foe,ally,ctx]),cached=memo.get(key);if(cached){inc('cacheHits');return cached;}
   const both=!!ap&&!!bp;
   function evaluate(budget){
    const ar=ap?(budget===Infinity?projectInvestment(ap,dep.attacker):projectionStore.get(ap,dep.attacker,budget)).rows:unit,br=bp?(budget===Infinity?projectInvestment(bp,dep.defender):projectionStore.get(bp,dep.defender,budget)).rows:unit;

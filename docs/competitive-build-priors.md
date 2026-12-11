@@ -72,3 +72,14 @@ npm run test:build-damage-calibration
 npm run benchmark:build-damage-turns -- --teams-per-side 1 --max-states 8 --accuracy-states 0 --out alpha6542451-smoke.json
 npm run benchmark:build-damage-turns -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542451-turns36.json
 ```
+
+## 6.5.4.2.4.5.2 — Damage calculator pipeline
+Shadow pipeline only: compact keys derived from resolved calculator inputs and exact target KO threshold; mixture keys retain actual attacker/defender HP and public prior identity. Eligible fixed-power defender HP factoring canonicalizes defender HP to full and SP HP to zero; attacker HP stays unchanged, threshold/survival abilities and items excluded. Ordinary variable-hit Bullet Seed/Rock Blast/Icicle Spear reuse a single hit distribution and incremental convolution; other mechanics use old path. Choice compatibility skips manual stat patch under Embargo/Magic Room; this does not implement full item suppression across all calculator mechanics. Fixed8-reference preserves previous pipeline; fixed8/fixed16/calibrated use new pipeline. Compare calls, actual Smogon invocations, mean serialized key length, partial factoring, CPU and action agreement. Production defaults remain unchanged pending regression.
+
+```sh
+npm run test:build-damage-calibration
+npm run test:build-damage
+npm run test:damage-audit
+npm run benchmark:build-damage-turns -- --teams-per-side 1 --max-states 8 --accuracy-states 0 --out alpha6542452-smoke.json
+npm run benchmark:build-damage-turns -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542452-turns36.json
+```

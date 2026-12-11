@@ -40,18 +40,36 @@ export function moveOverrides(gen,m,context={}){
 // Choice Band/Specs are not modeled in Gen 0. Mechanical fixtures may use
 // items outside the format. Apply a stat-stage modifier for ordinary attacks,
 // not a final damage multiplier. Compound modifiers remain to be audited.
-export function choiceCompatibility(a,b,m){
+export function choiceCompatibility(a,b,m,{embargo=false,magicRoom=false}={}){
  const stat=a.item==='Choice Band'&&m.category==='Physical'?'atk':a.item==='Choice Specs'&&m.category==='Special'?'spa':null;
  if(!stat||!m.basePower||['seismictoss','nightshade','finalgambit','endeavor','superfang','ruination','foulplay','bodypress'].includes(m.id))return;
- if(a.ability==='Klutz')return;
+ if(a.ability==='Klutz'||embargo||magicRoom)return;
  const stage=a.boosts[stat]||0,v=a.rawStats[stat],boosted=b.ability==='Unaware'?v:Math.floor(v*(stage>=0?(2+stage)/2:2/(2-stage)));
  const value=Math.floor(boosted*3/2),clone=a.clone.bind(a);
  a.clone=()=>{const q=clone();q.rawStats[stat]=value;q.stats[stat]=value;q.boosts[stat]=0;return q;};
 }
-export function correctedDamage({gen,calculate,Move,a,b,m,field,context}){
+// Only ordinary identical-power variable-hit moves qualify. Keep all
+// successive-power/accuracy and unusual per-hit mechanics on reference path.
+const repeatMoves=new Set(['bulletseed','rockblast','iciclespear']);
+const hitSensitive=new Set(['parentalbond','stamina','weakarmor','multiscale','shadowshield','sturdy','disguise','iceface','berserk','angerpoint','powerconstruct','colorchange','lingeringaroma','mummy','wanderingspirit','gooey','tanglinghair','roughskin','ironbarbs','cursedbody','weakarmor','terrashell','terashell']);
+export function incrementalHitRows(raw,branches){
+ if(typeof raw!=='number'&&(!Array.isArray(raw)||raw.length!==16||raw.some(x=>typeof x!=='number')))return null;
+ const values=weightedDamage(typeof raw==='number'?[raw]:raw),weights=new Map(branches.map(b=>[b.hits,b.weight])),out=[];let rows=[{damage:0,weight:1}];
+ for(let h=1;h<=Math.max(...weights.keys());h++){
+  const next=new Map();for(const a of rows)for(const b of values){const key=a.damage+b.damage;next.set(key,(next.get(key)||0)+a.weight*b.weight);}
+  rows=[...next].sort((a,b)=>a[0]-b[0]).map(([damage,weight])=>({damage,weight}));
+  if(weights.has(h))for(const r of rows)out.push({damage:r.damage,weight:r.weight*weights.get(h)});
+ }
+ return merge(out);
+}
+export function correctedDamage({gen,calculate,Move,a,b,m,field,context,pipeline=false,itemSuppression={}}){
  const accuracy=typeof m.accuracy==='number'?m.accuracy/100:1;
  const overrides=moveOverrides(gen,m,context),branches=hitCountBranches(m,a.ability,a.item,accuracy);
- choiceCompatibility(a,b,m);
+ choiceCompatibility(a,b,m,pipeline?itemSuppression:undefined);
+ if(pipeline&&branches.length>1&&repeatMoves.has(m.id)&&!m.multiaccuracy&&!hitSensitive.has(id(a.ability))&&!hitSensitive.has(id(b.ability))&&!['focussash','focusband','rockyhelmet','weaknesspolicy','keeberry','marangaberry'].includes(id(b.item))){
+  const move=new Move(gen,m.name,{ability:a.ability,item:a.item,hits:1,overrides:{...overrides,multihit:1}}),r=calculate(gen,a,b,move,field),rows=incrementalHitRows(r.damage,branches);
+  if(rows)return {rows,accuracy};
+ }
  const rows=[];
  for(const branch of branches){
   const move=new Move(gen,m.name,{ability:a.ability,item:a.item,hits:branch.hits,overrides:{...overrides,...(m.multihit?{multihit:branch.hits}:{})}});
