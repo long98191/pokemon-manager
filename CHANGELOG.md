@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.4.2.4.5.1 (shadow compatibility)
+- Separate inferred opponent stats/maximum HP from disclosed stats for active boards, switches, pivots and prospective Mega forms. Preserve sequential HP denominator behavior; reject unexpected undisclosed stats.
+- Track eligible and covered competitive requests by phase with distinct fallback reasons and calculator counts. Gate full-turn replay on real sequential coverage. No live competitive policy or attribute changes.
+
 ### Alpha.6.5.4.2.4.4 (shadow only)
 - Calibrate fixed 8/16 and one-step public-HP-sensitive 8→16/32 damage budgets; lazy match-side projection caching and benchmark-only partial-HP adapter preserving nominal accuracy.
 - Add paired full-turn real-chooser benchmark on baseline-driven frozen move requests, independent match-side caches and CPU/latency reporting. Production runtime and default chooser behavior unchanged; shared sequential build/Speed evidence integration deferred.

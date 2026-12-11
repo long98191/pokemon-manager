@@ -38,7 +38,7 @@ jobs:
   damage-turn-performance:
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,12 +46,12 @@ jobs:
           node-version: '22'
       - run: npm install
       - run: npm run test:build-damage-calibration
-      - run: npm run benchmark:build-damage-turns -- --teams-per-side 1 --max-states 8 --out alpha654244-smoke.json
-      - run: npm run benchmark:build-damage-turns -- --out alpha654244-turns.json
+      - run: npm run benchmark:build-damage-turns -- --teams-per-side 1 --max-states 8 --accuracy-states 0 --out alpha6542451-smoke.json
+      - run: npm run benchmark:build-damage-turns -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542451-turns36.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: alpha654244-turns
+          name: alpha6542451-turns
           path: |
-            alpha654244-smoke.json
-            alpha654244-turns.json
+            alpha6542451-smoke.json
+            alpha6542451-turns36.json

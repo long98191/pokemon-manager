@@ -2,7 +2,7 @@ import {observedChargePreparations,moveExecution,chargeEffect,weatherActive,imme
 import {buildActionSpeedContext as buildV42,actionSpeedScenarios as scenariosV42} from './doubles-speed-action-v42.mjs';
 import {buildActionSpeedContext,actionSpeedScenarios} from './doubles-speed-action.mjs';
 import {targetOf,reserveCandidates,fakeOutEligible,estimatedPP,supportEffect,canTaunt} from './doubles-effectiveness.mjs';
-import {effectiveItem,effectiveAbility,megaForm,speedEstimate,inferredSpread,championsStats,weatherForAbility} from './doubles-knowledge.mjs';
+import {effectiveItem,effectiveAbility,megaForm,speedEstimate,opponentSequenceStats,weatherForAbility} from './doubles-knowledge.mjs';
 import {alpha5Config,alpha5Weights,resolveAlpha6Tuning} from './doubles-tuning.mjs';
 import {clamp01,isLive,monHP,moveID,protection,spreadMove,simulateSequence} from './doubles-alpha62-sequence.mjs';
 const pools=new WeakMap(),id=moveID;
@@ -32,15 +32,23 @@ function lastMoves(view){
  return out;
 }
 function priority(m,p){const a=effectiveAbility(p);return (m.priority||0)+(m.category==='Status'&&a==='prankster'?1:0)+(m.type==='Flying'&&a==='galewings'&&monHP(p)>=1?1:0);}
+// megaForm also serves historical policies; keep provenance conversion local
+// to the Alpha62 chooser, including prediction's prospective Mega attackers.
+function sequenceMega(dex,p,part,sets,side){
+ const m=megaForm(dex,p,part,sets,side);
+ if(!m||side===0||p.sheet?.sp)return m;
+ const {stats,...rest}=m;
+ return {...rest,...(p.stats!=null?{stats:p.stats}:{}),inferredStats:stats,inferredMaxHP:stats.hp};
+}
 function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
  const own=side===0?view.activeOwn:view.activeOpp,foes=side===0?view.activeOpp:view.activeOwn,p=own[slot],e={side,slot,move:m?.id||part.move||'',priority:m?priority(m,p):0,kind:part.kind,part};
  if(part.kind==='pass')return e;
- if(part.kind==='switch'){e.replacement=part.replacement||view.own[part.teamSlot];if(side===1&&e.replacement){const inf=inferredSpread(dex,e.replacement,sets),stats=championsStats(dex,e.replacement.species,inf.sp,inf.nature);e.replacement={...e.replacement,stats,max:stats.hp,boosts:{},volatiles:{}};}if(side===0&&isLive(e.replacement)){
+ if(part.kind==='switch'){e.replacement=part.replacement||view.own[part.teamSlot];if(side===1&&e.replacement){e.replacement={...opponentSequenceStats(dex,e.replacement,sets),boosts:{},volatiles:{}};}if(side===0&&isLive(e.replacement)){
   const vs=x=>foes.filter(isLive).reduce((n,f)=>n+Math.max(0,...(x.types||[]).map(t=>typeMult(dex,t,f)))-.75*Math.max(0,...(f.types||[]).map(t=>typeMult(dex,t,x))),0)/Math.max(1,foes.filter(isLive).length);
   e.position=.12*(vs(e.replacement)-(isLive(p)?vs(p):0))*(.5+.5*c.switching);e.resource=view.forced?0:c.t.switchPenalty;}
  return e;}
  if(!m||!isLive(p))return {...e,kind:'pass'};
- if(part.mega){e.megaMon=megaForm(dex,p,part,sets,side);if(e.megaMon)e.priority=priority(m,e.megaMon);}
+ if(part.mega){e.megaMon=sequenceMega(dex,p,part,sets,side);if(e.megaMon)e.priority=priority(m,e.megaMon);}
  e.resource=part.mega?c.t.megaCost:0;
  if(part.pp!=null&&part.pp<=2)e.resource+=c.t.lowPPCost;
  if(protection.has(m.id)){e.kind='protect';e.success=protection.has(id(last))?1/3:1;e.resource+=protection.has(id(last))?.09:.015;return e;}
@@ -83,7 +91,7 @@ function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Ma
      const factor=e.kind==='support'?Math.max(0,e.effect||0):1;if(v*factor>0)rows.push({...e,source,weight:v*factor*(.7+.6*c.anticipation)});
     }continue;
    }
-   const initialAttacker=canMega?megaForm(dex,p,part,sets,1)||p:p,weather=executionRefined&&isChargingMove(m)?weatherActive((canMega&&effectiveAbility(initialAttacker)!==effectiveAbility(p)&&weatherForAbility(initialAttacker))||view.field.weather,[...view.activeOwn,...view.activeOpp.map((q,j)=>j===i?initialAttacker:q)]):canMega&&effectiveAbility(initialAttacker)==='drought'?'SunnyDay':view.field.weather;
+   const initialAttacker=canMega?sequenceMega(dex,p,part,sets,1)||p:p,weather=executionRefined&&isChargingMove(m)?weatherActive((canMega&&effectiveAbility(initialAttacker)!==effectiveAbility(p)&&weatherForAbility(initialAttacker))||view.field.weather,[...view.activeOwn,...view.activeOpp.map((q,j)=>j===i?initialAttacker:q)]):canMega&&effectiveAbility(initialAttacker)==='drought'?'SunnyDay':view.field.weather;
    const timing=executionRefined&&isChargingMove(m)?moveExecution({move:m.id,charge:true,pokemon:initialAttacker,prepared:prepared.get('1:'+i)===m.id,weather,field:view.field}):null,chargeSetup=timing?chargeEffect(initialAttacker,timing,c.t.setupValue):null,attacker=chargeSetup?.pokemon||initialAttacker;
    const targets=view.activeOwn.flatMap((q,j)=>isLive(q)?[{j,...est.damage(attacker,q,m,true,false,{...view.field,weather})}]:[]);
    for(const ts of (spreadMove(m.target)?[targets]:targets.map(t=>[t]))){if(!ts.length)continue;
@@ -182,6 +190,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  if(diagnostics){const raw=est.damage;est={...est,damage:(...args)=>{const t=mark();try{return raw(...args);}finally{damageMs+=mark()-t;damageInvocations++;}}};}
  if(view.phase==='preview')return preview({view,actions,sets,dex,c,r,diagnostics,profile});
  const valid=actions.filter(a=>a.parts);if(!valid.length)return {actionId:actions[0].id,metrics:{...est.metrics(),expanded:actions.length,retained:1,responses:0,evaluated:0,scenarios:0}};
+ est.setPhase?.('preliminary');
  const last=lastMoves(view),prepared=executionRefined?observedChargePreparations(view):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
@@ -192,13 +201,16 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  return {a,events,cheap};});
  timings.preliminaryMs=mark()-started;let t=mark();
  const beam=(legacySpeed||speedV42?selectBeam:beamRefined?selectRefinedBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(c.beam,rows.length));timings.beamMs=mark()-t;t=mark();
+ est.setPhase?.('prediction');
  const pred=view.forced?[[],[]]:predict(view,dex,est,c,last,sets,executionRefined,prepared);timings.predictionMs=mark()-t;t=mark();
+ est.setPhase?.('setup');
  const speedContext=!legacySpeed&&!view.forced?(speedV42?buildV42:buildActionSpeedContext)({dex,view,sets,profile,priorModel,evidenceCache,profileRuntime:diagnostics,optimizeCompletion:v44}):null;timings.speedContextMs=mark()-t;t=mark();
  const scenarios=view.forced?[{events:[],weight:1,variant:0,tieOrder:0,pair:0}]:speedContext?(speedV42?scenariosV42:actionSpeedScenarios)(pred,c,speedContext):jointScenarios(pred,c,view.sheetMode==='full');timings.scenarioMs=mark()-t;t=mark();
- const enrich=p=>{if(!p)return p;const inf=inferredSpread(dex,p,sets);return {...p,stats:championsStats(dex,p.species,inf.sp,inf.nature),max:championsStats(dex,p.species,inf.sp,inf.nature).hp};};
+ const enrich=p=>opponentSequenceStats(dex,p,sets);
  const reserves=[reserveCandidates(view,0),reserveCandidates(view,1).map(enrich)],board=[view.activeOwn,view.activeOpp.map(enrich)],trickRoom=!!(view.field.conditions['Trick Room']||view.field.conditions.TrickRoom);
  const damage=(p,q,e,targetSide,context)=>est.damage(p,q,dex.moves.get(e.move),e.side===1,targetSide===e.side,context);
  timings.boardMs=mark()-t;t=mark();
+ est.setPhase?.('sequential');
  const scored=beam.map(({a,events,cheap})=>{
   const avg={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},samples=[];let future=0,variance=0;const tiePairs=new Map();
   for(const s of scenarios){const result=simulateSequence({board,events:[...events,...s.events],damage,speed:(p,side,e,context,active)=>speedContext?speedContext.speed(s.hypothesis,p,side,e,context,active):speedEstimate(dex,p,side,sets,s.variant,context,context.sideConditions[side]),actionSpeed:!!speedContext,damageCorrections,executionRefined,ignoreRoom:!!speedContext&&speedContext.config.rating<5,config:c,trickRoom,history,tieOrder:s.tieOrder,field:view.field,sideConditions:[view.ownSideConditions,view.opponent.sideConditions],forced:view.forced,reserves,effectiveness:(t,p)=>typeMult(dex,t,p)});for(const k of Object.keys(avg))avg[k]+=s.weight*result.features[k];
@@ -211,7 +223,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
   const score=Object.values(components).reduce((n,x)=>n+x,0),noise=(r()*2-1)*c.noise;
   return {actionId:a.id,label:a.label,score,noise,finalScore:score+noise,components,features:avg,cheap,...(diagnostics?{samples}:{})};
  }).sort((a,b)=>b.finalScore-a.finalScore||a.actionId.localeCompare(b.actionId));
- timings.sequentialMs=mark()-t;
+ timings.sequentialMs=mark()-t;est.setPhase?.('complete');
  const best=scored[0],rawBest=[...scored].sort((a,b)=>b.score-a.score||a.actionId.localeCompare(b.actionId))[0];
  return {actionId:best.actionId,metrics:{...est.metrics(),expanded:actions.length,retained:beam.length,responses:pred.reduce((n,x)=>n+x.length,0),evaluated:beam.length,scenarios:beam.length*scenarios.length,noiseChanged:Number(best.actionId!==rawBest.actionId),stalled:Number(stalled)},...(diagnostics?{profile,config:c,weights,runtime:{...timings,damageMs,damageInvocations,subtotalMs:mark()-started,speed:speedContext?.runtime},predictions:pred,actionSpeed:speedContext?{revision:speedContext.revision,config:speedContext.config,comparisons:speedContext.comparisons,recognized:speedContext.recognized,contradictions:speedContext.contradictions,applicationErrors:speedContext.applicationErrors,fallbacks:[...speedContext.fallbacks],constructionMs:speedContext.constructionMs,hypothesisMs:speedContext.hypothesisMs,compression:speedContext.compression,scenarioCount:scenarios.length}:null,speedEstimates:board.map((mons,side)=>mons.map(p=>p?[-1,0,1].map(v=>speedEstimate(dex,p,side,sets,v,view.field,side===0?view.ownSideConditions:view.opponent.sideConditions)):null)),history:{stagnant:history.stagnant,repeats:history.repeats},calculatorFailures:est.failures||[],deterministicBest:rawBest.actionId,beamActionIds:beam.map(x=>x.a.id),candidates:benchmarkExhaustive?scored:scored.slice(0,12),...(benchmarkCaptureDamage?{damageSamples:est.damageSamples||[]}: {})}:{})};
 }

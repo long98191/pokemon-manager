@@ -63,3 +63,12 @@ npm run benchmark:build-damage-turns -- --out alpha654244-turns.json
 ```
  
 Default: 3 teams per side, 9 cross blocks, 18 baseline-driven capture games, all non-forced move requests, both perspectives. Each state replay uses identical seed/profile (BK and DC 20), no diagnostics; match-side prior/projection caches persist, raw calculator resets per decision. Warm repeat checks deterministic decisions. Separate initial/session/prior time, complete decision time, CPU, p50/p95/max, under-100ms fraction, action agreement, calculator and mixture coverage, partial HP and first/later decisions. Action agreement is not strength. An untimed partial-HP audit compares fixed8/fixed16/calibrated to exact marginal mixtures on up to four single-hidden requests per selected state (24 states by default). No oracle-based action accuracy or win rate claimed. Full turn CI artifact on develop.
+
+## 6.5.4.2.4.5.1 — Evaluator compatibility
+Inferred opponent stats are stored separately from disclosed stats. The Alpha62 board and reserve enrichment, predicted switches and Mega hypotheses preserve provenance; the shared sequence HP helper keeps legacy berry/survival/recoil/drain denominators. Hidden raw stats are rejected, not relabeled. The shadow marginal adapter accepts inferred-only fields and removes them before inserting a synthetic SP hypothesis. Phase counts (preliminary, prediction, setup, sequential) include requests, hidden requests, eligible/covered, cache hits, calculator calls, and distinct fallback reasons. Replay fails on undisclosed stats, mixture errors, coverage gaps or no eligible sequential requests. This is not a common-build sequential simulation or a production integration. HP factoring and cache signatures are deliberately unchanged for the next subcycle.
+
+```sh
+npm run test:build-damage-calibration
+npm run benchmark:build-damage-turns -- --teams-per-side 1 --max-states 8 --accuracy-states 0 --out alpha6542451-smoke.json
+npm run benchmark:build-damage-turns -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542451-turns36.json
+```

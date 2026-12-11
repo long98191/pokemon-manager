@@ -4,13 +4,21 @@ import {knowledgeID as id} from './doubles-knowledge.mjs';
 import {damageDependencies,projectInvestment} from './doubles-build-damage.mjs';
 import {compressProjection,createFactoredEstimator} from './doubles-build-damage-optimized.mjs';
 import {weightedDamage} from './damage-distribution.mjs';
-export const CALIBRATION_REVISION='competitive-damage-calibrated-1';
+export const CALIBRATION_REVISION='competitive-damage-compatibility-1';
 export const DEFAULT_BUDGETS=Object.freeze({ordinary:8,bothHidden:8,refined:16,critical:32});
 const sum=a=>a.reduce((n,x)=>n+x,0);
 const validHP=p=>p&&!p.fainted&&Number.isFinite(p.hp)&&p.hp>0&&p.hp<=100+1e-7;
-const hidden=(p)=>p?.sheet?.nature&&!p.sheet.sp&&!p.stats&&!p.transformed&&!p.identityUncertain&&!p.mega&&id(p.species)===id(p.sheet.species);
+export function hiddenRejection(p){
+ if(p?.stats!=null)return 'undisclosed-stats';
+ if(!p?.sheet)return 'missing-sheet';
+ if(!p.sheet.nature)return 'missing-nature';
+ if(p.transformed)return 'transformed';
+ if(p.identityUncertain)return 'identity-uncertain';
+ if(p.mega||id(p.species)!==id(p.sheet.species))return 'unsupported-form';
+ return null;
+}
 const unit=[{sp:null,probability:1}];
-const withSP=(p,sp)=>sp?{...p,sheet:{...p.sheet,sp}}:p;
+const withSP=(p,sp)=>{if(!sp)return p;const {inferredStats,inferredMaxHP,...publicState}=p;return {...publicState,sheet:{...p.sheet,sp}};};
 // Shared by decisions within one replay match; no battle-state damage
 // results survive the turn. Projection cache uses immutable prior identity.
 export function createProjectionStore(){
@@ -38,27 +46,38 @@ export function refinementBudget(d,remaining,{base=8,refined=16,critical=32,both
 }
 export function createCalibratedEstimator({estimator,dex,view,sets,priors,projectionStore=createProjectionStore(),mode='calibrated',onMixture}){
  if(!['fixed8','fixed16','calibrated','exact'].includes(mode))throw Error('Invalid calibration mode');
- const raw=createFactoredEstimator({estimator,dex,view,sets}),memo=new Map(),metrics={requests:0,mixtures:0,cacheHits:0,pairs:0,refinements:0,budgets:{},fallbackReasons:{},mixtureErrors:0};
+ const raw=createFactoredEstimator({estimator,dex,view,sets}),memo=new Map();
+ const counters=()=>({requests:0,hiddenRequests:0,eligible:0,mixtures:0,cacheHits:0,pairs:0,refinements:0,budgets:{},fallbackReasons:{},mixtureErrors:0});
+ const metrics=counters(),phases={};let phase='unclassified',phaseStart=raw.metrics();
+ const current=()=>phases[phase]??=( {...counters(),calculatorCalls:0,calculatorHits:0,calculatorFallbacks:0} );
+ function inc(k,n=1){metrics[k]+=n;current()[k]+=n;}
+ function count(k,v){for(const x of [metrics,current()])x[k][v]=(x[k][v]||0)+1;}
+ function rawDelta(){const m=raw.metrics();return {calculatorCalls:m.calls-phaseStart.calls,calculatorHits:m.hits-phaseStart.hits,calculatorFallbacks:m.fallbacks-phaseStart.fallbacks};}
+ function setPhase(next){if(next===phase)return;const p=current();for(const [k,v] of Object.entries(rawDelta()))p[k]+=v;phase=next;phaseStart=raw.metrics();}
+ function coverage(x){return {...x,covered:x.mixtures+x.cacheHits,coverage:x.eligible?(x.mixtures+x.cacheHits)/x.eligible:null};}
+ function phaseMetrics(){const out=Object.fromEntries(Object.entries(phases).map(([k,v])=>[k,coverage(v)]));const p=out[phase]??=coverage(counters());for(const [k,v] of Object.entries(rawDelta()))p[k]=(p[k]||0)+v;return out;}
  const prior=p=>priors.get(id(p.sheet?.species));
- const skip=(reason,a,b,m,foe,ally,ctx)=>{metrics.fallbackReasons[reason]=(metrics.fallbackReasons[reason]||0)+1;return raw.damage(a,b,m,foe,ally,ctx);};
+ const skip=(reason,a,b,m,foe,ally,ctx)=>{count('fallbackReasons',reason);return raw.damage(a,b,m,foe,ally,ctx);};
  function damage(a,b,m,foe=false,ally=false,ctx=view.field){
-  metrics.requests++;
-  if(!validHP(a)||!validHP(b)||m.category==='Status')return raw.damage(a,b,m,foe,ally,ctx);
+  inc('requests');
+  if(!validHP(a)||!validHP(b)||m.category==='Status')return skip('non-damaging-or-inactive',a,b,m,foe,ally,ctx);
   const unknownA=foe&&!a.sheet?.sp,unknownB=(foe?ally:!ally)&&!b.sheet?.sp;
   if(!unknownA&&!unknownB)return skip('known',a,b,m,foe,ally,ctx);
-  if(unknownA&&!hidden(a)||unknownB&&!hidden(b))return skip('identity-or-sheet',a,b,m,foe,ally,ctx);
+  inc('hiddenRequests');
+  const rejection=(unknownA&&hiddenRejection(a))||(unknownB&&hiddenRejection(b));if(rejection)return skip(rejection,a,b,m,foe,ally,ctx);
   const ap=unknownA?prior(a):null,bp=unknownB?prior(b):null;
   if(unknownA&&!ap||unknownB&&!bp)return skip('missing-prior',a,b,m,foe,ally,ctx);
   const dep=damageDependencies(m,a,b);if(!dep)return skip('unsupported-dependency',a,b,m,foe,ally,ctx);
   // No claim of exact dependency for speed/HP-based variable moves in live
   // scenarios. Retain baseline for those, dynamic transformations and multihit.
   if(dep.attacker.includes('spe')||dep.defender.includes('spe')||dep.attacker.includes('hp')||m.multihit||!m.basePower)return skip('dynamic-or-multihit',a,b,m,foe,ally,ctx);
-  const key=JSON.stringify([a,b,m.id,foe,ally,ctx]),cached=memo.get(key);if(cached){metrics.cacheHits++;return cached;}
+  inc('eligible');
+  const key=JSON.stringify([a,b,m.id,foe,ally,ctx]),cached=memo.get(key);if(cached){inc('cacheHits');return cached;}
   const both=!!ap&&!!bp;
   function evaluate(budget){
    const ar=ap?(budget===Infinity?projectInvestment(ap,dep.attacker):projectionStore.get(ap,dep.attacker,budget)).rows:unit,br=bp?(budget===Infinity?projectInvestment(bp,dep.defender):projectionStore.get(bp,dep.defender,budget)).rows:unit;
    if(ar.length*br.length>120000)throw Error('Pair limit');
-   let accuracy=0,help=null;const map=new Map();metrics.pairs+=ar.length*br.length;
+   let accuracy=0,help=null;const map=new Map();inc('pairs',ar.length*br.length);
    for(const x of ar)for(const y of br){
     const r=raw.damage(withSP(a,x.sp),withSP(b,y.sp),m,foe,ally,ctx),p=x.probability*y.probability;
     if(!Array.isArray(r.rolls)||!Number.isFinite(r.accuracy)||r.accuracy<0||r.accuracy>1)throw Error('Missing corrected rolls');
@@ -76,9 +95,9 @@ export function createCalibratedEstimator({estimator,dex,view,sets,priors,projec
   // Propagate numerical errors to benchmark diagnostics, never silently
   // count an estimator failure as a successful competitive mixture.
   let budget=mode==='exact'?Infinity:mode==='fixed16'?16:8,d;
-  try{d=evaluate(budget);if(mode==='calibrated'){const next=refinementBudget(d,b.hp/100,{bothHidden:both});if(next>budget){budget=next;metrics.refinements++;d=evaluate(budget);}}}
-  catch(e){metrics.mixtureErrors++;return skip('mixture-error',a,b,m,foe,ally,ctx);}
-  metrics.mixtures++;const k=String(budget);metrics.budgets[k]=(metrics.budgets[k]||0)+1;memo.set(key,d);onMixture?.({a,b,m,foe,ally,ctx,budget,distribution:d,both});return d;
+  try{d=evaluate(budget);if(mode==='calibrated'){const next=refinementBudget(d,b.hp/100,{bothHidden:both});if(next>budget){budget=next;inc('refinements');d=evaluate(budget);}}}
+  catch(e){inc('mixtureErrors');return skip('mixture-error',a,b,m,foe,ally,ctx);}
+  inc('mixtures');count('budgets',String(budget));memo.set(key,d);onMixture?.({a,b,m,foe,ally,ctx,budget,distribution:d,both});return d;
  }
- return {damage,metrics:()=>({...raw.metrics(),competitive:{...metrics,projection:{...projectionStore.metrics},reuse:{...raw.reuse}}}),failures:raw.failures,damageSamples:[]};
+ return {damage,setPhase,metrics:()=>({...raw.metrics(),competitive:{...coverage(metrics),phases:phaseMetrics(),projection:{...projectionStore.metrics},reuse:{...raw.reuse}}}),failures:raw.failures,damageSamples:[]};
 }

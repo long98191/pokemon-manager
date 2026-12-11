@@ -30,6 +30,15 @@ export function inferredSpread(dex,p,sets=[]){
  const b=dex.species.get(p.species).baseStats,physical=b.atk>=b.spa,fast=b.spe>=90;
  return {sp:fast?{hp:2,[physical?'atk':'spa']:32,spe:32}:{hp:32,[physical?'atk':'spa']:32,spd:2},nature:p?.sheet?.nature||(fast?(physical?'Jolly':'Timid'):(physical?'Adamant':'Modest')),source:'role hypothesis'};
 }
+// Derived opponent stats are hypotheses, never request/disclosed stats.
+export function opponentSequenceStats(dex,p,sets=[]){
+ if(!p)return p;
+ const inf=inferredSpread(dex,p,sets),stats=championsStats(dex,p.species,inf.sp,inf.nature);
+ // Preserve an unexpected raw stats field rather than laundering it into an
+ // inferred field; the competitive adapter must reject it on hidden sheets.
+ return p.sheet?.sp?{...p,stats,max:stats.hp}:{...p,inferredStats:stats,inferredMaxHP:stats.hp};
+}
+export function sequenceMaxHP(p){return p?.stats?.hp||p?.inferredMaxHP||p?.max||150;}
 // Ordinary OTS does not reveal investment. Matching public sets are a
 // hypothesis, not evidence of identical SP. Sample tie and non-tie outcomes.
 export function speedEstimate(dex,p,side,sets,variant=0,field={},conditions={}){
