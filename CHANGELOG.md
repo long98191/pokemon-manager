@@ -1,5 +1,12 @@
 # Changelog
 
+### Alpha.6.5.4.3.3 (build posterior in production)
+- The current `attributes` AI estimates hidden opponent investment from a posterior instead of the role-hypothesis point build. Prior: the 6.5.4.2 joint build prior (ladder, replica and rule floor), conditioned on the open sheet and team, reconciled with the species Speed prior. Evidence: exact 6.5.4.3.2 likelihoods of observed direct hits in both directions, plus the evidence-narrowed Speed candidates. Every update keeps a 2% outlier share of the previous distribution; contradictions leave it unchanged.
+- One joint SP vector per opponent: Speed evidence restricts the same vector the damage mixtures project, before any damage request of the decision (action-speed context now built first and exposes `speedDomains`). Damage uses Conditional 4 mixtures through the existing calibrated estimator; unsupported forms, dynamic or multi-hit moves keep the corrected point-build estimator. Any posterior failure falls back to it for that decision.
+- The session captures damage evidence for the `attributes` policy and keeps one posterior tracker per player per battle. Capturing does not change other policies' decisions (identical replays checked).
+- New baseline `attributes-build-point`: the previous primary (corrected calculator, v4.4 speed, point builds). Production archive loading is shared by the Speed and build priors.
+- Live checks (open sheets, BK/DC 20, no choice noise): no errors or contradictions. Held-out truth check over 20 observed opponents: posterior raises the true value's probability on every stat axis on average (mean log-ratio +0.12 to +0.45). Paired win rate against `attributes-build-point`: 47.2% over 180 games (95% CI 38–57%); prior-only mixtures 47.5% over 120 games. No measurable win-rate change yet; decision latency p50 127 ms vs 44 ms. Calibration of the action evaluator (6.5.4.6) is expected to decide whether better builds turn into better choices.
+
 ### Alpha.6.5.4.3.2.4 (Fairy Aura)
 - Resolve Fairy Aura from living historical board sources on both sides; no blanket rejection for non-Fairy damage. Never stack duplicate aura sources. Detect changes in aura presence during spread-hit reconstruction; defer uncertain context.
 - Probe pinned calculator native field/participant support; guarded exact fixed-point base-power compatibility for simple cases including Helping Hand. Shadow-only, unsupported compound modifiers remain deferred.

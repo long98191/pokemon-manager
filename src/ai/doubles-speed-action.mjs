@@ -16,14 +16,21 @@ const key=c=>c?.nature+':'+c?.sp;
 const live=p=>p&&!p.fainted&&p.hp!==0;
 const sum=x=>x.reduce((n,r)=>n+r.weight,0);
 const normalize=x=>{const total=sum(x);return total>0?x.map(r=>({...r,weight:r.weight/total})):[];};
-const models=new WeakMap();
-export function productionSpeedPrior(dex){
- if(models.has(dex))return models.get(dex);
+const models=new WeakMap(),sources=new WeakMap();
+// Audited replica teams and ladder spreads, shared by the production Speed
+// and build priors so the archive is read and validated once per process.
+export function productionCompetitiveSources(dex){
+ if(sources.has(dex))return sources.get(dex);
  const read=name=>JSON.parse(readFileSync(new URL('../../data/competitive/reg-ma/'+name,import.meta.url),'utf8'));
  const audit=auditReplicaTeams({dex,teams:read('replica-teams.json'),validateTeam:sets=>championsValidator.validateTeam(ChampionsTeams.import(ChampionsTeams.export(sets).replace(/^Stat Points:/gm,'EVs:')))});
  if(!audit.accepted.length)throw Error('No legal production Speed prior teams');
  const legalSpecies=dex.species.all().filter(s=>s.exists&&Number.isFinite(s.baseStats?.spe)&&!championsValidator.checkSpecies({species:s.name,ability:s.abilities?.[0],item:'',moves:[]},s,s,{}));
- const ladder=auditLadderSpreads({dex,archive:read('ladder-season1-spreads.json'),legalSpecies});
+ const archive=read('ladder-season1-spreads.json'),ladder=auditLadderSpreads({dex,archive,legalSpecies}),out={audit,legalSpecies,archive,ladder};
+ sources.set(dex,out);return out;
+}
+export function productionSpeedPrior(dex){
+ if(models.has(dex))return models.get(dex);
+ const {audit,legalSpecies,ladder}=productionCompetitiveSources(dex);
  const model=createSpeedPriorModel({dex,database:buildPriorDatabase({dex,teams:audit.accepted,legalSpecies,ladder})});
  models.set(dex,model);return model;
 }
@@ -156,7 +163,10 @@ export function buildActionSpeedContext({dex,view,sets,profile,priorModel,eviden
   for(const reason of [...(original?.base.unresolved||[]),...context.unresolved])fallbacks.add(reason);
   return effectiveSpeed(raw,context);
  }
- return {revision:ACTION_SPEED_REVISION,config,mode,comparisons:result?.comparisons||[],recognized:result?.recognized||[],contradictions:result?.contradictions||[],applicationErrors:result?.applicationErrors||[],hypotheses,speed,fallbacks,rawMoment,runtime,constructionMs:performance.now()-start};
+ // Evidence-narrowed opponent Speed candidates, keyed by observation identity.
+ // The build posterior restricts its Speed coordinate to these candidates.
+ const speedDomains=(result?.domains||[]).filter(d=>d?.id?.startsWith(enemy+':')).map(d=>({identity:d.id.slice(enemy.length+1),registeredSpecies:d.registeredSpecies,candidates:d.candidates}));
+ return {revision:ACTION_SPEED_REVISION,config,mode,speedDomains,comparisons:result?.comparisons||[],recognized:result?.recognized||[],contradictions:result?.contradictions||[],applicationErrors:result?.applicationErrors||[],hypotheses,speed,fallbacks,rawMoment,runtime,constructionMs:performance.now()-start};
 }
 export function actionSpeedScenarios(responses,c,ctx){
  const started=performance.now(),pairs=[];for(const a of responses[0])for(const b of responses[1]){

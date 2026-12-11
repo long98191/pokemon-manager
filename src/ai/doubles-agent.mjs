@@ -3,6 +3,7 @@ import {chooseOpponentAwarePreview} from './opponent-aware-preview.mjs';
 import {chooseOwnPreview} from './own-team-preview.mjs';
 import {chooseChampTeamsStatic} from './champteams/adapter.mjs';
 import {chooseAlpha62} from './doubles-alpha62-agent.mjs';
+import {createPosteriorEstimator} from './doubles-build-posterior.mjs';
 import {stage} from './doubles-effectiveness.mjs';
 import {correctedDamage} from './damage-distribution.mjs';
 import {calculate,Generations,Pokemon,Move,Field} from '@smogon/calc';
@@ -149,12 +150,26 @@ function individual(a,view,est,sets=null,execution=null){
  if(a.mega)util+=.04;
  return {score:targets.reduce((s,t)=>s+Math.min(hp(foes[t.i]),t.damage)+.4*t.ko,0)+util-allyDamage*.7,targets,allyDamage,utility:util};
 }
-export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,benchmarkLegacyDamage=false,priorModel,evidenceCache,benchmarkEstimatorFactory,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false}){
+// Build-posterior estimator for the current attributes AI. Any failure while
+// preparing evidence falls back to the corrected point-build estimator, so a
+// decision is never lost to inference.
+function posteriorEstimator({view,sets,priorModel,buildPosterior}){
+ try{return createPosteriorEstimator({estimator,dex,view,sets,priorModel,tracker:buildPosterior});}
+ catch(error){const est=estimator(view,sets,3,false,false);return {...est,metrics:()=>({...est.metrics(),posterior:{error:String(error?.message||error)}})};}
+}
+export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,benchmarkLegacyDamage=false,priorModel,evidenceCache,buildPosterior,benchmarkEstimatorFactory,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false}){
  if(!actions.length)throw Error('No joint actions');
  if(policy==='champteams-static'&&view.phase!=='preview')return chooseChampTeamsStatic({view,actions,sets,dex,diagnostics});
- if(view.phase==='preview'&&['attributes','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam'].includes(policy))return chooseOpponentAwarePreview({view,actions,sets,dex,r,profile,diagnostics});
+ if(view.phase==='preview'&&['attributes','attributes-build-point','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam'].includes(policy))return chooseOpponentAwarePreview({view,actions,sets,dex,r,profile,diagnostics});
  if(view.phase==='preview'&&policy==='attributes-own-only')return chooseOwnPreview({actions,sets,dex,r,profile,diagnostics});
- if(policy==='attributes'||policy==='attributes-damage-legacy'||policy==='attributes-speed-legacy'||policy==='attributes-speed-v42'||policy==='attributes-speed-v43'||policy==='attributes-v44-execution'||policy==='attributes-v44-beam'||policy==='attributes-own-only'||policy==='attributes-preview-legacy')return chooseAlpha62({view,actions,sets,r,profile,dex,est:benchmarkEstimatorFactory&&policy==='attributes'?benchmarkEstimatorFactory({view,sets,estimator,dex}):estimator(view,sets,3,benchmarkCaptureDamage,benchmarkLegacyDamage||policy!=='attributes'),individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:policy==='attributes'&&!benchmarkLegacyDamage,legacySpeed:policy==='attributes-speed-legacy',speedV42:policy==='attributes-speed-v42',speedV43:policy==='attributes-speed-v43',calibration:policy==='attributes-v44-execution'?'execution':policy==='attributes-v44-beam'?'beam':'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit});
+ // Current attributes AI (posterior builds) and its point-build baseline share
+ // the corrected calculator, speed model and beam. Older baselines keep the
+ // legacy damage estimator.
+ if(policy==='attributes'||policy==='attributes-build-point'||policy==='attributes-damage-legacy'||policy==='attributes-speed-legacy'||policy==='attributes-speed-v42'||policy==='attributes-speed-v43'||policy==='attributes-v44-execution'||policy==='attributes-v44-beam'||policy==='attributes-own-only'||policy==='attributes-preview-legacy'){
+  const corrected=(policy==='attributes'||policy==='attributes-build-point')&&!benchmarkLegacyDamage;
+  const est=benchmarkEstimatorFactory&&policy==='attributes'?benchmarkEstimatorFactory({view,sets,estimator,dex}):policy==='attributes'&&corrected&&view.phase!=='preview'?posteriorEstimator({view,sets,priorModel,buildPosterior}):estimator(view,sets,3,benchmarkCaptureDamage,!corrected);
+  return chooseAlpha62({view,actions,sets,r,profile,dex,est,individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:corrected,legacySpeed:policy==='attributes-speed-legacy',speedV42:policy==='attributes-speed-v42',speedV43:policy==='attributes-speed-v43',calibration:policy==='attributes-v44-execution'?'execution':policy==='attributes-v44-beam'?'beam':'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit});
+ }
  if(policy==='attributes-v61')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
  if(policy==='attributes-v5')return chooseAlpha5({view,actions,sets,r,profile,dex,est:estimator(view,sets,true),individual,diagnostics,tuning,history});
  if(policy==='attributes-v4')return chooseAttributeDoubles({view,actions,sets,r,profile,dex,est:estimator(view,sets),individual,diagnostics});

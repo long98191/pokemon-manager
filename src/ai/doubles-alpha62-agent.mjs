@@ -188,6 +188,12 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  if(diagnostics){const raw=est.damage;est={...est,damage:(...args)=>{const t=mark();try{return raw(...args);}finally{damageMs+=mark()-t;damageInvocations++;}}};}
  if(view.phase==='preview')return preview({view,actions,sets,dex,c,r,diagnostics,profile});
  const valid=actions.filter(a=>a.parts);if(!valid.length)return {actionId:actions[0].id,metrics:{...est.metrics(),expanded:actions.length,retained:1,responses:0,evaluated:0,scenarios:0}};
+ // Speed hypotheses depend on the public view only. Build them first so an
+ // estimator that shares one investment vector between Speed and damage can
+ // restrict it before any damage request of this decision.
+ let t=mark();
+ const speedContext=!legacySpeed&&!view.forced?(speedV42?buildV42:buildActionSpeedContext)({dex,view,sets,profile,priorModel,evidenceCache,profileRuntime:diagnostics,optimizeCompletion:v44,optimizeModifiers:benchmarkSequenceOptimization,sequenceMetrics}):null;timings.speedContextMs=mark()-t;
+ if(speedContext)est.observeSpeed?.(speedContext);
  est.setPhase?.('preliminary');
  const last=observedLastMoves(view,sequenceMetrics),prepared=executionRefined?observedChargePreparations(view,sequenceMetrics):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
@@ -197,12 +203,11 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  for(const i of [0,1]){const x=z[i].x,y=z[1-i].x;if(events[1-i].kind==='protect')cheap+=x.allyDamage*.7;if(events[i].kind==='helpinghand'&&y.targets.length)cheap+=.2*y.targets.reduce((n,t)=>n+t.damage,0);}
  for(const i of [0,1]){const d=z[0].x.targets.find(t=>t.i===i),e=z[1].x.targets.find(t=>t.i===i);if(d&&e){const h=monHP(view.activeOpp[i]);cheap-=Math.max(0,d.damage+e.damage-h);if(d.damage<h&&e.damage<h&&d.damage+e.damage>=h)cheap+=.3;}}
  return {a,events,cheap};});
- timings.preliminaryMs=mark()-started;let t=mark();
+ timings.preliminaryMs=mark()-started-timings.speedContextMs;t=mark();
  const beam=(legacySpeed||speedV42?selectBeam:beamRefined?selectRefinedBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(c.beam,rows.length));timings.beamMs=mark()-t;t=mark();
  est.setPhase?.('prediction');
  const pred=view.forced?[[],[]]:predict(view,dex,est,c,last,sets,executionRefined,prepared);timings.predictionMs=mark()-t;t=mark();
- est.setPhase?.('setup');
- const speedContext=!legacySpeed&&!view.forced?(speedV42?buildV42:buildActionSpeedContext)({dex,view,sets,profile,priorModel,evidenceCache,profileRuntime:diagnostics,optimizeCompletion:v44,optimizeModifiers:benchmarkSequenceOptimization,sequenceMetrics}):null;timings.speedContextMs=mark()-t;t=mark();
+ est.setPhase?.('setup');t=mark();
  const scenarios=view.forced?[{events:[],weight:1,variant:0,tieOrder:0,pair:0}]:speedContext?(speedV42?scenariosV42:actionSpeedScenarios)(pred,c,speedContext):jointScenarios(pred,c,view.sheetMode==='full');timings.scenarioMs=mark()-t;t=mark();
  const enrich=p=>opponentSequenceStats(dex,p,sets);
  const reserves=[reserveCandidates(view,0),reserveCandidates(view,1).map(enrich)],board=[view.activeOwn,view.activeOpp.map(enrich)],trickRoom=!!(view.field.conditions['Trick Room']||view.field.conditions.TrickRoom);
