@@ -1,5 +1,15 @@
 # Changelog
 
+### Alpha.6.5.4.6.1 (evaluator diagnostics)
+- New `benchmark:evaluator-diagnostics`: mirror games per policy and DC, comparing the chooser's forecast for its chosen action with the turn that followed. It reports KO reliability for opposing and own Pokémon, HP-lost error, and opponent-prediction log-loss and top-1 accuracy. Conditional figures keep only the scenarios whose opponent moves and targets match what happened, which separates simulator error from prediction error. Defaults: `attributes-build-point` and the oracle, DC 20, BK 20.
+- The chooser can return a benchmark-only outcome forecast (`benchmarkOutcomeForecast`, session option `outcomeForecast`): per scenario of the chosen action, each active Pokémon's faint probability and expected HP lost. It reads rollout results only, and decisions were checked identical with it on and off.
+- First run (64 games per row, 4 teams per side, open sheets, no choice noise). For `attributes-build-point` at DC 20:
+  - Opposing faints were forecast at 42.3% against 20.9% realised; 164 forecasts of 98% or more survived. Most of the gap is opponent prediction: forecast KOs on targets that protected or switched were 237, of which 20 fainted. Opponents protect on 14% of actions and switch on 6%.
+  - The opponent model gives the real action 42% probability on average, ranks it first 49% of the time, and misses it entirely 7% of the time (log-loss 1.49).
+  - Conditional on the real opponent moves and targets (42% of decisions), KO forecasts are calibrated (ECE 3.1% opposing, 3.4% own) and HP-lost bias is about 0 (MAE 4.5 points).
+  - Own Pokémon are slightly under-forecast when hit: 43.0% vs 49.8% after one hit, and 40.4% vs 52.4% after two or more (n = 42).
+  - The oracle and the posterior show the same pattern. DC 6 is only slightly worse than DC 20 (conditional ECE 4.6% vs 3.1%).
+
 ### Alpha.6.5.4.3.3 (damage benchmark baseline and oracle)
 - Damage Calculation speed and accuracy benchmarks default to `attributes-build-point` as their baseline (`DAMAGE_BENCHMARK_BASELINE`, override with `--baseline`), for capture games and frozen-state replays. Since the posterior became production, these benchmarks' baseline row had been timing the posterior without a per-battle tracker (final-performance baseline p50 190 ms) instead of the point build. Benchmark estimator factories now attach to the primary policy and this baseline.
 - New oracle policy `attributes-build-oracle`: the point-build AI with every opponent's full team sheet (true SP spreads). The session gives only this policy full sheets and a full-sheet view. The four replay benchmarks replay each state with it and report agreement per mode (untimed, not a gate). Smoke run of final-performance (8 states): baseline agrees with the oracle on 7 of 8 states, fixed8 and conditional4 on 6 of 8.
