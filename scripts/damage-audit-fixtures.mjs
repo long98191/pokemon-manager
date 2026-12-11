@@ -68,6 +68,14 @@ export function directHitOracle(lines,moveName,beforeHP,maxHP){
 function publicLog(lines){const out=[];for(let i=0;i<lines.length;i++){if(lines[i].startsWith('|split|')){i+=2;if(lines[i])out.push(lines[i]);}else out.push(lines[i]);}return out;}
 function mon(p,s,sheet){return {name:s.name,species:p.species.name,types:p.getTypes(),hp:100*p.hp/p.maxhp,boosts:{...p.boosts},status:p.status,item:p.item,ability:p.ability,stats:{...p.storedStats,hp:p.maxhp},max:p.maxhp,...(sheet?{sheet}: {})};}
 function assertFixture(ok,msg){if(!ok)throw Error(msg);}
+// Explicit target locations are required for selectable-target moves in doubles.
+// Self/spread/field moves must not receive a location. The same rule applies
+// to every slot on both sides, including auxiliary fixture moves.
+export function fixtureMoveChoice(move,slot,{mega=false,foeSlot=0}={}){
+ if(!move?.exists)throw Error('Missing fixture move '+(move?.name||''));
+ const target=move.target,loc=['normal','any','adjacentFoe'].includes(target)?foeSlot+1:['adjacentAlly','adjacentAllyOrSelf'].includes(target)?-(2-slot):null;
+ return 'move 1'+(loc==null?'':' '+loc)+(mega?' mega':'');
+}
 export async function runDamageFixture(f,seed,{captureEvidence=false,captureLikelihood=false}={}){
  const a={...f.a,moves:f.moves||f.a.moves},ally=set('Arcanine',[f.help?'Helping Hand':'Splash']),other=set('Snorlax',[f.protectOther?'Protect':'Splash']);
  const teams=[fill([a,ally]),fill([f.b,other])],stream=new ChampionsStreams.BattleStream({noCatch:true},dex);
@@ -100,7 +108,13 @@ export async function runDamageFixture(f,seed,{captureEvidence=false,captureLike
   const seq=f.survival||f.help?simulateSequence({board:[[own,mon(battle.sides[0].active[1],ally)],[full,null]],events:[...(f.help?[{side:0,slot:1,kind:'helpinghand',priority:5,move:'helpinghand'}]:[]),{side:0,slot:0,kind:'attack',move:move.id,targets:[{side:1,slot:0}]}],config:{precision:1},damageCorrections:true,field:context,sideConditions:[{},side],speed:p=>p?.stats?.spe||0,damage:(p,q,event,targetSide,ctx)=>e.damage(p,q,move,false,false,ctx)}):null;
   const cacheStable=repeat===fullEstimate;
   const from=battle.log.length;
-  await stream.write('>p1 move 1'+(spread?'':' 1')+', move 1'+(f.help?' -1':'')+'\n>p2 move 1'+(f.megaTarget?' mega':'')+', move 1');
+  const commands=[fixtureMoveChoice(move,0)+', '+fixtureMoveChoice(dex.moves.get(ally.moves[0]),1),fixtureMoveChoice(dex.moves.get(f.b.moves[0]),0,{mega:!!f.megaTarget})+', '+fixtureMoveChoice(dex.moves.get(other.moves[0]),1)];
+  for(let i=0;i<2;i++){
+   await stream.write('>p'+(i+1)+' '+commands[i]);
+   const error=battle.sides[i].choice?.error;
+   assertFixture(!error,'Fixture '+f.id+' p'+(i+1)+' rejected '+JSON.stringify(commands[i])+': '+error);
+  }
+  assertFixture(battle.log.length>from,'Fixture '+f.id+' produced no turn events; commands='+JSON.stringify(commands)+'; choices='+JSON.stringify(battle.sides.map(s=>({error:s.choice?.error,actions:s.choice?.actions?.length}))) );
   const log=publicLog(battle.log.slice(from)),afterHP=target.hp,directHit=captureLikelihood?directHitOracle(observerLog(battle.log.slice(from),'p2'),move.name,beforeHP,maxHP):null;
   const executed=log.some(l=>l.startsWith('|move|p1a:')&&l.split('|')[3]===move.name);
   const crit=log.some(l=>l.startsWith('|-crit|p2a:')),miss=log.some(l=>l.startsWith('|-miss|p1a:')),immune=log.some(l=>l.startsWith('|-immune|p2a:'));

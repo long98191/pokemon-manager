@@ -1,5 +1,8 @@
 # Changelog
 
+### Alpha.6.5.4.3.2.3 (fixture targeting correction)
+- Derive move choice target locations for every fixture slot, including opposing damaging moves. Water Gun requires an explicit opposing target in doubles. Fail immediately on rejected commands or empty turn logs; preserve two-observer Assault Vest validation.
+
 ### Alpha.6.5.4.3.2.3 (fixture and context correction)
 - Assault Vest fixture uses a damaging move; compare per-hit HP to the defender's private protocol oracle rather than end-of-turn HP. Audit both observers and test subsequent recoil/healing separation.
 - Eviolite defender evidence explicitly deferred until its engine/calculator mismatch is resolved. Retain the failing fixture as an explicit two-perspective rejection regression; no relaxation of nonzero true likelihood for evaluated observations.
