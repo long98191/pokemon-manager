@@ -23,7 +23,9 @@
 // - tuning:    null, or which resolver reads tuning presets ('alpha5' | 'alpha6').
 //              Tuned policies also keep cross-turn history.
 // - teamSheet: whether the opponent's open team sheet is attached to the view.
-// - options:   flags passed to the agent (only for agent 'alpha62').
+// - options:   flags passed to the agent (only for agent 'alpha62'). buildPosterior
+//              also makes the session capture damage evidence and keep a
+//              per-battle build posterior tracker.
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -32,7 +34,10 @@ const alpha62 = (name, role, summary, options = {}, preview = 'opponent-aware') 
 
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
-    'Current attributes AI: alpha 6.2 agent, corrected damage estimator, opponent-aware preview.'),
+    'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, opponent-aware preview.',
+    {buildPosterior: true}),
+  alpha62('attributes-build-point', 'baseline',
+    'Previous primary: corrected damage estimator with a single point build per opponent.'),
   alpha62('attributes-damage-legacy', 'baseline',
     'Primary AI with the legacy (uncorrected) damage estimator.',
     {legacyDamage: true}),

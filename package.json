@@ -1,6 +1,6 @@
 {
   "name": "pokemon-manager-mvp",
-  "version": "0.2.0-beta.2-alpha.6.5.4.1.1",
+  "version": "0.2.0-beta.2-alpha.6.5.4.3.3",
   "private": true,
   "type": "module",
   "engines": {
@@ -57,7 +57,8 @@
     "test:damage-evidence": "node --test test/doubles-damage-evidence.test.mjs test/doubles-damage-evidence.integration.mjs",
     "benchmark:damage-evidence": "node scripts/benchmark-damage-evidence.mjs",
     "test:damage-likelihood": "node --test test/doubles-damage-likelihood.test.mjs test/doubles-damage-likelihood.integration.mjs",
-    "benchmark:damage-likelihood": "node scripts/benchmark-damage-likelihood.mjs"
+    "benchmark:damage-likelihood": "node scripts/benchmark-damage-likelihood.mjs",
+    "test:build-posterior": "node --test test/doubles-build-posterior.test.mjs test/doubles-build-posterior.integration.mjs"
   },
   "dependencies": {
     "@pkmn/sim": "0.11.0",

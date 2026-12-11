@@ -170,3 +170,28 @@ Resolve living, unsuppressed historical Fairy Aura sources from public/own regis
 `npm run test:damage-likelihood`
 
 `npm run benchmark:damage-likelihood -- --teams-per-side 3 --seeds 2 --out alpha654324-aura36.json`
+
+## 6.5.4.3.3 — Build posterior in production
+The `attributes` policy now replaces the role-hypothesis point build with a posterior over each opponent's joint SP vector (`src/ai/doubles-build-posterior.mjs`). `attributes-build-point` keeps the previous behaviour as a baseline.
+
+- **Prior.** The 6.5.4.2 joint prior from the full audited archive, conditioned on the open sheet and roster context and reconciled with the species Speed prior (`speed-reconciled`). Disclosed full sheets bypass mixtures.
+- **Damage evidence.** Each candidate observation from the captured event ledger goes through `prepareDamageLikelihood`. Deferred contexts stay deferred. Ready observations become one robust update: posterior = 0.98 × Bayes + 0.02 × previous. A zero-likelihood observation is counted as a contradiction and ignored. At most 8 new likelihood tables are prepared per decision.
+- **Finite form.** Once evidence arrives, the implicit uniform background (about 2% mass) is replaced by 1,024 deterministic stratified representatives. Explicit rows stay exact, so projections, Conditional 4 hierarchies and caches work unchanged.
+- **Speed.** The action-speed context is built before any damage request and exposes evidence-narrowed Speed candidates. The posterior restricts the same SP vector to them (2% outlier share), so Speed and damage agree on budget use.
+- **Estimator.** `createCalibratedEstimator` in Conditional 4 mode with the posterior map; unsupported cases keep the corrected point-build estimator. Decision metrics carry a `posterior` block (observations, ready, deferred reasons, contradictions, updates, timing).
+
+Checks:
+
+```sh
+npm run test:build-posterior
+```
+
+| Check | Result |
+| --- | --- |
+| Live battles, both directions | 0 errors, 0 contradictions, 0 mixture errors |
+| Held-out truth (6 games, 20 observed opponents) | True-value probability up on average for every stat (mean log-ratio: HP +0.45, Atk +0.20, Def +0.28, SpA +0.28, SpD +0.12, Spe +0.40) |
+| Paired live win rate vs `attributes-build-point` (180 games, side and team swapped) | 47.2% (95% CI 38–57%) |
+| Prior-only mixtures vs `attributes-build-point` (120 games) | 47.5% (95% CI 36–59%) |
+| Decision latency p50 / p95 | 127 / 393 ms (point build 44 / 114 ms) |
+
+The posterior improves inference, but at this sample size it does not change win rate measurably. The evaluator's value constants and mean-field HP tracking (see the damage audit) are the expected bottleneck for 6.5.4.5–6.5.4.6. Not yet included: per-scenario coupling to the Speed order hypothesis (order classes do not keep their member SP values), one consistent build particle per opponent across a rollout, and DC tiering of the prior (6.5.4.4). Replica teams in the prior can include the opponent's exact public build, as the production Speed prior already does.
