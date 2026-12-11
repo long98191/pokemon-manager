@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {championsDex as dex} from '../src/teams/champions-engine.mjs';
-import {estimator,historicalAssaultVestMode} from '../src/ai/doubles-agent.mjs';
+import {estimator,historicalAssaultVestMode,historicalFairyAuraMode,fairyAuraPower} from '../src/ai/doubles-agent.mjs';
 import {resolveDamageDependencies} from '../src/ai/doubles-damage-dependencies.mjs';
-import {prepareDamageLikelihood,publicHPDisplay,createDamageLikelihoodCache} from '../src/ai/doubles-damage-likelihood.mjs';
+import {prepareDamageLikelihood,publicHPDisplay,createDamageLikelihoodCache,resolveHistoricalBoardDamage} from '../src/ai/doubles-damage-likelihood.mjs';
+import {findRegisteredForm} from '../src/battle/form-identity.mjs';
 import {likelihoodFixtures,runDamageFixture,directHitOracle,fixtureMoveChoice} from '../scripts/damage-audit-fixtures.mjs';
 test('pinned Dex new ordinary moves classify without benchmark whitelist',()=>{for(const n of ['Kowtow Cleave','Wave Crash','Throat Chop','Flip Turn','Light of Ruin']){const m=dex.moves.get(n);if(m.exists)assert.equal(resolveDamageDependencies(m).kind,'ordinary',n);}});
 for(const name of ['physical-neutral','special-neutral','physical-super-effective','physical-boost','low-hp-ko','helping-hand','future-ordinary-kowtow','future-ordinary-wavecrash','weather-ball','eruption','icy-wind-protected-target','likelihood-life-orb','likelihood-assault-vest','likelihood-adaptability','likelihood-technician','likelihood-multiscale','likelihood-focus-sash-nontrigger','likelihood-unburden','likelihood-multiscale-partial','likelihood-mega-defender','likelihood-expert-belt','muscle-band','wise-glasses'])test('historical likelihood true SP: '+name,{timeout:30000},async()=>{const f=likelihoodFixtures.find(x=>x.id===name);if(!dex.moves.get((f.moves||f.a.moves)[0]).exists)return;let checked=0;const diagnostics=[],perspectives=new Set();for(const seed of [2027,2028]){const r=await runDamageFixture(f,seed,{captureLikelihood:true});if(name==='eruption')assert.ok(r.executed,JSON.stringify({name,seed,log:r.log}));for(const x of r.likelihoodInput){const row=x.evidence.rows.find(y=>y.status==='candidate'&&y.move===r.move&&y.target.side==='p2'&&y.target.slot===0);if(!row){diagnostics.push({seed,side:x.perspective,executed:r.executed,counts:x.evidence.counts,rows:x.evidence.rows.map(y=>({move:y.move,status:y.status,reason:y.reason,target:y.target})),log:r.log});continue;}if(name==='likelihood-mega-defender')assert.ok(dex.species.get(row.target.species).isMega,'Expected observed Mega form');if(name==='icy-wind-protected-target'){assert.equal(row.spreadTargets,2);assert.equal(row.successfulSpreadTargets,1);}const {truth:oracle,evidence,...input}=x;const p=prepareDamageLikelihood({...input,row,dex,estimator});if(p.status!=='ready'){diagnostics.push({seed,side:x.perspective,reason:p.reason,log:r.log});continue;}const hidden=x.perspective==='p1'?row.target:row.attacker,registered=row.context.moveStart.board[hidden.side][hidden.slot].registeredSpecies;const truth=oracle.find(t=>t.species===hidden.species||t.species===registered);assert.ok(truth);assert.ok(r.directHit,JSON.stringify({name,seed,log:r.log}));const h=r.directHit;if(x.perspective==='p1'){assert.equal(row.health.before.display,publicHPDisplay(h.beforeHP,h.maxHP));if(row.health.after.kind!=='fainted')assert.equal(row.health.after.display,publicHPDisplay(h.afterHP,h.maxHP));else assert.equal(h.afterHP,0);}else{assert.equal(row.health.before.current,h.beforeHP);if(row.health.after.kind!=='fainted')assert.equal(row.health.after.current,h.afterHP);else assert.equal(h.afterHP,0);}const sp=Object.fromEntries(p.axes.map(k=>[k,truth.sp[k]||0]));assert.ok(p.evaluate(Object.fromEntries(['hp','atk','def','spa','spd','spe'].map(k=>[k,sp[k]||0])))>0,JSON.stringify({name,seed,side:x.perspective,row:row.health,directHit:r.directHit,calculator:p.metrics(),fullEstimate:r.fullEstimate,log:r.log}));checked++;perspectives.add(x.perspective);}}assert.ok(checked>0,name+' no eligible observation: '+JSON.stringify(diagnostics));if(['eruption','icy-wind-protected-target','likelihood-assault-vest'].includes(name))assert.equal(perspectives.size,2,name+' must validate both incoming and outgoing likelihoods: '+JSON.stringify(diagnostics));});
@@ -21,3 +22,39 @@ test('fixture choices use explicit target syntax on both sides',()=>{assert.equa
 
 test('pinned Assault Vest modifier is native or verified compatibility, never doubled',()=>{assert.ok(['native','compatibility'].includes(historicalAssaultVestMode()),'Pinned calculator modifier probe disagrees with exact 1.5x SpD');});
 test('Assault Vest likelihood reference and optimization agree for both observers',{timeout:30000},async()=>{const r=await runDamageFixture(likelihoodFixtures.find(f=>f.id==='likelihood-assault-vest'),2027,{captureLikelihood:true});for(const x of r.likelihoodInput){const {truth,evidence,...input}=x,row=evidence.rows.find(y=>y.status==='candidate'&&y.move===r.move&&y.target.side==='p2'&&y.target.slot===0);assert.ok(row,JSON.stringify({side:x.perspective,log:r.log}));const a=prepareDamageLikelihood({...input,row,dex,estimator,optimize:true}),b=prepareDamageLikelihood({...input,row,dex,estimator,optimize:false});assert.equal(a.status,'ready');assert.equal(b.status,'ready');for(const q of a.projection.rows)assert.ok(Math.abs(a.evaluate(q.sp)-b.evaluate(q.sp))<=1e-12,q.key);assert.equal(a.metrics().fallbacks,0);assert.equal(b.metrics().fallbacks,0);assert.equal(a.metrics().assaultVestMode,historicalAssaultVestMode());}});
+
+test('Fairy Aura fixed-point base-power rounding and native capability',()=>{
+ assert.equal(fairyAuraPower(95),126);assert.equal(fairyAuraPower(80),106);assert.equal(fairyAuraPower(95,true),190);
+ assert.ok(['native','participant','compatibility'].includes(historicalFairyAuraMode()),historicalFairyAuraMode());
+});
+for(const f of likelihoodFixtures.filter(f=>f.id.startsWith('fairy-aura')))test('historical board Fairy Aura: '+f.id,{timeout:30000},async()=>{
+ const sides=new Set(),diagnostics=[];for(const seed of [2027,2028,2029,2030]){
+  const r=await runDamageFixture(f,seed,{captureLikelihood:true});assert.ok(r.executed,JSON.stringify({fixture:f.id,seed,log:r.log}));
+  for(const x of r.likelihoodInput){
+   const {truth,evidence,...input}=x,row=evidence.rows.find(y=>y.status==='candidate'&&y.move===r.move&&y.target.side==='p2'&&y.target.slot===0);
+   if(!row){diagnostics.push({side:x.perspective,seed,counts:evidence.counts,log:r.log});continue;}
+   const p=prepareDamageLikelihood({...input,row,dex,estimator}),ref=prepareDamageLikelihood({...input,row,dex,estimator,optimize:false});
+   assert.equal(p.status,'ready',JSON.stringify({fixture:f.id,side:x.perspective,seed,p,log:r.log}));assert.equal(ref.status,'ready');
+   const hidden=row.direction==='outgoing'?row.target:row.attacker,actual=findRegisteredForm(dex,row.context.moveStart.board[hidden.side][hidden.slot],truth);
+   assert.ok(actual,JSON.stringify({fixture:f.id,hidden,truth}));
+   const sp=Object.fromEntries(['hp','atk','def','spa','spd','spe'].map(k=>[k,p.axes.includes(k)?actual.sp[k]||0:0]));
+   assert.ok(r.directHit);const h=r.directHit;if(x.perspective==='p1'){assert.equal(row.health.before.display,publicHPDisplay(h.beforeHP,h.maxHP));if(row.health.after.kind!=='fainted')assert.equal(row.health.after.display,publicHPDisplay(h.afterHP,h.maxHP));}else{assert.equal(row.health.before.current,h.beforeHP);if(row.health.after.kind!=='fainted')assert.equal(row.health.after.current,h.afterHP);}
+   assert.ok(p.evaluate(sp)>0,JSON.stringify({fixture:f.id,seed,side:x.perspective,sp,health:row.health,directHit:r.directHit,metrics:p.metrics(),log:r.log}));
+   assert.equal(p.metrics().fairyAura,f.id!=='fairy-aura-irrelevant');assert.equal(p.metrics().fairyAuraSources,f.id==='fairy-aura-double-source'?2:1);
+   if(f.megaAttacker)assert.ok(dex.species.get(row.attacker.species).isMega);
+   // One exhaustive reference comparison per observer; further seeds test truth.
+   if(!sides.has(x.perspective))for(const q of p.projection.rows)assert.ok(Math.abs(p.evaluate(q.sp)-ref.evaluate(q.sp))<=1e-12,q.key);
+   assert.equal(p.metrics().fallbacks,0);assert.equal(ref.metrics().fallbacks,0);sides.add(x.perspective);
+  }
+ }assert.equal(sides.size,2,JSON.stringify(diagnostics));
+});
+test('historical aura source removed, suppressed, or changed between hit snapshots',async()=>{
+ const r=await runDamageFixture(likelihoodFixtures.find(f=>f.id==='fairy-aura-own-partner'),2027,{captureLikelihood:true});
+ const {truth,evidence,...input}=r.likelihoodInput[0],row=evidence.rows.find(y=>y.status==='candidate'&&y.move===r.move&&y.target.side==='p2'&&y.target.slot===0);assert.ok(row);
+ const start=structuredClone(row.context.moveStart),pre=structuredClone(row.context.preHit),move=dex.moves.get(row.move),args={...input,dex,move,start,pre};
+ assert.equal(resolveHistoricalBoardDamage(args).fairyAura,true);
+ pre.board.p1[1].fainted=true;assert.equal(resolveHistoricalBoardDamage(args).reason,'changed-fairy-aura-context');
+ start.board.p1[1].fainted=true;assert.equal(resolveHistoricalBoardDamage(args).fairyAura,false);
+ start.board.p1[1].fainted=false;pre.board.p1[1].fainted=false;for(const x of [start,pre])x.board.p1[1].volatiles.gastroacid=true;
+ assert.equal(resolveHistoricalBoardDamage(args).fairyAura,false);
+});

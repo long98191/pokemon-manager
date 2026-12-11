@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.5.4.3.2.4 (Fairy Aura)
+- Resolve Fairy Aura from living historical board sources on both sides; no blanket rejection for non-Fairy damage. Never stack duplicate aura sources. Detect changes in aura presence during spread-hit reconstruction; defer uncertain context.
+- Probe pinned calculator native field/participant support; guarded exact fixed-point base-power compatibility for simple cases including Helping Hand. Shadow-only, unsupported compound modifiers remain deferred.
+- Independent simulator fixtures for four holder positions, duplicate, spread, physical, irrelevant, Helping Hand and Mega Floette; both observers and exhaustive projection parity. Report aura coverage and normalize offline truth identity using the existing form resolver.
+
 ### Alpha.6.5.4.3.2.3 (Assault Vest compatibility)
 - The corrected fixture exposes an actual calculator likelihood discrepancy. Probe pinned native Assault Vest support against independent 1.5x unboosted SpD stat modification, apply compatibility only when the modifier is absent, and defer uncertified compound defensive contexts. Shadow-only, no default estimator behavior change. Require two-perspective true-SP retention and exact reference parity; record probe mode and failure diagnostics.
 

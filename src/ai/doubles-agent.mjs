@@ -49,19 +49,40 @@ export function historicalAssaultVestMode(){
  avMode=matches.length>=2&&matches.every(x=>x===matches[0])?matches[0]:'unsupported';
  return avMode;
 }
+// Historical Fairy Aura capability probe. Compare complete roll arrays
+// to the simulator's fixed-point base-power modifier, not final damage.
+export function fairyAuraPower(bp,helpingHand=false){
+ const modifier=helpingHand?8172:5448;
+ return Math.max(1,Math.floor((bp*modifier+2047)/4096));
+}
+let auraMode;
+export function historicalFairyAuraMode(){
+ if(auraMode)return auraMode;
+ const pokemon=(species,ability,evs)=>{const s=dex.species.get(species);return new Pokemon(gen,species,{level:50,nature:'Serious',ability,evs,overrides:{baseStats:s.baseStats,types:s.types}});};
+ const results=[];
+ for(const name of ['Moonblast','Dazzling Gleam','Play Rough']){
+  const m=dex.moves.get(name),make=(aa,bb,bp,fieldAura)=>calculate(gen,pokemon('Gardevoir',aa,{spa:32,atk:32}),pokemon('Gastrodon',bb,{hp:32,spd:12,def:12}),new Move(gen,name,{overrides:{basePower:bp}}),new Field({gameType:'Doubles',isFairyAura:fieldAura})).damage;
+  const raw=JSON.stringify(make('Pressure','Pressure',m.basePower,false)),expected=JSON.stringify(make('Pressure','Pressure',fairyAuraPower(m.basePower),false));
+  if(raw===expected)continue;
+  const field=JSON.stringify(make('Pressure','Pressure',m.basePower,true)),attacker=JSON.stringify(make('Fairy Aura','Pressure',m.basePower,false)),defender=JSON.stringify(make('Pressure','Fairy Aura',m.basePower,false)),both=JSON.stringify(make('Fairy Aura','Fairy Aura',m.basePower,true));
+  results.push(field===expected&&attacker===expected&&defender===expected&&both===expected?'native':field===raw&&attacker===expected&&defender===expected&&both===expected?'participant':field===raw&&attacker===raw&&defender===raw&&both===raw?'compatibility':'unsupported');
+ }
+ auraMode=results.length>=2&&results.every(x=>x===results[0])?results[0]:'unsupported';
+ return auraMode;
+}
 // Offline audit uses the exact production estimator, not a duplicate formula.
-export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDamage=false,{pipeline=false,historicalAssaultVest=false}={}){
+export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDamage=false,{pipeline=false,historicalAssaultVest=false,historicalFairyAura=false}={}){
  const dynamic=enhanced>=2,corrected=enhanced===3,modern=corrected&&!legacyDamage,failures=[];
  // Resolve exactly the inputs consumed by the calculator. The compact key
  // omits observation history, inferred-stat metadata and cosmetic identity.
  const monInput=(p,foe)=>{const species=dex.species.get(p.species),own=!foe&&sets.find(s=>ID(s.name||s.species)===ID(p.name)||ID(s.species)===ID(p.species)||ID(s.species)===ID(species.baseSpecies)),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets),stats=championsStats(dex,p.species,inf.sp,inf.nature);return {level:50,evs:inf.sp,nature:inf.nature||'Serious',ability:dex.abilities.get(effectiveAbility(p)||species.abilities[0]).name,item:dex.items.get(effectiveItem(p)).name||'',boosts:corrected?Object.fromEntries(Object.entries(p.boosts||{}).map(([k,v])=>[k,stage(v)])):p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.min(stats.hp,Math.round(stats.hp*hp(p)))),overrides:{baseStats:species.baseStats,types:p.types||species.types}};};
  const makeMon=(p,foe,input)=>dynamic?new Pokemon(gen,p.species,input||monInput(p,foe)):mon(p,sets,foe);
- const fieldInput=(foe,ally,context)=>{const defSide=dynamic?(context.sideConditions?.[(foe?1:0)^(ally?0:1)]||(foe!==ally?view.ownSideConditions:view.opponent.sideConditions)):(foe?view.ownSideConditions:view.opponent.sideConditions),field=dynamic?context:view.field;return {gameType:'Doubles',weather:weather[field.weather],terrain:terrain[Object.keys(field.conditions||{}).find(k=>terrain[k])],attackerSide:modern?{isHelpingHand:context.helpingHand===1}:{},defenderSide:{isReflect:!!defSide?.Reflect,isLightScreen:!!defSide?.['Light Screen'],...(modern?{isAuroraVeil:!!defSide?.['Aurora Veil']}: {})}};};
+ const fieldInput=(foe,ally,context)=>{const defSide=dynamic?(context.sideConditions?.[(foe?1:0)^(ally?0:1)]||(foe!==ally?view.ownSideConditions:view.opponent.sideConditions)):(foe?view.ownSideConditions:view.opponent.sideConditions),field=dynamic?context:view.field;return {gameType:'Doubles',...(historicalFairyAura&&context.fairyAura?{isFairyAura:historicalFairyAuraMode()==='native'}:{}),weather:weather[field.weather],terrain:terrain[Object.keys(field.conditions||{}).find(k=>terrain[k])],attackerSide:modern?{isHelpingHand:context.helpingHand===1}:{},defenderSide:{isReflect:!!defSide?.Reflect,isLightScreen:!!defSide?.['Light Screen'],...(modern?{isAuroraVeil:!!defSide?.['Aurora Veil']}: {})}};};
  const withSpreadContext=(m,foe,context)=>{if(modern&&['allAdjacent','allAdjacentFoes'].includes(m.target)&&context.spreadTargets==null&&view.activeOwn&&view.activeOpp){const enemies=foe?view.activeOwn:view.activeOpp,friends=foe?view.activeOpp:view.activeOwn;return {...context,spreadTargets:enemies.filter(alive).length+(m.target==='allAdjacent'?Math.max(0,friends.filter(alive).length-1):0)};}return context;};
  const ordered=x=>Object.entries(x||{}).sort(([a],[b])=>a<b?-1:a>b?1:0);
  const suppression=(p,context)=>({embargo:Object.entries(p.volatiles||{}).some(([k,v])=>ID(k)==='embargo'&&!!v),magicRoom:Object.entries(context.conditions||{}).some(([k,v])=>ID(k)==='magicroom'&&!!v)});
  const signature=(p,x)=>[p.species,x.level,ordered(x.evs),x.nature,x.ability,x.item,ordered(x.boosts),x.status,x.curHP,x.overrides.types];
- const compact=(p,q,m,foe,ally,context,ai,bi,fi)=>JSON.stringify([signature(p,ai),signature(q,bi),m.id,m.basePower,m.type,m.category,m.target,m.priority,m.accuracy,m.multihit,m.multiaccuracy,ordered(m.flags),m.drain,m.recoil,fi,context.spreadTargets,context.helpingHand===1,suppression(p,context),hp(q)]);
+ const compact=(p,q,m,foe,ally,context,ai,bi,fi)=>JSON.stringify([signature(p,ai),signature(q,bi),m.id,m.basePower,m.type,m.category,m.target,m.priority,m.accuracy,m.multihit,m.multiaccuracy,ordered(m.flags),m.drain,m.recoil,fi,context.spreadTargets,context.helpingHand===1,...(historicalFairyAura?[!!context.fairyAura]:[]),suppression(p,context),hp(q)]);
  // Mixture callers also retain exact public attacker HP, since a rounded HP
  // for the baseline spread need not equal a projected spread's rounded HP.
  const mechanicalKey=(p,q,m,foe=false,ally=false,context=view.field)=>{try{context=withSpreadContext(m,foe,context);return compact(p,q,m,foe,ally,context,monInput(p,foe),monInput(q,enhanced?(foe?ally:!ally):!foe&&!ally),fieldInput(foe,ally,context));}catch{return null;}};
@@ -80,7 +101,18 @@ export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDam
   const mode=historicalAssaultVestMode();if(mode==='unsupported')throw Error('Unverified pinned Assault Vest modifier');
   if(mode==='compatibility')vestDefenseClone(b);
  }
- const {rows,accuracy}=correctedDamage({gen,calculate:(...args)=>{calcInvocations++;return calculate(...args);},Move,a,b,m,field:f,context,pipeline:compactEnabled,itemSuppression:suppression(p,context)});
+ let calcMove=m,calcContext=context;
+ if(historicalFairyAura&&context.fairyAura&&m.type==='Fairy'){
+  const mode=historicalFairyAuraMode();
+  if(mode==='unsupported')throw Error('Unverified pinned Fairy Aura modifier');
+  if(mode==='compatibility'||mode==='participant'&&![a.ability,b.ability].includes('Fairy Aura')){
+   // Caller certifies that no other base-power modifiers need chaining
+   // except Helping Hand (5448 * 6144 / 4096 = 8172 exactly).
+   calcMove={...m,basePower:fairyAuraPower(m.basePower,context.helpingHand===1)};
+   calcContext={...context,helpingHand:0};f.attackerSide.isHelpingHand=false;
+  }
+ }
+ const {rows,accuracy}=correctedDamage({gen,calculate:(...args)=>{calcInvocations++;return calculate(...args);},Move,a,b,m:calcMove,field:f,context:calcContext,pipeline:compactEnabled,itemSuppression:suppression(p,context)});
  const maxHP=b.maxHP(),rolls=rows.map(x=>x.damage/maxHP),weights=rows.map(x=>x.weight),total=weights.reduce((n,x)=>n+x,0);
  d={damage:rows.reduce((s,x)=>s+x.damage/maxHP*x.weight,0)/total*accuracy,ko:rows.reduce((s,x)=>s+(x.damage/maxHP>=hp(q)?x.weight:0),0)/total*accuracy,rolls,weights,accuracy,maxHP,helpingHandApplied:context.helpingHand===1};
  }else{
@@ -91,7 +123,7 @@ export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDam
  }catch(error){fallbacks++;if(corrected&&failures.length<8)failures.push({message:String(error?.message||error),move:m.id,attacker:p,defender:q,field:context});const mult=(q.types||dex.species.get(q.species).types).reduce((s,t)=>s*(dex.getImmunity(m.type,t)?2**dex.getEffectiveness(m.type,t):0),1);d={damage:(m.basePower||0)/250*mult,ko:0};}
  if(captureDamage&&damageSamples.length<32&&Array.isArray(d.rolls))damageSamples.push({attacker:p.species,defender:q.species,move:m.id,remaining:hp(q),damage:d});
  cache.set(key,d);return d;
- }return {damage,metrics:()=>({calls,fallbacks,hits,calcInvocations,keyBytes,keyRequests,...(historicalAssaultVest?{assaultVestMode:historicalAssaultVestMode()}: {})}),failures,damageSamples,...(pipeline&&modern?{mechanicalKey}:{})};
+ }return {damage,metrics:()=>({calls,fallbacks,hits,calcInvocations,keyBytes,keyRequests,...(historicalAssaultVest?{assaultVestMode:historicalAssaultVestMode()}: {}),...(historicalFairyAura?{fairyAuraMode:historicalFairyAuraMode()}: {})}),failures,damageSamples,...(pipeline&&modern?{mechanicalKey}:{})};
 }
 const isProtect=p=>['protect','detect','spikyshield','kingsshield','banefulbunker'].includes(ID(p?.move));
 function individual(a,view,est,sets=null,execution=null){

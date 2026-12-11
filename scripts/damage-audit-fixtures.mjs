@@ -43,6 +43,19 @@ export const fixtures=[
 ];
 export const likelihoodFixtures=[...fixtures,{id:'future-ordinary-kowtow',a:set('Kingambit',['Kowtow Cleave']),b:foe},{id:'future-ordinary-wavecrash',a:set('Gyarados',['Wave Crash']),b:foe},{id:'future-ordinary-throatchop',a:{...atk,moves:['Throat Chop']},b:foe},{id:'future-ordinary-flipturn',a:{...atk,moves:['Flip Turn']},b:foe},{id:'future-ordinary-lightofruin',a:{...spa,moves:['Light of Ruin']},b:foe},{id:'weather-ball',a:{...spa,moves:['Weather Ball']},b:special,weather:'RainDance'},{id:'eruption',a:{...spa,moves:['Eruption']},b:special}];
 likelihoodFixtures.push({id:'icy-wind-protected-target',a:set('Clefable',['Icy Wind'],{ability:'Unaware',nature:'Bold',evs:{hp:30,def:17,spd:18}}),b:set('Garchomp',['Splash'],{ability:'Rough Skin',nature:'Adamant',evs:{hp:4,atk:30,spe:32}}),protectOther:true},{id:'likelihood-life-orb',a:{...atk,item:'Life Orb'},b:foe},{id:'likelihood-assault-vest',a:spa,b:{...special,item:'Assault Vest',moves:['Water Gun']}},{id:'likelihood-adaptability',a:{...atk,ability:'Adaptability'},b:foe},{id:'likelihood-technician',a:{...atk,moves:['Aerial Ace'],ability:'Technician'},b:foe},{id:'likelihood-multiscale',a:atk,b:set('Dragonite',['Splash'],{ability:'Multiscale'})},{id:'likelihood-focus-sash-nontrigger',a:atk,b:{...foe,item:'Focus Sash'}},{id:'likelihood-unburden',a:{...atk,ability:'Unburden'},b:foe},{id:'likelihood-multiscale-partial',a:atk,b:set('Dragonite',['Splash'],{ability:'Multiscale'}),targetHP:80},{id:'likelihood-mega-defender',a:{...spa,moves:['Ice Beam']},b:set('Venusaur',['Splash'],{ability:'Chlorophyll',item:'Venusaurite'}),megaTarget:true},{id:'likelihood-expert-belt',a:{...atk,moves:['Earthquake'],item:'Expert Belt'},b:foe},{id:'likelihood-eviolite',a:atk,b:set('Chansey',['Splash'],{ability:'Natural Cure',item:'Eviolite'})});
+const auraAttacker={...spa,moves:['Moonblast'],ability:'Fairy Aura'},auraDefender={...special,ability:'Fairy Aura'};
+likelihoodFixtures.push(
+ {id:'fairy-aura-attacker',a:auraAttacker,b:special},
+ {id:'fairy-aura-defender',a:{...spa,moves:['Moonblast']},b:auraDefender},
+ {id:'fairy-aura-own-partner',a:{...spa,moves:['Moonblast']},b:special,allyAbility:'Fairy Aura'},
+ {id:'fairy-aura-opposing-partner',a:{...spa,moves:['Moonblast']},b:special,otherAbility:'Fairy Aura'},
+ {id:'fairy-aura-double-source',a:auraAttacker,b:auraDefender},
+ {id:'fairy-aura-spread',a:{...spa,moves:['Dazzling Gleam']},b:special,otherAbility:'Fairy Aura'},
+ {id:'fairy-aura-irrelevant',a:atk,b:foe,otherAbility:'Fairy Aura'},
+ {id:'fairy-aura-helping-hand',a:auraAttacker,b:special,help:true,external:true},
+ {id:'fairy-aura-physical',a:set('Azumarill',['Play Rough'],{ability:'Fairy Aura'}),b:special},
+ {id:'fairy-aura-mega-floette',a:set('Floette-Eternal',['Dazzling Gleam'],{ability:'Flower Veil',item:'Floettite',nature:'Modest',evs:{hp:2,spa:32,spe:32}}),b:special,megaAttacker:true}
+);
 const fill=xs=>[...xs,...['Talonflame','Rotom-Wash','Lucario','Weavile','Venusaur','Blastoise'].filter(s=>!xs.some(x=>x.species===s)).slice(0,6-xs.length).map(s=>set(s))];
 function observerLog(lines,side){const out=[];for(let i=0;i<lines.length;i++){if(lines[i].startsWith('|split|')){const own=lines[i].slice(7)===side;const line=lines[i+(own?1:2)];if(line)out.push(line);i+=2;}else out.push(lines[i]);}return out;}
 // Independent fixture oracle: the defender's private engine HP tokens,
@@ -77,7 +90,7 @@ export function fixtureMoveChoice(move,slot,{mega=false,foeSlot=0}={}){
  return 'move 1'+(loc==null?'':' '+loc)+(mega?' mega':'');
 }
 export async function runDamageFixture(f,seed,{captureEvidence=false,captureLikelihood=false}={}){
- const a={...f.a,moves:f.moves||f.a.moves},ally=set('Arcanine',[f.help?'Helping Hand':'Splash']),other=set('Snorlax',[f.protectOther?'Protect':'Splash']);
+ const a={...f.a,moves:f.moves||f.a.moves},ally=set('Arcanine',[f.help?'Helping Hand':'Splash'],f.allyAbility?{ability:f.allyAbility}:{}),other=set('Snorlax',[f.protectOther?'Protect':'Splash'],f.otherAbility?{ability:f.otherAbility}:{});
  const teams=[fill([a,ally]),fill([f.b,other])],stream=new ChampionsStreams.BattleStream({noCatch:true},dex);
  try{
   await stream.write('>start '+JSON.stringify({formatid:DEVELOPMENT_FORMAT,seed:[seed&65535,(seed>>>16)&65535,23,41]}));
@@ -108,7 +121,7 @@ export async function runDamageFixture(f,seed,{captureEvidence=false,captureLike
   const seq=f.survival||f.help?simulateSequence({board:[[own,mon(battle.sides[0].active[1],ally)],[full,null]],events:[...(f.help?[{side:0,slot:1,kind:'helpinghand',priority:5,move:'helpinghand'}]:[]),{side:0,slot:0,kind:'attack',move:move.id,targets:[{side:1,slot:0}]}],config:{precision:1},damageCorrections:true,field:context,sideConditions:[{},side],speed:p=>p?.stats?.spe||0,damage:(p,q,event,targetSide,ctx)=>e.damage(p,q,move,false,false,ctx)}):null;
   const cacheStable=repeat===fullEstimate;
   const from=battle.log.length;
-  const commands=[fixtureMoveChoice(move,0)+', '+fixtureMoveChoice(dex.moves.get(ally.moves[0]),1),fixtureMoveChoice(dex.moves.get(f.b.moves[0]),0,{mega:!!f.megaTarget})+', '+fixtureMoveChoice(dex.moves.get(other.moves[0]),1)];
+  const commands=[fixtureMoveChoice(move,0,{mega:!!f.megaAttacker})+', '+fixtureMoveChoice(dex.moves.get(ally.moves[0]),1),fixtureMoveChoice(dex.moves.get(f.b.moves[0]),0,{mega:!!f.megaTarget})+', '+fixtureMoveChoice(dex.moves.get(other.moves[0]),1)];
   for(let i=0;i<2;i++){
    await stream.write('>p'+(i+1)+' '+commands[i]);
    const error=battle.sides[i].choice?.error;

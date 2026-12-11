@@ -6,7 +6,8 @@ import {weightedDamage} from './damage-distribution.mjs';
 import {STAT_KEYS,legalInvestment} from './doubles-build-priors.mjs';
 import {findRegisteredForm,originForms} from '../battle/form-identity.mjs';
 import {canFactorHP} from './doubles-build-damage-optimized.mjs';
-export const DAMAGE_LIKELIHOOD_REVISION='damage-likelihood-4.2';
+import {historicalFairyAuraMode} from './doubles-agent.mjs';
+export const DAMAGE_LIKELIHOOD_REVISION='damage-likelihood-4.3-fairy-aura';
 const at=(ctx,x)=>ctx?.board?.[x.side]?.[x.slot];
 const sum=xs=>xs.reduce((a,b)=>a+b,0);
 const flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&v);
@@ -42,7 +43,7 @@ export function exactInvestmentAxes(axes){
 }
 // Conservative guard: these mechanics require additional field/volatile
 // reconstruction or per-hit state and are not safe likelihood constraints yet.
-const fieldAbilities=new Set(['friendguard','aurabreak','darkaura','fairyaura','tabletsofruin','swordofruin','vesselofruin','beadsofruin','battery','powerspot','flowergift','neutralizinggas','cloudnine','airlock','steelyspirit','plus','minus','commander']);
+const fieldAbilities=new Set(['friendguard','aurabreak','darkaura','tabletsofruin','swordofruin','vesselofruin','beadsofruin','battery','powerspot','flowergift','neutralizinggas','cloudnine','airlock','steelyspirit','plus','minus','commander']);
 const unsafeAbilities=new Set(['protosynthesis','quarkdrive','download','trace','imposter','illusion','receiver','powerofalchemy','parentalbond','disguise','iceface','terashell','slowstart','stakeout','analytic','flashfire','electromorphosis','windpower','supremeoverlord','sheerforce','tintedlens','punkrock','waterbubble','aerilate','pixilate','refrigerate','galvanize','normalize','liquidvoice']);
 const hpAbilities=new Set(['blaze','torrent','overgrow','swarm','defeatist']);
 const unsafeItems=new Set(['focusband','metronome','weaknesspolicy','roomservice','loadeddice','boosterenergy']);
@@ -67,6 +68,38 @@ function formRegistration(p,sets,own,dex){
  }
  if(p.ability&&id(p.ability)!==id(ability))return null;
  return {set:s,ability};
+}
+// Board-wide abilities are resolved from the observer's historical public
+// board and registrations, not the current battle request or hidden builds.
+export function resolveHistoricalBoardDamage({start,pre,move,perspective,dex,ownSets,opponentSheet}){
+ const scan=ctx=>{
+  const sources=[];for(const [side,ps] of Object.entries(ctx.board))for(let slot=0;slot<ps.length;slot++){
+   const p=ps[slot];if(!p||p.fainted||p.damageContext?.health?.fainted||p.damageContext?.health?.current===0)continue;
+   const s=formRegistration(p,side===perspective?ownSets:opponentSheet,side===perspective,dex);
+   if(!s)return {reason:'unknown-board-ability'};
+   const ability=id(s.ability);
+   if(fieldAbilities.has(ability))return {reason:'unverified-board-ability',ability};
+   if(ability==='fairyaura'&&!flag(p.volatiles,'gastroacid')&&!flag(p.volatiles,'abilitysuppressed'))sources.push({side,slot,id:p.id});
+  }return {sources};
+ };
+ const before=scan(start);if(before.reason)return before;
+ // Fairy Aura never affects ordinary non-Fairy attacks. Dynamic typing
+ // that might change into Fairy is already excluded by the move/ability guards.
+ const relevant=move.type==='Fairy',active=relevant&&before.sources.length>0;
+ if(relevant){
+  const after=scan(pre);if(after.reason)return after;
+  if(active!==(after.sources.length>0))return {reason:'changed-fairy-aura-context'};
+ }
+ return {fairyAura:active,fairyAuraSources:before.sources};
+}
+const safeAuraCompatibilityAbilities=new Set(['fairyaura','pressure','prankster','unaware','magicguard','intimidate','roughskin','clearbody','innerfocus','keeneye','naturalcure','stormdrain','stickyhold','sandforce','levitate','sturdy','multiscale','shadowshield','cursedbody','frisk','oblivious','regenerator','shellarmor','battlearmor','soundproof','waterabsorb','voltabsorb','overgrow','blaze','torrent','swarm','infiltrator','competitive','defiant','quickfeet','unburden','scrappy','hyper cutter'.replace(' ',''),'synchronize','telepathy','justified','moxie','chlorophyll','drought','drizzle']);
+const safeAuraCompatibilityItems=new Set(['','lifeorb','expertbelt','choiceband','choicespecs','choicescarf','assaultvest','focussash','leftovers','sitrusberry','lumberry','rockyhelmet','covertcloak','clearamulet','mentalherb','whiteherb','safetygoggles','heatrock','damprock','lightclay','airballoon','shedshell']);
+function canUseAuraCompatibility(a,b,move,dex,dependency){
+ // Restrict manual base-power fallback to ordinary Fairy attacks with
+ // known non-BP abilities and items (or inert Mega stones). Native
+ // calculator mode retains its normal compound modifier behavior.
+ const itemOK=p=>{const i=id(p.revealedItem);return safeAuraCompatibilityItems.has(i)||!!dex.items.get(i).megaStone;};
+ return dependency.kind==='ordinary'&&move.type==='Fairy'&&safeAuraCompatibilityAbilities.has(id(a.revealedAbility))&&safeAuraCompatibilityAbilities.has(id(b.revealedAbility))&&itemOK(a)&&itemOK(b);
 }
 function reconstruct(p,reg,own){
  if(!p||!reg||!p.damageContext)return null;
@@ -127,7 +160,11 @@ export function prepareDamageLikelihood({row,perspective,dex,ownSets,opponentShe
  if(Object.values(start.sideConditions||{}).some(x=>Object.keys(x).some(k=>!safeSides.has(id(k)))))return defer('unverified-side-condition');
  const weatherNames={raindance:'RainDance',sunnyday:'SunnyDay',sandstorm:'Sandstorm',snow:'Snow',snowscape:'Snow'};
  if(start.field.weather&&!weatherNames[id(start.field.weather)])return defer('unverified-weather');
- for(const [side,ps] of Object.entries(start.board))for(const p of ps){if(!p||p.fainted)continue;const s=formRegistration(p,side===perspective?ownSets:opponentSheet,side===perspective,dex);if(!s)return defer('unknown-board-ability');if(fieldAbilities.has(id(s.ability)))return defer('unverified-board-ability');}
+ const board=resolveHistoricalBoardDamage({start,pre,move,perspective,dex,ownSets,opponentSheet});if(board.reason)return defer(board.reason);
+ const auraMode=board.fairyAura?historicalFairyAuraMode():null;
+ if(auraMode==='unsupported')return defer('unverified-fairy-aura-calculator');
+ const manualAura=auraMode==='compatibility'||auraMode==='participant'&&![id(a.revealedAbility),id(b.revealedAbility)].includes('fairyaura');
+ if(manualAura&&!canUseAuraCompatibility(a,b,move,dex,dependency))return defer('unverified-fairy-aura-combination');
  const ah=observationHealth(pa,ar.side,perspective),bh=row.health.before,after=row.health.after;
  if(!ah||bh.kind==='public-rounded'&&bh.denominator!==100||after.kind==='public-rounded'&&after.denominator!==100)return defer('unsupported-health-display');
  // Exact attacker HP matters for HP-powered moves and low-HP abilities.
@@ -136,10 +173,10 @@ export function prepareDamageLikelihood({row,perspective,dex,ownSets,opponentShe
  if(foe&&needsAttackerHP&&!axes.includes('hp'))axes.push('hp');
  if(axes.length>3)return defer('projection-budget');
  const projection=exactInvestmentAxes(axes);if(projection.rows.length>maxHypotheses)return defer('projection-budget');
- const order=sideOrder(perspective),ctx={...start.field,weather:weatherNames[id(start.field.weather)]||null,sideConditions:order.map(s=>start.sideConditions[s]||{}),spreadTargets:row.spreadTargets,helpingHand:row.context.helpingHand?1:0};
+ const order=sideOrder(perspective),ctx={...start.field,weather:weatherNames[id(start.field.weather)]||null,sideConditions:order.map(s=>start.sideConditions[s]||{}),spreadTargets:row.spreadTargets,helpingHand:row.context.helpingHand?1:0,fairyAura:board.fairyAura};
  // Both reconstructed participants carry explicit SP sheets. Passing no own
  // sets prevents the shared calculator from rematching a historical nickname.
- const raw=estimator({field:ctx,ownSideConditions:ctx.sideConditions[0],opponent:{sideConditions:ctx.sideConditions[1]}},[],3,false,false,{pipeline:true,historicalAssaultVest:vest});
+ const raw=estimator({field:ctx,ownSideConditions:ctx.sideConditions[0],opponent:{sideConditions:ctx.sideConditions[1]}},[],3,false,false,{pipeline:true,historicalAssaultVest:vest,historicalFairyAura:board.fairyAura});
  const rollCache=new Map(),reuse={factored:0,rollCacheHits:0,rollCacheMisses:0},needsDefenderHP=defenderHPAbilities.has(id(b.revealedAbility));
  function evaluate(sp){
   if(!legalInvestment(sp))throw Error('Illegal likelihood investment');
@@ -169,7 +206,7 @@ export function prepareDamageLikelihood({row,perspective,dex,ownSets,opponentShe
   }
   return likelihood/(aaHP.length*bbHP.length);
  }
- return {status:'ready',axes:projection.keys,projection,evaluate,metrics:()=>({...raw.metrics(),...reuse}),dependency};
+ return {status:'ready',axes:projection.keys,projection,evaluate,metrics:()=>({...raw.metrics(),...reuse,fairyAura:board.fairyAura,fairyAuraSources:board.fairyAuraSources.length}),dependency};
 }
 export function evaluateDamageLikelihood(args){
  const prepared=prepareDamageLikelihood(args);if(prepared.status!=='ready')return prepared;
