@@ -67,6 +67,9 @@ node build-preview.mjs   # rebuild the standalone preview
 - **Primary:** `attributes` is the production AI and the default for `POKEMON_DOUBLES_AI` and benchmarks.
 - **Baselines:** older versions and ablations kept for paired comparisons: `attributes-build-point` (the previous primary), `attributes-damage-legacy`, `-speed-legacy`, `-speed-v42`, `-speed-v43`, `-v44-execution`, `-v44-beam`, `-own-only`, `-preview-legacy`, `-v61`, `-v5` and `-v4`. Modules used only by baselines live in `src/ai/baselines/`.
 - **Reference opponents:** `random`, `greedy`, `tactical` and `champteams-static`.
+- **Oracle:** `attributes-build-oracle` is the point-build AI given every opponent's full team sheet, true SP spreads included. It is a ceiling for build inference, used only by benchmarks.
+
+**Damage Calculation benchmarks.** Speed and accuracy benchmarks for Damage Calculation cycles (`benchmark:build-damage-turns`, `-observation-performance`, `-sequence-performance`, `-final-performance`, `-damage-evidence`, `-damage-likelihood`) use `attributes-build-point` as their baseline by default (`DAMAGE_BENCHMARK_BASELINE`), both for the capture games and for the frozen-state replays; `--baseline <policy>` overrides it. The four replay benchmarks also replay each state with the oracle and report `oracle.agreement`: the share of states where each mode picks the oracle's action. The oracle is untimed and never gates a report. New Damage Calculation benchmarks should follow the same rule.
 
 `test/doubles-policies.test.mjs` pins each policy's settings, so a behaviour change has to be a deliberate edit to that table.
 

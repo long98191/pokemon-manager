@@ -13,6 +13,8 @@
 //              options of the primary agent.
 // - reference: simple or external opponents (random, greedy, tactical,
 //              champteams-static) used as fixed yardsticks.
+// - oracle:    benchmark ceilings that see hidden information (true opponent
+//              builds). Never a game opponent; only benchmarks should name one.
 //
 // Fields:
 // - agent:     which chooser handles move and switch decisions.
@@ -23,11 +25,21 @@
 // - tuning:    null, or which resolver reads tuning presets ('alpha5' | 'alpha6').
 //              Tuned policies also keep cross-turn history.
 // - teamSheet: whether the opponent's open team sheet is attached to the view.
+//              'full' attaches the full sheet, true SP spreads included, and
+//              marks the view as a full-sheet view (oracle policies only).
 // - options:   flags passed to the agent (only for agent 'alpha62'). buildPosterior
 //              also makes the session capture damage evidence and keep a
 //              per-battle build posterior tracker.
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
+
+// Damage Calculation cycles: speed and accuracy benchmarks replay states with
+// this baseline by default, so their timings and agreement figures compare
+// against the point-build estimator rather than the production posterior.
+// The oracle is the same agent fed the opponents' true builds: the ceiling for
+// what better build inference can change.
+export const DAMAGE_BENCHMARK_BASELINE = 'attributes-build-point';
+export const DAMAGE_BENCHMARK_ORACLE = 'attributes-build-oracle';
 
 const alpha62 = (name, role, summary, options = {}, preview = 'opponent-aware') =>
   ({name, role, summary, agent: 'alpha62', preview, tuning: 'alpha6', teamSheet: true, options});
@@ -38,6 +50,9 @@ const DEFINITIONS = [
     {buildPosterior: true}),
   alpha62('attributes-build-point', 'baseline',
     'Previous primary: corrected damage estimator with a single point build per opponent.'),
+  {...alpha62('attributes-build-oracle', 'oracle',
+    'Ceiling for build inference: the point-build AI given every opponent\'s full team sheet, true SP spreads included. Benchmarks only.'),
+    teamSheet: 'full'},
   alpha62('attributes-damage-legacy', 'baseline',
     'Primary AI with the legacy (uncorrected) damage estimator.',
     {legacyDamage: true}),
@@ -83,6 +98,7 @@ const REGISTRY = new Map(DEFINITIONS.map(p => [p.name, freezeDeep(p)]));
 
 export const DOUBLES_POLICIES = Object.freeze([...REGISTRY.keys()]);
 export const DOUBLES_BASELINE_POLICIES = Object.freeze(DEFINITIONS.filter(p => p.role === 'baseline').map(p => p.name));
+export const DOUBLES_ORACLE_POLICIES = Object.freeze(DEFINITIONS.filter(p => p.role === 'oracle').map(p => p.name));
 
 export function isDoublesPolicy(name) {
   return REGISTRY.has(name);
@@ -100,3 +116,7 @@ export const tracksHistory = policy => policy.tuning !== null;
 // Opponent-aware and own-team previews draw from a separate preview RNG
 // stream so preview experiments do not shift later battle randomness.
 export const usesPreviewRng = policy => policy.preview === 'opponent-aware' || policy.preview === 'own-team';
+
+// Benchmark estimator factories replace the damage estimator of the primary
+// policy and of the Damage Calculation benchmark baseline, nothing else.
+export const acceptsBenchmarkEstimator = policy => policy.role === 'primary' || policy.name === DAMAGE_BENCHMARK_BASELINE;
