@@ -1,10 +1,11 @@
 // Alpha 6.5.4.2.4.4: benchmark-only marginal damage adapter.
 // No battle session or production policy selects this adapter.
-import {knowledgeID as id} from './doubles-knowledge.mjs';
+import {championsStats,knowledgeID as id} from './doubles-knowledge.mjs';
 import {damageDependencies,projectInvestment} from './doubles-build-damage.mjs';
-import {compressProjection,createFactoredEstimator} from './doubles-build-damage-optimized.mjs';
+import {compressProjection,createFactoredEstimator,canFactorHP} from './doubles-build-damage-optimized.mjs';
+import {createConditionalStore} from './doubles-build-damage-conditional.mjs';
 import {weightedDamage} from './damage-distribution.mjs';
-export const CALIBRATION_REVISION='competitive-damage-pipeline-1';
+export const CALIBRATION_REVISION='competitive-damage-conditional-1';
 export const DEFAULT_BUDGETS=Object.freeze({ordinary:8,bothHidden:8,refined:16,critical:32});
 const sum=a=>a.reduce((n,x)=>n+x,0);
 const validHP=p=>p&&!p.fainted&&Number.isFinite(p.hp)&&p.hp>0&&p.hp<=100+1e-7;
@@ -28,7 +29,7 @@ export function createProjectionStore(){
   if(c.has(k)){metrics.hits++;return c.get(k);}
   const p=compressProjection(projectInvestment(d,keys),budget);c.set(k,p);metrics.misses++;metrics.buildMs+=performance.now()-t;return p;
  }
- return {get,metrics};
+ return {get,metrics,conditional:createConditionalStore()};
 }
 // Actual public HP (not oracle-derived thresholds). Ignore zero damage from
 // misses/immunity when deciding proximity. A miss alone is not build uncertainty.
@@ -45,9 +46,9 @@ export function refinementBudget(d,remaining,{base=8,refined=16,critical=32,both
  return hitKO>.15&&hitKO<.85&&width>.025?critical:refined;
 }
 export function createCalibratedEstimator({estimator,dex,view,sets,priors,projectionStore=createProjectionStore(),mode='calibrated',onMixture,pipeline=true}){
- if(!['fixed8','fixed16','calibrated','exact'].includes(mode))throw Error('Invalid calibration mode');
+ if(!['fixed8','fixed16','calibrated','exact','conditional4','conditional6','conditional8','conditional-adaptive','conditional-exact'].includes(mode))throw Error('Invalid calibration mode');
  const raw=createFactoredEstimator({estimator,dex,view,sets,pipeline}),memo=new Map();
- const counters=()=>({requests:0,hiddenRequests:0,eligible:0,mixtures:0,cacheHits:0,pairs:0,refinements:0,budgets:{},fallbackReasons:{},mixtureErrors:0});
+ const counters=()=>({requests:0,hiddenRequests:0,eligible:0,mixtures:0,cacheHits:0,pairs:0,refinements:0,budgets:{},fallbackReasons:{},mixtureErrors:0,conditionalMixtures:0,conditionalFallbacks:0,conditionalPairs:0,conditionalHPRows:0,conditionalRollTerms:0});
  const metrics=counters(),phases={};let phase='unclassified',phaseStart=raw.metrics();
  const current=()=>phases[phase]??=( {...counters(),calculatorCalls:0,calculatorHits:0,calculatorFallbacks:0} );
  function inc(k,n=1){metrics[k]+=n;current()[k]+=n;}
@@ -75,7 +76,7 @@ export function createCalibratedEstimator({estimator,dex,view,sets,priors,projec
   const mechanical=raw.mechanicalKey?.(a,b,m,foe,ally,ctx);
   const key=mechanical?JSON.stringify([mechanical,foe,ally,a.hp,b.hp,unknownA?a.sheet.species:null,unknownB?b.sheet.species:null,a.sheet?.nature,b.sheet?.nature]):JSON.stringify([a,b,m.id,foe,ally,ctx]),cached=memo.get(key);if(cached){inc('cacheHits');return cached;}
   const both=!!ap&&!!bp;
-  function evaluate(budget){
+  function evaluateJoint(budget){
    const ar=ap?(budget===Infinity?projectInvestment(ap,dep.attacker):projectionStore.get(ap,dep.attacker,budget)).rows:unit,br=bp?(budget===Infinity?projectInvestment(bp,dep.defender):projectionStore.get(bp,dep.defender,budget)).rows:unit;
    if(ar.length*br.length>120000)throw Error('Pair limit');
    let accuracy=0,help=null;const map=new Map();inc('pairs',ar.length*br.length);
@@ -93,12 +94,45 @@ export function createCalibratedEstimator({estimator,dex,view,sets,priors,projec
    const rolls=rows.map(x=>x[0]),weights=rows.map(x=>x[1]/mass),remaining=b.hp/100;
    return {rolls,weights,accuracy:Math.min(1,accuracy),damage:sum(rows.map(x=>x[0]*x[1])),ko:sum(rows.map(x=>x[0]>=remaining-1e-8?x[1]:0)),helpingHandApplied:help};
   }
+  // The conditional path only factors a single defensive axis plus HP.
+  // No independent HP resampling: each representative receives its own
+  // cluster's pooled joint HP mass. Use canonical HP=0 SP only when the
+  // existing mechanical factoring guard explicitly permits it.
+  const conditional=mode.startsWith('conditional'),defAxis=dep.defender.filter(k=>k!=='hp'),conditionalEligible=conditional&&pipeline&&!!bp&&dep.defender.includes('hp')&&defAxis.length===1&&(!ap||dep.attacker.length<=1)&&canFactorHP(a,withSP(b,{hp:0,atk:0,def:0,spa:0,spd:0,spe:0}),m,foe,ally,{partial:true,dex});
+  let conditionalUsed=false;
+  function evaluateConditional(budget){
+   const ar=ap?(dep.attacker.length===1?projectionStore.conditional.get(ap,dep.attacker[0],budget):projectInvestment(ap,[]).rows):unit;
+   const br=projectionStore.conditional.get(bp,defAxis[0],budget,true);
+   if(ar.length*br.length>120000)throw Error('Pair limit');
+   const baseHP=championsStats(dex,b.species,{},b.sheet.nature).hp,map=new Map();let accuracy=0,help=null;
+   inc('pairs',ar.length*br.length);inc('conditionalPairs',ar.length*br.length);
+   for(const x of ar)for(const y of br){
+    // raw.damage may internally reuse canonical rolls from an earlier
+    // budget or state. The attacker HP is never canonicalized.
+    const r=raw.damage(withSP(a,x.sp),withSP(b,y.sp),m,foe,ally,ctx);
+    if(!Array.isArray(r.rolls)||r.maxHP!==baseHP||!Number.isFinite(r.accuracy)||r.accuracy<0||r.accuracy>1)throw Error('Invalid conditional canonical rolls');
+    const hit=weightedDamage(r.rolls,r.weights),absolute=hit.map(v=>Math.round(v.damage*baseHP));
+    if(hit.some((v,k)=>Math.abs(v.damage*baseHP-absolute[k])>1e-7))throw Error('Noninteger conditional rolls');
+    accuracy+=x.probability*y.probability*r.accuracy;
+    const h=!!r.helpingHandApplied;if(help!==null&&help!==h)throw Error('Helping Hand mismatch');help=h;
+    inc('conditionalHPRows',y.hpRows.length);inc('conditionalRollTerms',y.hpRows.length*hit.length);
+    for(const hp of y.hpRows){const p=x.probability*hp.mass*r.accuracy,denom=baseHP+hp.hp;
+     for(let k=0;k<hit.length;k++){const v=absolute[k]/denom,w=p*hit[k].weight;if(w)map.set(v,(map.get(v)||0)+w);}
+    }
+   }
+   conditionalUsed=true;
+   if(accuracy<1e-15)return {rolls:[0],weights:[1],accuracy:0,damage:0,ko:0,helpingHandApplied:help};
+   const rows=[...map].sort((x,y)=>x[0]-y[0]),mass=sum(rows.map(x=>x[1])),remaining=b.hp/100;
+   if(Math.abs(mass-accuracy)>1e-8||accuracy>1+1e-8)throw Error('Conditional probability mismatch');
+   return {rolls:rows.map(x=>x[0]),weights:rows.map(x=>x[1]/mass),accuracy:Math.min(1,accuracy),damage:sum(rows.map(x=>x[0]*x[1])),ko:sum(rows.map(x=>x[0]>=remaining-1e-8?x[1]:0)),helpingHandApplied:help};
+  }
+  function evaluate(budget){return conditionalEligible?evaluateConditional(budget):evaluateJoint(budget);}
   // Propagate numerical errors to benchmark diagnostics, never silently
   // count an estimator failure as a successful competitive mixture.
-  let budget=mode==='exact'?Infinity:mode==='fixed16'?16:8,d;
-  try{d=evaluate(budget);if(mode==='calibrated'){const next=refinementBudget(d,b.hp/100,{bothHidden:both});if(next>budget){budget=next;inc('refinements');d=evaluate(budget);}}}
+  let budget=['exact','conditional-exact'].includes(mode)?Infinity:mode==='fixed16'?16:mode==='conditional4'?4:mode==='conditional6'?6:8,d;
+  try{d=evaluate(budget);if(mode==='calibrated'||mode==='conditional-adaptive'){const next=refinementBudget(d,b.hp/100,{bothHidden:both});if(next>budget){budget=next;inc('refinements');d=evaluate(budget);}}}
   catch(e){inc('mixtureErrors');return skip('mixture-error',a,b,m,foe,ally,ctx);}
-  inc('mixtures');count('budgets',String(budget));memo.set(key,d);onMixture?.({a,b,m,foe,ally,ctx,budget,distribution:d,both});return d;
+  inc('mixtures');if(conditional)inc(conditionalUsed?'conditionalMixtures':'conditionalFallbacks');count('budgets',String(budget));memo.set(key,d);onMixture?.({a,b,m,foe,ally,ctx,budget,distribution:d,both,conditional:conditionalUsed});return d;
  }
- return {damage,setPhase,metrics:()=>({...raw.metrics(),competitive:{...coverage(metrics),phases:phaseMetrics(),projection:{...projectionStore.metrics},reuse:{...raw.reuse}}}),failures:raw.failures,damageSamples:[]};
+ return {damage,setPhase,metrics:()=>({...raw.metrics(),competitive:{...coverage(metrics),phases:phaseMetrics(),projection:{...projectionStore.metrics,conditional:{...projectionStore.conditional.metrics}},reuse:{...raw.reuse}}}),failures:raw.failures,damageSamples:[]};
 }

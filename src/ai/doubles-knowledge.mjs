@@ -32,7 +32,7 @@ export function createMirrorIndex(sets){
  return {exact,wild};
 }
 export function mirrorSet(p,own,sets){
- const s=p?.sheet;if(!s)return null;
+ const s=p?.sheet;if(!s||!Array.isArray(s.moves)||!sets.length)return null;
  let index=mirrorIndices.get(sets);if(!index||index.stamp.length!==sets.length||sets.some((x,i)=>x!==index.refs[i]||!sameSignature(x,index.stamp[i]))){index={refs:sets.slice(),stamp:sets.map(signature),...createMirrorIndex(sets)};mirrorIndices.set(sets,index);}
  let sk=sheetKeys.get(s);
  if(!sk||!sameSignature(s,sk.stamp)){const base=mirrorBase(s.species,s.item,s.ability,[...s.moves].sort());sk={stamp:signature(s),base,exact:JSON.stringify([base,kid(s.nature)])};sheetKeys.set(s,sk);}

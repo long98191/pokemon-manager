@@ -51,3 +51,13 @@ test('mechanical key separates all consumed state inputs',{timeout:60000},()=>{
  for(const k of [key({...x,boosts:{atk:1}}),key({...x,status:'brn'}),key({...x,hp:33}),key({...x,item:'Life Orb'}),key({...x,revealedAbility:'Blaze'}),key(x,{...y,hp:50}),key(x,y,{...ctx,spreadTargets:1}),key(x,y,{...ctx,helpingHand:1}),key(x,y,{...ctx,weather:'RainDance'}),key(x,y,{...ctx,conditions:{'Grassy Terrain':1}}),key(x,y,{...ctx,sideConditions:[{},{Reflect:1}]}),key({...x,volatiles:{embargo:true}})])assert.notEqual(k,base);
  assert.equal(key({...x,entryMoves:['protect'],moveUses:{protect:1}}, {...y,inferredStats:{hp:900}}),base);
 });
+
+import {createCalibratedEstimator} from '../src/ai/doubles-build-damage-calibrated.mjs';
+test('real conditional exact damage matches uncompressed joint at partial HP',{timeout:60000},()=>{
+ const view={field:{conditions:{}},ownSideConditions:{},opponent:{sideConditions:{}}},priors=new Map([['incineroar',ruleDistribution(dex.species.get('Incineroar'))]]),x=mon(a,'full'),m=dex.moves.get('Dragon Claw');
+ for(const hp of [100,43]){
+  const y={...mon(b,'open'),hp},make=(mode,pipeline)=>createCalibratedEstimator({estimator,dex,view,sets:[a],priors,mode,pipeline});
+  const old=make('exact',false),next=make('conditional-exact',true),r=old.damage(x,y,m),s=next.damage(x,y,m),e=compareDistributions(unconditionalDamage(s),unconditionalDamage(r),[hp/100]);
+  assert.equal(next.metrics().competitive.conditionalMixtures,1);assert.ok(e.wasserstein<1e-9);assert.ok(e.thresholds[0].error<1e-9);assert.equal(next.metrics().fallbacks,0);assert.ok(next.metrics().calls<=33);
+ }
+});

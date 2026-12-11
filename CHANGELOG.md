@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.5.4.2.4.5.4 (conditional hypothesis compression)
+- Preserve conditional HP mass while compressing one relevant defense axis to 4/6/8 legal representatives. Reuse deterministic split hierarchy and existing canonical roll cache across refinement; retain joint fallback for unsafe or multi-axis cases.
+- Fix prior mirror-index regression for incomplete public sheets without move lists.
+- Compare fixed and adaptive conditional modes against previous Fixed8/16/Calibrated and exact uncompressed marginal reference. Report conditional pairs, HP rows, roll terms, coverage, KO error, calls, CPU and latency. Production remains unchanged.
+
 ### Alpha.6.5.4.2.4.5.3 (build prior optimization)
 - Lazy conditioning and separate context/reconciliation LRU caches; role and explicit probability indexing, shared benchmark models, mirror lookup indexing and precomputed background projections.
 - Paired eager/optimized full-turn comparison with prior CPU workload counters and cache sizes. Probability-equivalence tests; production competitive policy remains disabled.

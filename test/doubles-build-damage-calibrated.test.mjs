@@ -39,3 +39,33 @@ test('hidden raw stats rejected, known full-sheet requests bypass mixtures',()=>
  ref.setPhase('sequential');ref.damage(a,{...b,stats:{hp:999}},m);ref.damage(a,{...b,sheet:{...b.sheet,sp}},m);
  const x=ref.metrics().competitive;assert.equal(x.fallbackReasons['undisclosed-stats'],1);assert.equal(x.fallbackReasons.known,1);assert.equal(x.eligible,0);assert.equal(x.mixtures,0);
 });
+
+import {createConditionalHierarchy} from '../src/ai/doubles-build-damage-conditional.mjs';
+import {ruleDistribution} from '../src/ai/doubles-build-priors.mjs';
+import {projectInvestment,unconditionalDamage,compareDistributions} from '../src/ai/doubles-build-damage.mjs';
+test('conditional hierarchy preserves HP marginal and exact HP/Defense joint mass',()=>{
+ const d=ruleDistribution(dex.species.get('B')),h=createConditionalHierarchy(d,'def',{hp:true}),p=projectInvestment(d,['hp','def']),expected=Array(33).fill(0);
+ for(const r of p.rows)expected[r.sp.hp]+=r.probability;
+ const four=h.get(4),six=h.get(6),eight=h.get(8),all=h.get(Infinity);
+ assert.equal(h.get(4),four);assert.equal(six.length,6);assert.equal(eight.length,8);
+ for(const rows of [four,six,eight,all]){const actual=Array(33).fill(0);for(const r of rows)for(const x of r.hpRows)actual[x.hp]+=x.mass;for(let j=0;j<33;j++)assert.ok(Math.abs(actual[j]-expected[j])<1e-10);}
+ const mass=new Map(all.flatMap(r=>r.hpRows.map(x=>[r.sp.def+':'+x.hp,x.mass])));for(const r of p.rows)assert.ok(Math.abs(mass.get(r.sp.def+':'+r.sp.hp)-r.probability)<1e-10);
+});
+test('exact conditional equals exact joint distribution with fewer raw calls, including both hidden',()=>{
+ const d=ruleDistribution(dex.species.get('B')),view={field:{}},priors=new Map([['a',d],['b',d]]);
+ const estimator=()=>{let calls=0;return {damage:(x,y)=>{calls++;const maxHP=155+(y.sheet?.sp?.hp||0),v=Math.floor((80+(x.sheet?.sp?.atk||0))*80/(80+(y.sheet?.sp?.def||0)));return {rolls:[v/maxHP,(v+3)/maxHP],weights:[.4,.6],accuracy:.8,maxHP,helpingHandApplied:true};},metrics:()=>({calls,hits:0,fallbacks:0}),failures:[]};};
+ for(const both of [false,true]){
+  const make=(mode,pipeline)=>createCalibratedEstimator({estimator,dex,view,sets:[],priors,mode,pipeline});
+  const exact=make('exact',false),conditional=make('conditional-exact',true),fixed=make('conditional4',true),q={...b,hp:40};
+  const x=exact.damage(a,q,m,both,both),y=conditional.damage(a,q,m,both,both),z=fixed.damage(a,q,m,both,both);
+  const e=compareDistributions(unconditionalDamage(y),unconditionalDamage(x),[.4]);assert.ok(e.wasserstein<1e-9);assert.ok(e.thresholds[0].error<1e-9);assert.ok(Math.abs(y.accuracy-.8)<1e-9);assert.equal(y.helpingHandApplied,true);
+  assert.equal(conditional.metrics().competitive.conditionalMixtures,1);assert.ok(conditional.metrics().calls<exact.metrics().calls);assert.ok(fixed.metrics().calls<=16);assert.equal(fixed.metrics().competitive.mixtureErrors,0);assert.ok(z.rolls.length>0);
+ }
+});
+test('conditional compression falls back to joint representatives for unsafe mechanics',()=>{
+ const d=ruleDistribution(dex.species.get('B'));let calls=0;
+ const estimator=()=>({damage:(_x,y)=>{calls++;const maxHP=155+(y.sheet?.sp?.hp||0);return {rolls:[60/maxHP],accuracy:1,maxHP};},metrics:()=>({calls,hits:0,fallbacks:0}),failures:[]});
+ const ref=createCalibratedEstimator({estimator,dex,view:{field:{}},sets:[],priors:new Map([['b',d]]),mode:'conditional4'});
+ ref.damage(a,{...b,sheet:{...b.sheet,ability:'Multiscale'}},m);ref.damage(a,b,{...m,id:'foulplay'});
+ assert.equal(ref.metrics().competitive.conditionalFallbacks,2);assert.equal(ref.metrics().competitive.mixtureErrors,0);
+});

@@ -93,3 +93,13 @@ npm run test:build-damage
 npm run benchmark:build-damage-turns -- --teams-per-side 1 --max-states 8 --accuracy-states 0 --out alpha6542453-smoke.json
 npm run benchmark:build-damage-turns -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542453-turns36.json
 ```
+
+## 6.5.4.2.4.5.4 — Conditional hypothesis compression
+For factor-safe one-axis defense plus HP, group exact joint projection by defense SP and pool conditional HP mass in each weighted partition. One canonical integer-roll evaluation per offensive/defensive representative pair, then normalize all HP rows arithmetically. Conditional exact uses every axis value and must match the uncompressed joint reference. Conditional4/6/8 are approximations on the non-HP axis only; conditional-adaptive starts at 8 and uses the existing actual-HP refinement rule. A cached split hierarchy retains unchanged cluster rows and canonical rolls can be reused, but a changed representative may require a new calculation. Incoming-only and unsafe/multi-axis cases retain joint compression. This is still a marginal model, not common-build sequential sampling or Speed-evidence conditioning. Benchmark compares eight modes, with isolated audit projection caches and at most two both-hidden exact audit cases. Previous reference modes remain in historical reports.
+
+```sh
+npm run test:build-damage-calibration
+npm run test:build-damage
+npm run benchmark:build-damage-turns -- --teams-per-side 1 --max-states 8 --accuracy-states 0 --out alpha6542454-smoke.json
+npm run benchmark:build-damage-turns -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542454-turns36.json
+```

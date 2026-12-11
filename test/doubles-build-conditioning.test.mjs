@@ -39,3 +39,5 @@ test('lazy target speed is snapshotted before caller mutation',()=>{
  const s={species:'Testmon',nature:'Impish',item:'Sitrus Berry',ability:'Pressure',moves:['Tackle'],evs:a},archive={pokemon:[{rank:1,name:'Testmon',listedMassPct:50,spreads:[{sp:a,usagePct:50}]}]},ladder={metadata:{mappings:[{rank:1,name:'Testmon',targets:['testmon']}],excluded:[]}};
  const db=buildJointPriorDatabase({dex,teams:[{sets:[s]}],legalSpecies:[base],archive,ladder}),model=createBuildConditioningModel({dex,database:db}),speed=Array(33).fill(1/33),r=model.infer(s,{speed});speed[0]=0;for(const x of conditionedMarginals(r.models['speed-reconciled']).spe)near(x,1/33);
 });
+
+test('incomplete public sheet without moves cannot produce a mirror hypothesis',()=>{assert.equal(mirrorSet({sheet:{species:'Testmon',nature:'Impish'}},null,[]),null);assert.equal(mirrorSet({sheet:{species:'Testmon',nature:'Impish'}},null,[{species:'Testmon',nature:'Impish',moves:[]}]),null);});
