@@ -20,9 +20,23 @@ export function championsStats(dex,species,sp={},nature='Serious'){
  for(const k of stats)out[k]=Math.floor((b[k]+20+(sp[k]||0))*(n.plus===k?110:n.minus===k?90:100)/100);
  return out;
 }
+// Cache canonical keys for the match's stable registered sets, not observed
+// active forms. Detect mutable roster edits with cheap content signatures.
+const mirrorIndices=new WeakMap(),sheetKeys=new WeakMap();
+const mirrorBase=(species,item,ability,moves)=>JSON.stringify([kid(species),item,ability,moves]);
+const signature=x=>[x.species,x.item,x.ability,x.nature,...(x.moves||[])];
+const sameSignature=(x,a)=>x.species===a[0]&&x.item===a[1]&&x.ability===a[2]&&x.nature===a[3]&&(x.moves||[]).length===a.length-4&&(x.moves||[]).every((m,i)=>m===a[i+4]);
+export function createMirrorIndex(sets){
+ const exact=new Map(),wild=new Map();
+ for(const x of sets){const b=mirrorBase(x.species,kid(x.item),kid(x.ability),(x.moves||[]).map(kid).sort()),e=JSON.stringify([b,kid(x.nature||'Serious')]);if(!exact.has(e))exact.set(e,x);if(!wild.has(b))wild.set(b,x);}
+ return {exact,wild};
+}
 export function mirrorSet(p,own,sets){
  const s=p?.sheet;if(!s)return null;
- return sets.find(x=>kid(x.species)===kid(s.species)&&kid(x.item)===s.item&&kid(x.ability)===s.ability&&(!s.nature||kid(x.nature||'Serious')===kid(s.nature))&&JSON.stringify((x.moves||[]).map(kid).sort())===JSON.stringify([...s.moves].sort()))||null;
+ let index=mirrorIndices.get(sets);if(!index||index.stamp.length!==sets.length||sets.some((x,i)=>x!==index.refs[i]||!sameSignature(x,index.stamp[i]))){index={refs:sets.slice(),stamp:sets.map(signature),...createMirrorIndex(sets)};mirrorIndices.set(sets,index);}
+ let sk=sheetKeys.get(s);
+ if(!sk||!sameSignature(s,sk.stamp)){const base=mirrorBase(s.species,s.item,s.ability,[...s.moves].sort());sk={stamp:signature(s),base,exact:JSON.stringify([base,kid(s.nature)])};sheetKeys.set(s,sk);}
+ return (s.nature?index.exact.get(sk.exact):index.wild.get(sk.base))||null;
 }
 export function inferredSpread(dex,p,sets=[]){
  if(p?.sheet?.sp)return {sp:p.sheet.sp,nature:p.sheet.nature,source:'full'};

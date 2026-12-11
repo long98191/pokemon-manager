@@ -20,3 +20,9 @@ test('combined hits use same defender hypothesis and per-build normalization',()
  const ref=createDamageReference({estimator,view:{field:{}}}),r=ref.combined({a:att,second:att,b:target,move,secondMove:move,defenderPrior:d});
  near(koAt(r,1),.5);assert.deepEqual(r.rolls,[.4,1.2]);assert.throws(()=>ref.evaluate({a:att,b:{...target,stats:{}},move,defenderPrior:d}),/Hidden/);
 });
+
+import {smoothInvestment} from '../src/ai/doubles-build-conditioning.mjs';
+test('precomputed background projection is exactly equal to original summation',()=>{
+ const d=reconcileSpeed(smoothInvestment(ruleDistribution({baseStats:{hp:80,atk:100,def:80,spa:60,spd:80,spe:100}})),Array.from({length:33},(_,i)=>(i+1)/561));
+ for(const axes of [[],['atk'],['hp','def'],['hp','def','spd'],['hp','atk','spe']])assert.deepEqual(projectInvestment(d,axes),projectInvestment(d,axes,{optimized:false}));
+});

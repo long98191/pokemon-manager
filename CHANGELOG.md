@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.4.2.4.5.3 (build prior optimization)
+- Lazy conditioning and separate context/reconciliation LRU caches; role and explicit probability indexing, shared benchmark models, mirror lookup indexing and precomputed background projections.
+- Paired eager/optimized full-turn comparison with prior CPU workload counters and cache sizes. Probability-equivalence tests; production competitive policy remains disabled.
+
 ### Alpha.6.5.4.2.4.5.2 (shadow calculator pipeline)
 - Compact corrected-calculator keys derived from resolved inputs; benchmark-only mixture keys omit observation metadata. Reuse eligible defender absolute rolls across partial HP and reproject KO at current remaining HP. Retain attacker HP and exclude threshold-sensitive mechanics.
 - Incremental identical-hit convolution for Bullet Seed, Rock Blast and Icicle Spear; retain legacy fallback and guard choice compatibility under Embargo/Magic Room. Add actual Smogon invocation and key-length metrics plus paired fixed8-reference replay. Production default unchanged.

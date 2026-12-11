@@ -46,12 +46,12 @@ jobs:
           node-version: '22'
       - run: npm install
       - run: npm run test:build-damage-calibration
-      - run: npm run benchmark:build-damage-turns -- --teams-per-side 1 --max-states 8 --accuracy-states 0 --out alpha6542452-smoke.json
-      - run: npm run benchmark:build-damage-turns -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542452-turns36.json
+      - run: npm run benchmark:build-damage-turns -- --teams-per-side 1 --max-states 8 --accuracy-states 0 --out alpha6542453-smoke.json
+      - run: npm run benchmark:build-damage-turns -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542453-turns36.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: alpha6542452-turns
+          name: alpha6542453-turns
           path: |
-            alpha6542452-smoke.json
-            alpha6542452-turns36.json
+            alpha6542453-smoke.json
+            alpha6542453-turns36.json

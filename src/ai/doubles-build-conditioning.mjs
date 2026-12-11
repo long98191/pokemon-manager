@@ -1,10 +1,10 @@
 // 6.5.4.2.2 shadow model. Frozen joint-v1 and production speed remain unchanged.
 import {knowledgeID as id} from './doubles-knowledge.mjs';
 import {publicBuild,teamSpeedContext} from './doubles-speed-priors.mjs';
-import {STAT_KEYS,LEGAL_VECTOR_COUNT,UNIFORM_STAT_MARGINAL,legalInvestment,ruleDistribution,getJointPrior} from './doubles-build-priors.mjs';
+import {STAT_KEYS,LEGAL_VECTOR_COUNT,UNIFORM_STAT_MARGINAL,legalInvestment,ruleDistribution,getJointPrior,explicitProbability} from './doubles-build-priors.mjs';
 export const CONDITIONING_REVISION='competitive-build-2';
 export const CONDITIONING_LAYERS=Object.freeze(['joint-v1','smoothed','nature','build','context','speed-reconciled']);
-export const DEFAULT_CONDITIONING=Object.freeze({width:4,smoothMass:.35,globalFloor:.02,replicaStrength:8,transferStrength:3,transferLimit:24,cacheLimit:16});
+export const DEFAULT_CONDITIONING=Object.freeze({width:4,smoothMass:.35,globalFloor:.02,replicaStrength:8,transferStrength:3,transferLimit:24,cacheLimit:256});
 const sum=a=>a.reduce((n,x)=>n+x,0),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const vec=s=>STAT_KEYS.map(k=>s[k]),key=s=>vec(s).join(','),sp=a=>Object.fromEntries(STAT_KEYS.map((k,i)=>[k,a[i]]));
 const same=(a,b)=>!!a&&a===b?1:0,intersection=(a,b)=>a.filter(x=>b.includes(x)).length,jaccard=(a,b)=>{const n=new Set([...a,...b]).size;return n?intersection(a,b)/n:0;};
@@ -24,7 +24,7 @@ function mix(a,b,w){const ba=bg(a),bb=bg(b);return make([...a.explicit.map(r=>({
 const uniform=make([],uniformBg(1));
 const empirical=rows=>make(rows.map(r=>({sp:r.sp,probability:r.weight})),uniformBg(0));
 // Exact background conditioned on speed: five other coordinates with sum <= 66-speed.
-export function conditionedProbability(d,s){if(!legalInvestment(s))return 0;return bg(d)[s.spe]/dp[5][66-s.spe]+(d.explicit.find(r=>key(r.sp)===key(s))?.probability||0);}
+export function conditionedProbability(d,s){if(!legalInvestment(s))return 0;return bg(d)[s.spe]/dp[5][66-s.spe]+explicitProbability(d,s);}
 const margCache=new WeakMap();
 export function conditionedMarginals(d){
  let cached=margCache.get(d);if(cached)return cached;
@@ -134,29 +134,60 @@ function transferDistance(f,r){
  distance+=1.4*Number(f.role!==g.role)+.4*(Math.abs(f.atk-g.atk)+Math.abs(f.spa-g.spa)+Math.abs(f.def-g.def))+.35*Math.abs(f.utility-g.utility)+.3*Number(f.plus!==g.plus)+.3*Number(f.minus!==g.minus)+.3*Number(!!f.ctx.trick!==!!g.ctx.trick);
  return distance;
 }
-export function createBuildConditioningModel({dex,database,config={}}){
- const cfg={...DEFAULT_CONDITIONING,...config};if(!Number.isInteger(cfg.width)||cfg.width<1||cfg.width>8||!['smoothMass','globalFloor'].every(k=>Number.isFinite(cfg[k])&&cfg[k]>=0&&cfg[k]<1)||!['replicaStrength','transferStrength'].every(k=>Number.isFinite(cfg[k])&&cfg[k]>0)||!['transferLimit','cacheLimit'].every(k=>Number.isInteger(cfg[k])&&cfg[k]>0))throw Error('Invalid conditioning config');
- const cache=new Map(),kernelCache=new Map(),metrics={hits:0,misses:0,evictions:0},index={},all=[];
+export function createBuildConditioningModel({dex,database,config={},optimized=true}){
+ const cfg={...DEFAULT_CONDITIONING,...(!optimized?{cacheLimit:16}:{}),...config};if(!Number.isInteger(cfg.width)||cfg.width<1||cfg.width>8||!['smoothMass','globalFloor'].every(k=>Number.isFinite(cfg[k])&&cfg[k]>=0&&cfg[k]<1)||!['replicaStrength','transferStrength'].every(k=>Number.isFinite(cfg[k])&&cfg[k]>0)||!['transferLimit','cacheLimit'].every(k=>Number.isInteger(cfg[k])&&cfg[k]>0))throw Error('Invalid conditioning config');
+ const cache=new Map(),contextCache=new Map(),kernelCache=new Map(),metrics={hits:0,misses:0,evictions:0,contextHits:0,contextMisses:0,contextEvictions:0,smoothingCalls:0,conditioningCalls:0,transferCandidates:0,layerComputations:{}},index={},all=[],byRole=new Map();
  for(const [species,rows] of Object.entries(database.index)){index[species]=rows.map(r=>({...r,features:buildFeatures(dex,r.build,r.context),family:family(dex,species),rank:database.profiles[species]?.ladder?.rank??null}));all.push(...index[species]);}
- const smooth=d=>smoothInvestment(d,{...cfg,kernelCache});
+ for(const r of all){const role=r.features.role;if(!byRole.has(role))byRole.set(role,[]);byRole.get(role).push(r);}
+ const smooth=d=>{metrics.smoothingCalls++;return smoothInvestment(d,{...cfg,kernelCache});};
+ const conditioned=(base,rows,f,layer)=>{metrics.conditioningCalls++;return condition(base,rows,f,layer,cfg);};
+ const touch=(m,k,v,eviction)=>{m.delete(k);if(m.size>=cfg.cacheLimit){m.delete(m.keys().next().value);metrics[eviction]++;}m.set(k,v);return v;};
+ const lazy=(obj,k,fn)=>{let computed=false,value;Object.defineProperty(obj,k,{enumerable:true,get(){if(!computed){value=fn();computed=true;metrics.layerComputations[k]=(metrics.layerComputations[k]||0)+1;}return value;}});};
  function transfer(f,p,masked){
   const rank=p?.ladder?.rank??null,fam=family(dex,f.build.species);
   // Exclude same registered species family AND all forms sharing a ladder rank.
   // This applies even for ordinary sparse transfer, not just held-out masking.
-  const candidates=all.filter(r=>r.family!==fam&&(rank===null||r.rank!==rank)&&r.features.role===f.role).map(r=>({r,distance:transferDistance(f,r)})).sort((a,b)=>a.distance-b.distance).slice(0,cfg.transferLimit);
+  const pool=optimized?(byRole.get(f.role)||[]):all;metrics.transferCandidates+=pool.length;
+  const candidates=pool.filter(r=>r.family!==fam&&(rank===null||r.rank!==rank)&&r.features.role===f.role).map(r=>({r,distance:transferDistance(f,r)})).sort((a,b)=>a.distance-b.distance).slice(0,cfg.transferLimit);
   const rows=candidates.map(({r,distance})=>({...r,weight:r.weight*Math.exp(-distance)}));return {rows,mass:sum(rows.map(r=>r.weight)),species:[...new Set(rows.map(r=>r.build.species))].sort(),masked};
  }
  function infer(input,{roster=[],speed=null,maskSpecies=false}={}){
-  const b=publicBuild(input,dex),ctx=teamSpeedContext(roster.map(r=>publicBuild(r,dex))),f=buildFeatures(dex,b,ctx),p=getJointPrior(database,b.species);
+  const b=publicBuild(input,dex),ctx=teamSpeedContext(roster.map(r=>publicBuild(r,dex)));
   const cacheKey=JSON.stringify([b,ctx,speed,maskSpecies]),previous=cache.get(cacheKey);if(previous){metrics.hits++;cache.delete(cacheKey);cache.set(cacheKey,previous);return previous;}metrics.misses++;
+  const f=buildFeatures(dex,b,ctx),p=getJointPrior(database,b.species);
+  // Validate/copy the target now, rather than letting later mutation change a lazy result.
+  if(speed&&!maskSpecies&&(!Array.isArray(speed)||speed.length!==33||speed.some(p=>!Number.isFinite(p)||p<=0)||Math.abs(sum(speed)-1)>1e-9))throw Error('Positive normalized speed marginal required');
+  const targetSpeed=speed&&!maskSpecies?speed.slice():null;
+  let result;
+  if(!optimized){
   const fallback=ruleDistribution(dex.species.get(b.species)),base=maskSpecies?fallback:p?.distributions.ladder||fallback,rows=maskSpecies?[]:index[id(p?.species||b.species)]||[];
-  const natureBase=condition(base,rows,f,'nature',cfg),buildBase=condition(base,rows,f,'build',cfg),contextBase=condition(base,rows,f,'context',cfg);
+  const natureBase=conditioned(base,rows,f,'nature'),buildBase=conditioned(base,rows,f,'build'),contextBase=conditioned(base,rows,f,'context');
   const t=maskSpecies||!p||p.effectiveCount<3?transfer(f,p,maskSpecies):{rows:[],mass:0,species:[],masked:false};
   const contextWithTransfer=t.mass>0?mix(contextBase,empirical(t.rows),Math.min(.35,t.mass/(t.mass+cfg.transferStrength))):contextBase;
   const context=smooth(contextWithTransfer),models={'joint-v1':base,smoothed:smooth(base),nature:smooth(natureBase),build:smooth(buildBase),context,'speed-reconciled':speed&&!maskSpecies?reconcileSpeed(context,speed):context};
-  const result=Object.freeze({public:b,features:f,models:Object.freeze(models),rawObserved:new Set(maskSpecies?[]:[...(p?.ladder?.entries||[]).map(r=>key(r.sp)),...rows.map(r=>key(r.sp))]),transferSpecies:t.species,transferMass:t.mass,maskSpecies});
+  result=Object.freeze({public:b,features:f,models:Object.freeze(models),rawObserved:new Set(maskSpecies?[]:[...(p?.ladder?.entries||[]).map(r=>key(r.sp)),...rows.map(r=>key(r.sp))]),transferSpecies:t.species,transferMass:t.mass,maskSpecies});
+  }else{
+   const contextKey=JSON.stringify([b,ctx,maskSpecies]);let entry=contextCache.get(contextKey);
+   if(entry){metrics.contextHits++;touch(contextCache,contextKey,entry,'contextEvictions');}
+   else{
+    metrics.contextMisses++;
+    const fallback=ruleDistribution(dex.species.get(b.species)),base=maskSpecies?fallback:p?.distributions.ladder||fallback,rows=maskSpecies?[]:index[id(p?.species||b.species)]||[];
+    const t=maskSpecies||!p||p.effectiveCount<3?transfer(f,p,maskSpecies):{rows:[],mass:0,species:[],masked:false};
+    const layers={'joint-v1':base},features=structuredClone(f);
+    lazy(layers,'smoothed',()=>smooth(base));
+    lazy(layers,'nature',()=>smooth(conditioned(base,rows,features,'nature')));
+    lazy(layers,'build',()=>smooth(conditioned(base,rows,features,'build')));
+    lazy(layers,'context',()=>{const cb=conditioned(base,rows,features,'context');return smooth(t.mass>0?mix(cb,empirical(t.rows),Math.min(.35,t.mass/(t.mass+cfg.transferStrength))):cb);});
+    entry={layers:Object.freeze(layers),rawObserved:new Set(maskSpecies?[]:[...(p?.ladder?.entries||[]).map(r=>key(r.sp)),...rows.map(r=>key(r.sp))]),transferSpecies:t.species,transferMass:t.mass};
+    touch(contextCache,contextKey,entry,'contextEvictions');
+   }
+   const models={'joint-v1':entry.layers['joint-v1']};
+   for(const layer of ['smoothed','nature','build','context'])Object.defineProperty(models,layer,{enumerable:true,get:()=>entry.layers[layer]});
+   lazy(models,'speed-reconciled',()=>targetSpeed?reconcileSpeed(entry.layers.context,targetSpeed):entry.layers.context);
+   result=Object.freeze({public:b,features:f,models:Object.freeze(models),rawObserved:new Set(entry.rawObserved),transferSpecies:[...entry.transferSpecies],transferMass:entry.transferMass,maskSpecies});
+  }
   if(cache.size>=cfg.cacheLimit){cache.delete(cache.keys().next().value);metrics.evictions++;}cache.set(cacheKey,result);return result;
  }
- return {infer,metrics,config:cfg};
+ return {infer,metrics,config:cfg,cacheSizes:()=>({results:cache.size,contexts:contextCache.size,kernels:kernelCache.size})};
 }
 export const investmentKey=key;

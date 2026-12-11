@@ -11,16 +11,18 @@ const zero=()=>Object.fromEntries(STAT_KEYS.map(k=>[k,0]));
 let cache=new WeakMap();
 // Benchmark-only cold projection isolation.
 export function resetDamageProjectionCache(){cache=new WeakMap();}
-export function projectInvestment(d,keys){
+export function projectInvestment(d,keys,{optimized=true}={}){
  if(new Set(keys).size!==keys.length||keys.some(k=>!STAT_KEYS.includes(k))||keys.length>3)throw Error('Unsupported projection axes');
- keys=STAT_KEYS.filter(k=>keys.includes(k));let c=cache.get(d);if(!c){c=new Map();cache.set(d,c);}const ck=keys.join(',');if(c.has(ck))return c.get(ck);
+ keys=STAT_KEYS.filter(k=>keys.includes(k));let c=cache.get(d);if(!c){c=new Map();cache.set(d,c);}const ck=keys.join(',')+':'+Number(optimized);if(c.has(ck))return c.get(ck);
  const bg=d.backgroundBySpeed||UNIFORM_STAT_MARGINAL.map(p=>p*d.background),map=new Map();
  if(bg.length!==33||bg.some(x=>!Number.isFinite(x)||x<0)||Math.abs(sum(bg)-d.background)>1e-8)throw Error('Invalid background');
  function add(s,p,source){if(!p)return;const k=keys.map(x=>s[x]).join(','),r=map.get(k);if(r){r.probability+=p;r[source]+=p;}else{const sp=zero();for(const x of keys)sp[x]=s[x];map.set(k,{key:k,sp,probability:p,explicitMass:source==='explicitMass'?p:0,backgroundMass:source==='backgroundMass'?p:0});}}
  for(const r of d.explicit){if(!legalInvestment(r.sp)||!Number.isFinite(r.probability)||r.probability<0)throw Error('Illegal source build');add(r.sp,r.probability,'explicitMass');}
  const hasSpeed=keys.includes('spe'),other=keys.filter(k=>k!=='spe'),s=zero();
+ const bgByFixed=optimized&&!hasSpeed&&d.background>0?Float64Array.from({length:67},(_,fixed)=>{let p=0;for(let speed=0;speed<=Math.min(32,66-fixed);speed++)p+=bg[speed]*dp[5-other.length][66-speed-fixed]/dp[5][66-speed];return p;}):null;
  function visit(i,used){
   if(i<keys.length){const k=keys[i];for(let x=0;x<=Math.min(32,66-used);x++){s[k]=x;visit(i+1,used+x);}s[k]=0;return;}
+  if(bgByFixed){add(s,bgByFixed[used],'backgroundMass');return;}
   let p=0;const fixed=other.reduce((n,k)=>n+s[k],0);
   for(let speed=hasSpeed?s.spe:0;speed<=(hasSpeed?s.spe:Math.min(32,66-fixed));speed++){
    const remaining=66-speed-fixed;if(remaining>=0)p+=bg[speed]*dp[5-other.length][remaining]/dp[5][66-speed];

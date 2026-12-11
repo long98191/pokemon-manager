@@ -28,7 +28,16 @@ function distribution(rows,background=0){
  const mass=background+sum([...map.values()].map(r=>r.probability));if(!(mass>0))throw Error('Empty joint distribution');
  return Object.freeze({explicit:Object.freeze([...map.values()].sort((a,b)=>key(a.sp).localeCompare(key(b.sp))).map(r=>Object.freeze({sp:frozenSP(r.sp),probability:r.probability/mass}))),background:background/mass});
 }
-export function jointProbability(d,sp){if(!legalInvestment(sp))return 0;return d.background/LEGAL_VECTOR_COUNT+(d.explicit.find(r=>key(r.sp)===key(sp))?.probability||0);}
+// Immutable distributions can share a lazy probability index. Mutable
+// external fixtures retain the original lookup semantics.
+const probabilityIndices=new WeakMap();
+export function explicitProbability(d,s){
+ const k=key(s);
+ if(!Object.isFrozen(d)||!Object.isFrozen(d.explicit))return d.explicit.find(r=>key(r.sp)===k)?.probability||0;
+ let m=probabilityIndices.get(d);if(!m){if(d.explicit.some(r=>!Object.isFrozen(r)||!Object.isFrozen(r.sp)))return d.explicit.find(r=>key(r.sp)===k)?.probability||0;m=new Map();for(const r of d.explicit){const rk=key(r.sp);if(!m.has(rk))m.set(rk,r.probability);}probabilityIndices.set(d,m);}
+ return m.get(k)||0;
+}
+export function jointProbability(d,sp){if(!legalInvestment(sp))return 0;return d.background/LEGAL_VECTOR_COUNT+explicitProbability(d,sp);}
 export function marginal(d,stat){if(!STAT_KEYS.includes(stat))throw Error('Invalid stat '+stat);const a=UNIFORM_STAT_MARGINAL.map(p=>p*d.background);for(const r of d.explicit)a[r.sp[stat]]+=r.probability;return a;}
 export function projectStats(d,dex,species,nature){
  // Marginal projection is exact for each individual stat. Do not treat

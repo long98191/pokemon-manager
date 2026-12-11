@@ -83,3 +83,13 @@ npm run test:damage-audit
 npm run benchmark:build-damage-turns -- --teams-per-side 1 --max-states 8 --accuracy-states 0 --out alpha6542452-smoke.json
 npm run benchmark:build-damage-turns -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542452-turns36.json
 ```
+
+## 6.5.4.2.4.5.3 — Build prior optimization
+Memoized lazy conditioning layers, separate context/reconciliation caches, 256-entry LRU caches, role buckets and lazy explicit probability indices. A shared conditioning model per experimental policy reuses public-build results across match sides. Mirror keys are indexed by exact and wildcard nature, with mutable roster validation. Background projection precomputes 67 total-SP probabilities when Speed is absent; explicit and conditional mass are unchanged. Paired fixed8-prior-reference uses eager per-match conditioning, whereas fixed8 shares lazy conditioning across games. The projection and mirror optimizations are common to all modes and separately regression-tested. No live competitive damage integration. Team-preview scheduling and further compact mechanical signature reuse are deferred; first-use cost remains reported, not hidden.
+
+```sh
+npm run test:build-conditioning
+npm run test:build-damage
+npm run benchmark:build-damage-turns -- --teams-per-side 1 --max-states 8 --accuracy-states 0 --out alpha6542453-smoke.json
+npm run benchmark:build-damage-turns -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542453-turns36.json
+```

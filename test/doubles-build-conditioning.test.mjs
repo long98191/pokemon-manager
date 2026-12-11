@@ -18,3 +18,24 @@ test('conditioning uses public features only, masks same species and is determin
  const masked=model.infer(input,{roster:[input],maskSpecies:true});assert.equal(masked.rawObserved.size,0);assert.ok(!masked.transferSpecies.includes('testmon'));assert.ok(masked.transferSpecies.includes('othermon'));
  for(const d of Object.values(r.models))for(const k of STAT_KEYS)near(conditionedMarginals(d)[k].reduce((n,x)=>n+x,0),1);
 });
+
+test('lazy conditioning is exactly equivalent to eager, and speed updates reuse context',()=>{
+ const set=(species,evs)=>({species,nature:'Impish',item:'Sitrus Berry',ability:'Pressure',moves:['Tackle','Protect'],evs});
+ const s=set('Testmon',a),otherSet=set('Othermon',b),archive={pokemon:[{rank:1,name:'Testmon',listedMassPct:50,spreads:[{sp:a,usagePct:50}]}]},ladder={metadata:{mappings:[{rank:1,name:'Testmon',targets:['testmon']}],excluded:[]}};
+ const db=buildJointPriorDatabase({dex,teams:[{sets:[s,otherSet]}],legalSpecies:[base,other],archive,ladder}),eager=createBuildConditioningModel({dex,database:db,optimized:false}),lazy=createBuildConditioningModel({dex,database:db}),speed=Array(33).fill(1/33),input={...s,evs:undefined},options={roster:[input],speed};
+ const x=lazy.infer(input,options),y=eager.infer(input,options);assert.equal(lazy.metrics.smoothingCalls,0);
+ assert.deepEqual(x.models['speed-reconciled'],y.models['speed-reconciled']);assert.equal(lazy.metrics.smoothingCalls,1);assert.equal(lazy.metrics.conditioningCalls,1);
+ const speed2=Array.from({length:33},(_,i)=>(i+1)/561),z=lazy.infer(input,{...options,speed:speed2});assert.equal(z.models.context,x.models.context);assert.deepEqual(z.models['speed-reconciled'],eager.infer(input,{...options,speed:speed2}).models['speed-reconciled']);assert.equal(lazy.metrics.smoothingCalls,1);assert.equal(lazy.metrics.contextHits,1);
+ assert.deepEqual(JSON.parse(JSON.stringify(x.models)),JSON.parse(JSON.stringify(y.models)));assert.equal(lazy.metrics.smoothingCalls,4);
+ for(const maskSpecies of [true,false])assert.deepEqual(JSON.parse(JSON.stringify(lazy.infer(input,{...options,maskSpecies}).models)),JSON.parse(JSON.stringify(eager.infer(input,{...options,maskSpecies}).models)));
+});
+import {mirrorSet} from '../src/ai/doubles-knowledge.mjs';
+test('mirror indexing preserves first match, wildcard nature and mutable roster changes',()=>{
+ const sets=[{species:'Testmon',item:'Sitrus Berry',ability:'Pressure',nature:'Jolly',moves:['Protect','Tackle']},{species:'Testmon',item:'Sitrus Berry',ability:'Pressure',nature:'Adamant',moves:['Tackle','Protect']}],sheet={species:'Testmon',item:'sitrusberry',ability:'pressure',moves:['tackle','protect']},p={sheet};
+ assert.equal(mirrorSet(p,null,sets),sets[0]);sheet.nature='Adamant';assert.equal(mirrorSet(p,null,sets),sets[1]);sets[1].moves[0]='Splash';assert.equal(mirrorSet(p,null,sets),null);delete sheet.nature;assert.equal(mirrorSet(p,null,sets),sets[0]);sets.reverse();assert.equal(mirrorSet(p,null,sets),sets[1]);
+});
+
+test('lazy target speed is snapshotted before caller mutation',()=>{
+ const s={species:'Testmon',nature:'Impish',item:'Sitrus Berry',ability:'Pressure',moves:['Tackle'],evs:a},archive={pokemon:[{rank:1,name:'Testmon',listedMassPct:50,spreads:[{sp:a,usagePct:50}]}]},ladder={metadata:{mappings:[{rank:1,name:'Testmon',targets:['testmon']}],excluded:[]}};
+ const db=buildJointPriorDatabase({dex,teams:[{sets:[s]}],legalSpecies:[base],archive,ladder}),model=createBuildConditioningModel({dex,database:db}),speed=Array(33).fill(1/33),r=model.infer(s,{speed});speed[0]=0;for(const x of conditionedMarginals(r.models['speed-reconciled']).spe)near(x,1/33);
+});
