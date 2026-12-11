@@ -12,7 +12,7 @@ Open `preview.html` in a regular desktop browser (download it first). It uses a 
 
 ## Real Pokémon Showdown mode
 
-Install Node.js 20+ (22 LTS recommended). Open a terminal in this folder and run:
+Install Node.js 22 or newer (Node 20 reached end of life in April 2026). Open a terminal in this folder and run:
 
 ```sh
 npm install
