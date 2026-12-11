@@ -46,7 +46,9 @@
     "test:build-damage-optimization": "node --test test/doubles-build-damage-optimized.test.mjs",
     "benchmark:build-damage-optimization": "node scripts/benchmark-build-damage-optimization.mjs",
     "test:build-damage-calibration": "node --test test/doubles-build-damage-calibrated.test.mjs",
-    "benchmark:build-damage-turns": "node scripts/benchmark-build-damage-turns.mjs"
+    "benchmark:build-damage-turns": "node scripts/benchmark-build-damage-turns.mjs",
+    "benchmark:sequence-performance": "node scripts/benchmark-sequence-performance.mjs",
+    "test:sequence-performance": "node --test test/doubles-alpha62.test.mjs test/doubles-speed-action.test.mjs"
   },
   "dependencies": {
     "@pkmn/sim": "0.11.0",

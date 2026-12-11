@@ -42,3 +42,20 @@ test('stage changes remain integral and capped',()=>{assert.equal(stage(-2.65),-
 test('observed PP excludes exhausted move',()=>{assert.equal(estimatedPP(dex,{moveUses:{partingshot:20}},{id:'partingshot',pp:20},{}),0);});
 test('Fake Out expires even if no move executed',()=>{assert.equal(fakeOutEligible({enteredTurn:1},3,''),false);});
 test('observer preserves HP and tracks PP across switches',()=>{const o=new DoublesObservation('p1',dex);o.ingest('|poke|p2|Garchomp');o.ingest('|switch|p2a: Garchomp|Garchomp, L50|100/100');o.ingest('|move|p2a: Garchomp|Dragon Claw|p1a: Garchomp');o.ingest('|-damage|p2a: Garchomp|20/100y');assert.equal(o.roster[0].hp,20);assert.equal(o.roster[0].moveUses.dragonclaw,1);});
+import {hitOutcome,hitOutcomeOptimized,createSequenceMetrics} from '../src/ai/doubles-alpha62-sequence.mjs';
+test('allocation-light hit outcomes preserve weighted, unweighted and quantized semantics',()=>{
+ const distributions=[{damage:.45},{rolls:[0,.2,.5,.9],accuracy:.75},{rolls:[0,.3,.6,.9],weights:[1,2,3,4],accuracy:.8},{rolls:Array.from({length:513},(_,i)=>i/400),weights:Array.from({length:513},(_,i)=>i+1),accuracy:.95},{rolls:[],damage:.4}];
+ const cache=new WeakMap(),metrics=createSequenceMetrics();
+ for(const d of distributions)for(const precision of [.1,.55,.999,1])for(const scale of [1,1.25,1.5])for(const remaining of [0,.25,.5,.9,1]){
+  const scaled={...d,...(Array.isArray(d.rolls)?{rolls:d.rolls.map(x=>x*scale)}:{damage:d.damage*scale})},expected=hitOutcome(scaled,remaining,precision),actual=hitOutcomeOptimized(d,remaining,precision,scale,cache,metrics);
+  near(actual.damage,expected.damage);near(actual.ko,expected.ko);
+ }
+ assert.ok(metrics.distributionCacheHits>0);assert.equal(metrics.distributionPreparations,2);assert.throws(()=>hitOutcomeOptimized({rolls:[.1,.2],weights:[0,0]},1));
+});
+test('sequence speed cache preserves order across field, status, item, form and active membership changes',()=>{
+ const board=[[p('a',100,100),p('support',100,90)],[p('b',100,110,{item:'sitrusberry'}),p('c',100,105,{ability:'airlock'})]],attackers=[attack(0,0,0),attack(0,1,0),attack(1,0,0),attack(1,1,0)];
+ const changes=[attackers,[...attackers.slice(0,1),{side:0,slot:1,kind:'tailwind',priority:1},...attackers.slice(2)],[...attackers.slice(0,1),{side:0,slot:1,kind:'trickroom',priority:1},...attackers.slice(2)],[...attackers.slice(0,1),{side:0,slot:1,kind:'weather',priority:1,weather:'RainDance'},...attackers.slice(2)],[...attackers.slice(0,1),{side:0,slot:1,kind:'support',move:'thunderwave',priority:1,part:{targetLoc:1},targetStatus:'par'},...attackers.slice(2)],[{...attackers[0],speedDrop:true,priority:1},...attackers.slice(1)],[{side:0,slot:0,kind:'switch',replacement:p('new',100,150)},...attackers.slice(1)],[{...attackers[0],megaMon:{...board[0][0],stats:{hp:150,spe:140},ability:'drought'}},...attackers.slice(1)]];
+ const damage=()=>({rolls:[.4,.8,1.1],weights:[2,3,1],accuracy:1}),speed=(p,s,e,c,active)=>{if(!p)return 0;return (p.stats?.spe||0)*(c.sideConditions[s].Tailwind?2:1)*(p.status==='par'?.5:1)*(p.boosts?.spe===-1?2/3:1)*(p.itemRemoved?2:1)*(c.weather==='RainDance'&&!active?.some(x=>x.pokemon.ability==='airlock')?1.5:1);};
+ for(const events of changes)for(const tieOrder of [0,1]){const args={damage,speed,actionSpeed:true,tieOrder,config},r=run(board,events,args),metrics=createSequenceMetrics(),o=run(board,events,{...args,optimizeSequence:true,sequenceMetrics:metrics});assert.deepEqual(o,r);assert.ok(metrics.speedCalls<=metrics.comparatorCalls*2);}
+ const metrics=createSequenceMetrics(),ref=createSequenceMetrics();run(board,attackers,{damage:()=>({rolls:[.01],accuracy:1}),sequenceMetrics:ref});run(board,attackers,{damage:()=>({rolls:[.01],accuracy:1}),optimizeSequence:true,sequenceMetrics:metrics});assert.ok(metrics.speedCalls<ref.speedCalls);assert.ok(metrics.speedCacheHits>0);
+});

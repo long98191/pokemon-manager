@@ -103,3 +103,12 @@ npm run test:build-damage
 npm run benchmark:build-damage-turns -- --teams-per-side 1 --max-states 8 --accuracy-states 0 --out alpha6542454-smoke.json
 npm run benchmark:build-damage-turns -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542454-turns36.json
 ```
+
+## 6.5.4.2.4.5.5 — Sequential evaluator optimization
+Benchmark opt-in only. Queue comparisons use lazy cached numeric effective speeds per event and share the board context across an unchanged ordering state. Actor replacement, alive membership, weather, Trick Room and Tailwind invalidate all speeds conservatively. A decision-local bounded public modifier cache shares contexts across scenarios, keyed by the actual modifier dependencies and observation identity. Hit outcomes accumulate scaled rolls directly and memoize validated normalized weights for estimator results; low precision scales before quantizing. A per-decision move-ID map avoids repeated Dex lookup without changing serialized event metadata. No prefix-sum approximation or hybrid compression policy introduced. Paired reference/optimized replay uses identical production, Fixed8 and Conditional4 models, with full action agreement and separate low/medium/elite rollout/score/evidence audits. Observation cost is not yet included.
+
+```sh
+npm run test:sequence-performance
+npm run benchmark:sequence-performance -- --teams-per-side 1 --max-states 8 --audit-states 4 --out alpha6542455-smoke.json
+npm run benchmark:sequence-performance -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542455-turns36.json
+```

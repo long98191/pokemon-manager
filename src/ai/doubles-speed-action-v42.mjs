@@ -1,6 +1,6 @@
 // Alpha 6.5.3.4.2: public-only bounded action-order hypotheses.
 import {observeBattleKnowledgeSpeed,knowledgeSpeedConfig} from './doubles-speed-cognition.mjs';
-import {buildSpeedDistribution,speedModifierContext,effectiveSpeed} from './doubles-speed.mjs';
+import {buildSpeedDistribution,speedModifierContext,speedModifierSignature,effectiveSpeed} from './doubles-speed.mjs';
 import {solveSpeedConstraints} from './doubles-speed-evidence.mjs';
 import {findRegisteredForm} from '../battle/form-identity.mjs';
 import {createSpeedPriorModel,buildPriorDatabase,auditReplicaTeams} from './doubles-speed-priors.mjs';
@@ -60,7 +60,7 @@ function extendable(relations,fixed){
  let visits=0;function visit(i){if(++visits>4096)return false;if(i===unknown.length)return true;const [k,cs]=unknown[i];for(const c of cs){chosen.set(k,c);if(relations.every(r=>relationOK(r,chosen.get(r.earlier),chosen.get(r.later)))&&visit(i+1))return true;chosen.delete(k);}return false;}
  return relations.every(r=>relationOK(r,chosen.get(r.earlier),chosen.get(r.later)))&&visit(0)?chosen:null;
 }
-export function buildActionSpeedContext({dex,view,sets,profile,priorModel}){
+export function buildActionSpeedContext({dex,view,sets,profile,priorModel,optimizeModifiers=false,sequenceMetrics=null}){
  const start=performance.now(),config=knowledgeSpeedConfig(profile?.battling?.battleKnowledge??10),mode=view.sheetMode||'open',fallbacks=new Set();
  const priorTeam=config.rating>=5&&mode!=='full'?(priorModel||productionSpeedPrior(dex)).getTeam(view):{};
  const result=config.rating>=5?observeBattleKnowledgeSpeed({dex,view,sets,priorTeam,ratings:[config.rating]}).results[config.rating]:null;
@@ -102,7 +102,7 @@ export function buildActionSpeedContext({dex,view,sets,profile,priorModel}){
   }
   hypothesisCache.set(cap,out);return out;
  }
- const activeById=new Map(entries.flatMap((e,i)=>e?.observationId?[[e.observationId,i]]:[])),reserveMemo=new Map(),actorEvents=new Map(),modifierMemo=new WeakMap();
+ const activeById=new Map(entries.flatMap((e,i)=>e?.observationId?[[e.observationId,i]]:[])),reserveMemo=new Map(),actorEvents=new Map(),modifierMemo=new WeakMap(),sharedModifiers=optimizeModifiers?new Map():null;
  for(const e of view.battleEvents||[]){const list=actorEvents.get(e.actorId)||[];list.push(e);actorEvents.set(e.actorId,list);}
  function reserve(p,side){
   const k=side+':'+(identity(p)||id(p.species))+':'+p.species;if(reserveMemo.has(k))return reserveMemo.get(k);
@@ -124,9 +124,12 @@ export function buildActionSpeedContext({dex,view,sets,profile,priorModel}){
   const candidate=side===0?original?.base.candidates[0]||reserve(p,side):idx!=null?h.pair?.[idx]:h.completion?.get(enemy+':'+ident)||reserve(p,side);
   let raw=candidate&&Number.isInteger(candidate.sp)&&[90,100,110].includes(candidate.nature)&&Number.isFinite(base)?Math.floor((base+20+candidate.sp)*candidate.nature/100):candidate?.speed;
   if(!Number.isFinite(raw)){fallbacks.add('missing-speed-candidate');raw=base??80;}
-  let memo=modifierMemo.get(p);if(!memo){memo=new Map();modifierMemo.set(p,memo);}
-  const signature=JSON.stringify([side,field.weather,field.conditions,field.sideConditions[side],board?.map(({pokemon:q,side})=>[side,q.species,q.ability,q.revealedAbility,q.sheet?.ability,q.item,q.revealedItem,q.sheet?.item,q.itemRemoved,q.volatiles,q.abilitySuppressed])]);
-  let context=memo.get(signature);if(!context){context=speedModifierContext({dex,pokemon:p,side:side===0?'own':'opponent',mode,field,conditions:field.sideConditions[side],board,events:actorEvents.get(ident)||[]});memo.set(signature,context);}
+  const args={dex,pokemon:p,side:side===0?'own':'opponent',mode,field,conditions:field.sideConditions[side],board,events:actorEvents.get(ident)||[]};
+  let memo,signature;if(sequenceMetrics){sequenceMetrics.modifierLookups++;sequenceMetrics.modifierSignatureBuilds++;}
+  if(optimizeModifiers){memo=sharedModifiers;signature=speedModifierSignature(args);}
+  else{memo=modifierMemo.get(p);if(!memo){memo=new Map();modifierMemo.set(p,memo);}signature=JSON.stringify([side,field.weather,field.conditions,field.sideConditions[side],board?.map(({pokemon:q,side})=>[side,q.species,q.ability,q.revealedAbility,q.sheet?.ability,q.item,q.revealedItem,q.sheet?.item,q.itemRemoved,q.volatiles,q.abilitySuppressed])]);}
+  let context=memo.get(signature);if(context){if(sequenceMetrics)sequenceMetrics.modifierCacheHits++;}
+  else{context=speedModifierContext(args);if(optimizeModifiers&&memo.size>=4096)memo.delete(memo.keys().next().value);memo.set(signature,context);}
   for(const reason of [...(original?.base.unresolved||[]),...context.unresolved])fallbacks.add(reason);
   return effectiveSpeed(raw,context);
  }

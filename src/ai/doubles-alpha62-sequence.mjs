@@ -38,9 +38,46 @@ export function hitOutcome(d,remaining,precision=1){
  if(weights){const rows=weightedDamage(rolls,weights);return {damage:accuracy*rows.reduce((n,x)=>n+Math.min(remaining,x.damage)*x.weight,0),ko:remaining>0?accuracy*rows.reduce((n,x)=>n+(x.damage>=remaining-1e-8?x.weight:0),0):0};}
  return {damage:accuracy*rolls.reduce((n,x)=>n+Math.min(remaining,x),0)/rolls.length,ko:remaining>0?accuracy*rolls.filter(x=>x>=remaining-1e-8).length/rolls.length:0};
 }
+// Decision-local cache for immutable estimator result objects. The original
+// weightedDamage validation is performed once per result, not once per hit.
+// Standalone callers without a cache still validate each supplied distribution.
+export function hitOutcomeOptimized(d,remaining,precision=1,scale=1,cache=null,metrics=null){
+ const hasRolls=Array.isArray(d.rolls)&&d.rolls.length>0,raw=hasRolls?d.rolls:null,accuracy=hasRolls?clamp01(d.accuracy??1):1;
+ // Match the reference apply() behavior for an empty rolls array.
+ const scalar=(d.damage||0)*(Array.isArray(d.rolls)?1:scale),n=raw?raw.length:1;
+ if(metrics)metrics.rollTerms+=n;
+ if(!Number.isFinite(scale)||scale<0)return hitOutcome({...d,...(Array.isArray(d.rolls)?{rolls:d.rolls.map(x=>x*scale)}:{damage:d.damage*scale})},remaining,precision);
+ let weights=null;
+ if(d.weights){
+  let stored=cache?.get(d);
+  if(stored&&stored.raw===raw&&stored.weights===d.weights){weights=stored.normalized;if(metrics)metrics.distributionCacheHits++;}
+  else{
+   // Validation includes weight length, nonnegative finite values and mass.
+   const rows=weightedDamage(raw||[scalar],d.weights);weights=rows.map(x=>x.weight);
+   if(cache&&raw)cache.set(d,{raw,weights:d.weights,normalized:weights});
+   if(metrics)metrics.distributionPreparations++;
+  }
+ }
+ let useful=0,ko=0;
+ if(precision>=.999){
+  if(weights){for(let i=0;i<n;i++){const x=raw?raw[i]*scale:scalar,w=weights[i];useful+=Math.min(remaining,x)*w;if(remaining>0&&x>=remaining-1e-8)ko+=w;}return {damage:accuracy*useful,ko:remaining>0?accuracy*ko:0};}
+  for(let i=0;i<n;i++){const x=raw?raw[i]*scale:scalar;useful+=Math.min(remaining,x);if(remaining>0&&x>=remaining-1e-8)ko++;}
+  return {damage:accuracy*useful/n,ko:remaining>0?accuracy*ko/n:0};
+ }
+ // Scale before computing and quantizing the mean, exactly as apply() did.
+ let mean=0;for(let i=0;i<n;i++){const x=raw?raw[i]*scale:scalar;mean+=weights?x*weights[i]:x;}if(!weights)mean/=n;
+ const step=.04*(1-precision),quant=x=>x<=0?0:Math.max(step,Math.round(x/step)*step);
+ const lo=quant(mean*(.90+.10*precision)),mid=quant(mean),hi=quant(mean*(1.10-.10*precision));
+ useful=Math.min(remaining,lo)+Math.min(remaining,mid)+Math.min(remaining,hi);
+ ko=Number(lo>=remaining-1e-8)+Number(mid>=remaining-1e-8)+Number(hi>=remaining-1e-8);
+ return {damage:accuracy*useful/3,ko:remaining>0?accuracy*ko/3:0};
+}
+export function createSequenceMetrics(){return {rollouts:0,queueSorts:0,comparatorCalls:0,speedCalls:0,speedContextBuilds:0,speedCacheHits:0,speedInvalidations:0,modifierLookups:0,modifierCacheHits:0,modifierSignatureBuilds:0,hitOutcomes:0,rollTerms:0,distributionCacheHits:0,distributionPreparations:0,moveLookups:0,moveCacheHits:0,sequentialMs:0};}
 const actor=(p,side,slot)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1});
 const key=(s,i)=>s*2+i;
-export function simulateSequence({board,events,damage,speed,config,trickRoom=false,history={},tieOrder=0,field={},sideConditions=[{},{}],forced=false,effectiveness=()=>1,reserves=[[],[]],actionSpeed=false,ignoreRoom=false,executionRefined=false,damageCorrections=false}){
+export function simulateSequence({board,events,damage,speed,config,trickRoom=false,history={},tieOrder=0,field={},sideConditions=[{},{}],forced=false,effectiveness=()=>1,reserves=[[],[]],actionSpeed=false,ignoreRoom=false,executionRefined=false,damageCorrections=false,optimizeSequence=false,sequenceMetrics=null,hitCache=null}){
+ const metrics=sequenceMetrics;if(metrics)metrics.rollouts++;
+ const outcomes=optimizeSequence?(hitCache||new WeakMap()):null;
  const state=board.flatMap((side,s)=>side.map((p,i)=>actor(p,s,i))),initial=state.map(x=>x.hp),features={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},execution=[],queue=events.filter(Boolean).map(e=>({...e})),guards=[0,0];let room=trickRoom,redirect=[null,null],weather=field.weather||null,megaDone=false;const conditions=sideConditions.map(x=>({...x})),bench=reserves.map(x=>[...x]);
  const boardContext=()=>({...field,weather,sideConditions:conditions,conditions:{...field.conditions,'Trick Room':room}});
  const entry=a=>{const w=weatherForAbility(a.p);if(w)weather=w;if(effectiveAbility(a.p)==='intimidate')for(const q of state.filter(x=>x.side!==a.side&&x.alive)){const ability=effectiveAbility(q.p);if(['clearbody','whitesmoke','fullmetalbody','innerfocus','oblivious','owntempo','scrappy','hypercutter'].includes(ability)||effectiveItem(q.p)==='clearamulet')continue;q.p={...q.p,boosts:changeStages(q.p,{atk:-1},true).boosts};}};
@@ -52,15 +89,43 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  const berry=a=>{if(!a.alive||a.hp<=0)return;const item=effectiveItem(a.p),frac=a.hp/a.alive;if((item==='sitrusberry'&&frac<=.5)||(item==='oranberry'&&frac<=.5)||(['figyberry','wikiberry','magoberry','aguavberry','iapapaberry'].includes(item)&&frac<=.25)){heal(a,a.alive*(item==='sitrusberry'?.25:item==='oranberry'?10/sequenceMaxHP(a.p):1/3));a.p=removeItem(a.p);}};
  const same=(p,q)=>p&&q&&(p.id!=null&&q.id!=null?p.id===q.id:p.name===q.name&&p.species===q.species);
  const swapIn=(a,next)=>{const old=a.p;if(old&&a.alive&&!old.fainted)bench[a.side].push({...old,hp:100*a.hp/Math.max(a.alive,1e-8),boosts:{},volatiles:{},active:false});bench[a.side]=bench[a.side].filter(p=>!same(p,next));Object.assign(a,actor({...next,active:true,boosts:{},volatiles:{},...(actionSpeed?{unburdenActive:false}:{})},a.side,a.slot));a.acted=true;entry(a);};
- const get=(s,i)=>state[key(s,i)], before=(a,b)=>{
+ const get=(s,i)=>state[key(s,i)];
+ // The simulator replaces actor objects on every mechanical mutation.
+ // Compare references and alive membership, plus dynamic field flags. A
+ // change invalidates all slot/event speeds, including Gas/Air Lock effects.
+ // Cache by event (rather than blindly by slot) to preserve callback semantics.
+ const effectiveSpeeds=optimizeSequence?new Map():null,previous=optimizeSequence?state.map(()=>({})):null;let previousWeather,previousRoom,previousTailwind0,previousTailwind1,sortContext,sortActive;
+ function orderingContext(){if(metrics)metrics.speedContextBuilds++;return boardContext();}
+ function activeBoard(){return actionSpeed?state.filter(x=>x.alive&&x.p).map(x=>({pokemon:x.p,side:x.side===0?'own':'opponent'})):undefined;}
+ function prepareSort(){
+  if(!optimizeSequence)return;
+  const dirty=previousWeather!==weather||previousRoom!==room||previousTailwind0!==conditions[0].Tailwind||previousTailwind1!==conditions[1].Tailwind||state.some((x,i)=>previous[i].p!==x.p||previous[i].alive!==!!x.alive||previous[i].factor!==x.speedFactor);
+  if(!dirty)return;
+  previousWeather=weather;previousRoom=room;previousTailwind0=conditions[0].Tailwind;previousTailwind1=conditions[1].Tailwind;
+  for(let i=0;i<state.length;i++){const x=state[i],q=previous[i];q.p=x.p;q.alive=!!x.alive;q.factor=x.speedFactor;}
+  effectiveSpeeds.clear();sortContext=undefined;sortActive=undefined;if(metrics)metrics.speedInvalidations++;
+ }
+ function effective(e){
+  if(effectiveSpeeds.has(e)){if(metrics)metrics.speedCacheHits++;return effectiveSpeeds.get(e);}
+  if(!sortContext){sortContext=orderingContext();sortActive=activeBoard();}
+  const x=get(e.side,e.slot);if(metrics)metrics.speedCalls++;
+  const v=speed(x.p,e.side,e,sortContext,sortActive)*x.speedFactor;effectiveSpeeds.set(e,v);return v;
+ }
+ const before=(a,b)=>{
+  if(metrics)metrics.comparatorCalls++;
   if(a.kind==='switch'&&b.kind!=='switch')return -1;if(b.kind==='switch'&&a.kind!=='switch')return 1;
   const priority=(b.priority||0)-(a.priority||0);if(priority)return priority;
-  const av=get(a.side,a.slot),bv=get(b.side,b.slot),ctx=boardContext(),active=actionSpeed?state.filter(x=>x.alive&&x.p).map(x=>({pokemon:x.p,side:x.side===0?'own':'opponent'})):undefined,delta=(speed(bv.p,b.side,b,ctx,active)*bv.speedFactor-speed(av.p,a.side,a,ctx,active)*av.speedFactor)*(room&&!ignoreRoom?-1:1);
+  let difference;
+  if(optimizeSequence)difference=effective(b)-effective(a);
+  else{const av=get(a.side,a.slot),bv=get(b.side,b.slot),ctx=orderingContext(),active=activeBoard();if(metrics)metrics.speedCalls+=2;difference=speed(bv.p,b.side,b,ctx,active)*bv.speedFactor-speed(av.p,a.side,a,ctx,active)*av.speedFactor;}
+  const delta=difference*(room&&!ignoreRoom?-1:1);
   return delta||((key(a.side,a.slot)-key(b.side,b.slot))*(tieOrder?-1:1));
  };
+ const sortEvents=events=>{if(metrics)metrics.queueSorts++;prepareSort();return events.sort(before);};
  const apply=(from,to,d,prob,scale=1)=>{
   if(!to.alive||!prob)return;
-  const targetHP=to.hp/Math.max(to.alive,1e-8),h=hitOutcome({...d,...(Array.isArray(d.rolls)?{rolls:d.rolls.map(x=>x*scale)}:{damage:d.damage*scale})},targetHP,config.precision);
+  const targetHP=to.hp/Math.max(to.alive,1e-8);if(metrics){metrics.hitOutcomes++;if(!optimizeSequence)metrics.rollTerms+=d.rolls?.length||1;}
+  const h=optimizeSequence?hitOutcomeOptimized(d,targetHP,config.precision,scale,outcomes,metrics):hitOutcome({...d,...(Array.isArray(d.rolls)?{rolls:d.rolls.map(x=>x*scale)}:{damage:d.damage*scale})},targetHP,config.precision);
   const chance=clamp01(prob*(1-to.protect)),old=to.alive,item=effectiveItem(to.p),sash=item==='focussash'&&targetHP>=.999&&h.ko>0,sturdy=effectiveAbility(to.p)==='sturdy'&&targetHP>=.999&&h.ko>0&&!['moldbreaker','teravolt','turboblaze'].includes(effectiveAbility(from.p)),ko=Math.min(old,(sash||sturdy?0:h.ko)*chance*old),amount=Math.min(to.hp,Math.max(0,h.damage-(sash||sturdy?h.ko/sequenceMaxHP(to.p):0))*chance*old);if(sash&&chance>0)to.p=removeItem(to.p);
   to.hp=Math.max(0,to.hp-amount);to.alive=Math.max(0,old-ko);if(to.hp<1e-8||to.alive<1e-8){to.hp=0;to.alive=0;}
   if(from.side===0&&to.side===1){features.damage+=amount;features.ko+=ko;}
@@ -70,8 +135,8 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   berry(to);return amount;
  };
  while(queue.length){
-  if(!megaDone&&!queue.some(e=>e.kind==='switch')){megaDone=true;for(const e of queue.filter(e=>e.megaMon).sort(before)){const a=get(e.side,e.slot);if(a.alive){const oldAbility=effectiveAbility(a.p);a.p={...e.megaMon,boosts:a.p.boosts};if(effectiveAbility(a.p)!==oldAbility)entry(a);}}}
-  queue.sort(before);const e=queue.shift(),a=get(e.side,e.slot),ally=get(e.side,1-e.slot);
+  if(!megaDone&&!queue.some(e=>e.kind==='switch')){megaDone=true;for(const e of sortEvents(queue.filter(e=>e.megaMon))){const a=get(e.side,e.slot);if(a.alive){const oldAbility=effectiveAbility(a.p);a.p={...e.megaMon,boosts:a.p.boosts};if(effectiveAbility(a.p)!==oldAbility)entry(a);}}}
+  sortEvents(queue);const e=queue.shift(),a=get(e.side,e.slot),ally=get(e.side,1-e.slot);
   if(e.kind==='pass')continue;
   const chance=a.alive*(1-a.flinch);
   if(e.kind==='switch'){if(!isLive(e.replacement))continue;swapIn(a,e.replacement);if(e.side===0){features.position+=(e.position||0);features.resource+=e.resource||0;}execution.push({side:e.side,slot:e.slot,move:'switch',probability:1});continue;}

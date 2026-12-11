@@ -85,6 +85,11 @@ function unburdenState(p,events,knownItem){
 }
 // Context uses public active boards; no hidden sets. Missing effects are explicit,
 // not interpreted as absent. Raw protocol aliases are normalized.
+export function speedModifierSignature({dex,pokemon:p,side,mode='open',field={},conditions={},board=[]}){
+ const actor=p.observationId||p.id,ability=publicAbility(p,side,mode,dex),item=publicItem(p,side,mode);
+ const v=p.volatiles,terrain=Object.keys(field.conditions||{}).find(k=>id(k).endsWith('terrain')&&field.conditions[k]);
+ return JSON.stringify([actor,side,p.species,ability.known,ability.value,item.known,item.value,p.boosts?.spe??0,p.status,p.unburdenActive,p.itemSuppressed===true,suppress(p),!!p.transformed,!!p.identityUncertain,...['transform','illusion','embargo','unburden','slowstart','powertrick','speedswap'].map(k=>flag(v,k)),id(field.weather),id(terrain),flag(field.conditions,'magicroom'),flag(conditions,'tailwind'),board.filter(x=>live(x.pokemon)).map(({pokemon:q,side:s})=>{const a=publicAbility(q,s,mode,dex),i=publicItem(q,s,mode);return [s,q.species,a.known,a.value,i.value,suppress(q)];})]);
+}
 export function speedModifierContext({dex,pokemon:p,side,mode='open',field={},conditions={},board=[],events=[]}){
  const unresolved=[],effects=[],i=publicItem(p,side,mode),a=publicAbility(p,side,mode,dex),active=board.filter(x=>live(x.pokemon));
  const abilities=active.map(x=>({p:x.pokemon,side:x.side,...publicAbility(x.pokemon,x.side,mode,dex)}));

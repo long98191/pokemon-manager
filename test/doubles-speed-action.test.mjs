@@ -70,3 +70,13 @@ test('over-budget compression preserves deterministic comparisons and normalizes
 test('calibrated beam retains Protect and partner attack in both orientations',()=>{
  const atk={kind:'attack',part:{targetLoc:1}},protect={kind:'protect'},rows=Array.from({length:40},(_,i)=>({a:{id:'attack'+i},events:[atk,atk],cheap:100-i}));rows.push({a:{id:'protect-left'},events:[protect,atk],cheap:-1},{a:{id:'protect-right'},events:[atk,protect],cheap:-2});const out=selectCalibratedBeam(rows,23);assert.equal(out.length,23);assert.ok(out.some(x=>x.a.id==='protect-left'));assert.ok(out.some(x=>x.a.id==='protect-right'));assert.equal(new Set(out.map(x=>x.a.id)).size,23);
 });
+
+import {speedModifierSignature,speedModifierContext} from '../src/ai/doubles-speed.mjs';
+test('compact modifier signature distinguishes relevant state and ignores history-only clone fields',()=>{
+ const p=make('Garchomp','own',20,'0',{ability:'Unburden',item:'',itemRemoved:true,unburdenActive:false}),q=make('Garchomp','opp',0,'1',{sheet:{species:'Garchomp',nature:'Serious',ability:'Neutralizing Gas',item:''}}),args={dex,pokemon:p,side:'own',mode:'full',field:{conditions:{}},conditions:{},board:[{pokemon:p,side:'own'},{pokemon:q,side:'opponent'}],events:[]};
+ const key=x=>speedModifierSignature(x),base=key(args);
+ assert.equal(key({...args,pokemon:{...p,moveUses:{tackle:5},revealedMoves:['tackle']}}),base);
+ for(const patch of [{unburdenActive:true},{status:'par'},{boosts:{spe:1}},{itemSuppressed:true},{abilitySuppressed:true},{transformed:true},{identityUncertain:true},{volatiles:{Embargo:true}},{observationId:'other'}])assert.notEqual(key({...args,pokemon:{...p,...patch}}),base);
+ for(const patch of [{field:{weather:'RainDance',conditions:{}}},{field:{conditions:{'Electric Terrain':1}}},{field:{conditions:{'Magic Room':1}}},{conditions:{Tailwind:1}},{board:[{pokemon:p,side:'own'}]}])assert.notEqual(key({...args,...patch}),base);
+ const clone={...args,pokemon:{...p,moveUses:{tackle:5}}};assert.deepEqual(speedModifierContext(clone),speedModifierContext(args));
+});

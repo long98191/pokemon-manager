@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.5.4.2.4.5.5 (shadow sequential hot paths)
+- Cache effective event speeds across unchanged ordering passes; invalidate on actor replacement, active membership and dynamic field changes. Compact public modifier signatures share contexts across scenarios.
+- Avoid per-hit scaled arrays and repeated weighted distribution allocation; reuse normalized weights within a decision, preserve low-precision scaling before quantization. Cache resolved move metadata per decision.
+- Paired reference/optimized benchmark with operation counters, exact action agreement and untimed execution/score/Speed evidence regression at BK/DC 4/12/20. Production defaults unchanged.
+
 ### Alpha.6.5.4.2.4.5.4 (conditional hypothesis compression)
 - Preserve conditional HP mass while compressing one relevant defense axis to 4/6/8 legal representatives. Reuse deterministic split hierarchy and existing canonical roll cache across refinement; retain joint fallback for unsafe or multi-axis cases.
 - Fix prior mirror-index regression for incomplete public sheets without move lists.
