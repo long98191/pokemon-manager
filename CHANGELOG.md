@@ -1,5 +1,8 @@
 # Changelog
 
+### Alpha.6.5.4.3.2 (benchmark entrypoint correction)
+- Rename the local likelihood audit helper to avoid colliding with the imported team archive audit; preserve fixture and live audit behavior.
+
 ### Alpha.6.5.4.3.2 (fixture correction)
 - Derive spread-move choice syntax and calculator spread context from Dex target metadata. The Eruption fixture previously submitted a single-target location for a spread move. Require Eruption execution and true-SP likelihood coverage from both observers; report extraction and reconstruction rejection reasons on failure.
 
