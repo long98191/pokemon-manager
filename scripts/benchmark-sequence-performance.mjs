@@ -18,10 +18,12 @@ import {attributeProfile} from './attribute-benchmark-core.mjs';
 import {resolveAlpha6Tuning} from '../src/ai/doubles-tuning.mjs';
 import {knowledgeID as id} from '../src/ai/doubles-knowledge.mjs';
 import {hash,rng} from '../src/util.mjs';
-const opts={teams:3,seeds:1,seed:2027,sampleSeed:2029,repeats:1,maxStates:0,auditStates:24,out:'reports/alpha6542455-turns.json'};
-const names={'teams-per-side':'teams',seeds:'seeds',seed:'seed','sample-seed':'sampleSeed',repeats:'repeats','max-states':'maxStates','audit-states':'auditStates',out:'out'};
+import {damageBenchmarkBaseline,createOracleReplay} from './damage-benchmark-oracle.mjs';
+const opts={teams:3,seeds:1,seed:2027,sampleSeed:2029,repeats:1,maxStates:0,auditStates:24,baseline:'',oracle:1,out:'reports/alpha6542455-turns.json'};
+const names={'teams-per-side':'teams',seeds:'seeds',seed:'seed','sample-seed':'sampleSeed',repeats:'repeats','max-states':'maxStates','audit-states':'auditStates',baseline:'baseline',oracle:'oracle',out:'out'};
 for(let i=2;i<process.argv.length;i+=2){const k=names[process.argv[i].slice(2)],v=process.argv[i+1];if(!k||v==null)throw Error('Invalid option '+process.argv[i]);opts[k]=typeof opts[k]==='number'?Number(v):v;}
-for(const k of Object.keys(opts).filter(k=>k!=='out'))if(!Number.isInteger(opts[k])||opts[k]<(['teams','seeds'].includes(k)?1:0))throw Error('Invalid '+k);
+opts.baseline=damageBenchmarkBaseline(opts.baseline||undefined);
+for(const k of Object.keys(opts).filter(k=>k!=='out'&&k!=='baseline'))if(!Number.isInteger(opts[k])||opts[k]<(['teams','seeds'].includes(k)?1:0))throw Error('Invalid '+k);
 const neutral=attributeProfile(),profile={...neutral,battling:{...neutral.battling,battleKnowledge:20,damageCalculation:20}},tuning={...resolveAlpha6Tuning(),noviceNoise:0,eliteNoise:0};
 const eligible=[],excluded=[];for(const t of audit.accepted){try{if(t.sets.some(s=>{const f=dex.species.get(s.species);return f.isMega||f.battleOnly||/-mega(?:-|$)/i.test(f.name||'');}))throw Error('battle-only form');eligible.push(prepareSpeedBenchmarkTeam(t));}catch(e){excluded.push({title:t.title,reason:String(e.message||e)});}}
 const {groupA,groupB}=sampleSpeedTeams(eligible,opts.teams,opts.sampleSeed),teams=[...groupA,...groupB],titles=new Set(teams.map(t=>t.title)),split=excludeEvaluationTeams(audit.accepted,audit.accepted.filter(t=>titles.has(t.title)),dex),started=performance.now();
@@ -44,7 +46,7 @@ function makeSession(mode){
 }
 function run(input,session,seed,ratings=profile,audit=false){
  const before=session.model?{...session.model.metrics}:null,cpu=process.cpuUsage(),start=performance.now(),priorMs=session.prepare(input.view),priorCPU=process.cpuUsage(cpu),t=performance.now();
- const result=chooseDoubles({...input,policy:'attributes',profile:ratings,tuning,r:rng(seed),diagnostics:false,priorModel:session.speed,evidenceCache:session.evidence,benchmarkEstimatorFactory:session.estimatorFactory,benchmarkSequenceOptimization:!session.mode.endsWith('-reference'),benchmarkSequenceMetrics:true,benchmarkSequenceAudit:audit});
+ const result=chooseDoubles({...input,policy:opts.baseline,profile:ratings,tuning,r:rng(seed),diagnostics:false,priorModel:session.speed,evidenceCache:session.evidence,benchmarkEstimatorFactory:session.estimatorFactory,benchmarkSequenceOptimization:!session.mode.endsWith('-reference'),benchmarkSequenceMetrics:true,benchmarkSequenceAudit:audit});
  const decisionMs=performance.now()-t,totalMs=performance.now()-start,usage=process.cpuUsage(cpu);
  if(!input.actions.some(a=>a.id===result.actionId))throw Error('Illegal action');
  const competitive=result.metrics.competitive;
@@ -76,6 +78,7 @@ function auditState(input,seed,where){
   }
  }
 }
+const oracle=createOracleReplay({teams,dex,profile,tuning,rng,enabled:!!opts.oracle});
 function evaluate(states,block,game){
  // Reset projection cache between games; each mode gets independent immutable
  // conditioned distributions and own projection store. No reused raw damage
@@ -96,7 +99,8 @@ function evaluate(states,block,game){
    }
    for(const m of pairs)if(result[m].actionId!==result[m+'-reference'].actionId)throw Error('Paired action divergence '+m);
    if(auditedStates<opts.auditStates){auditState(input,seed,where);auditedStates++;}
-   rows.push({...where,first,partialHP:[...input.view.activeOwn,...input.view.activeOpp].some(p=>p&&p.hp>0&&p.hp<100),legalActions:input.actions.length,models:result});
+   const oracleKey=input.playerId+':oracle';if(!sessions.has(oracleKey))sessions.set(oracleKey,makeSession('baseline'));const oracleAction=oracle.action({input,block,session:sessions.get(oracleKey),seed,where});
+   rows.push({...where,first,partialHP:[...input.view.activeOwn,...input.view.activeOpp].some(p=>p&&p.hp>0&&p.hp<100),legalActions:input.actions.length,models:result,oracleAction});
   }catch(e){errors.push({...where,error:String(e.stack||e)});}
  }
 }
@@ -112,14 +116,14 @@ function summarize(rs){return Object.fromEntries(modes.map(mode=>{
 function save(){
  const summary=summarize(rows),laterTurns=summarize(rows.filter(r=>!r.first));
  const comparison=Object.fromEntries(pairs.map(m=>{const r=summary[m+'-reference'],o=summary[m],lr=laterTurns[m+'-reference'],lo=laterTurns[m];return [m,{actionAgreement:rows.length?rows.filter(x=>x.models[m].actionId===x.models[m+'-reference'].actionId).length/rows.length:null,decisionSpeedup:r.decisionMs&&o.decisionMs?r.decisionMs.mean/o.decisionMs.mean:null,sequentialSpeedup:r.sequence.sequentialMs&&o.sequence.sequentialMs?r.sequence.sequentialMs.mean/o.sequence.sequentialMs.mean:null,laterTurnSpeedup:lr.totalMs&&lo.totalMs?lr.totalMs.mean/lo.totalMs.mean:null,cpuSpeedup:r.cpuMs&&o.cpuMs?r.cpuMs.mean/o.cpuMs.mean:null}];}));
- const report={version:'alpha.6.5.4.2.4.5.5',revision:'sequence-hot-path-1',damageRevision:CALIBRATION_REVISION,config:opts,hardware:{node:process.version,platform:process.platform,arch:process.arch,cpu:cpus()[0]?.model,logicalCPUs:cpus().length,totalMemoryBytes:totalmem()},databaseMs,training:{teams:split.teams.length,excludedTeams:split.excludedTeams,excludedSets:split.excludedSets},plannedGames:blocks.length*2,completedGames:games.length,states:rows.length,passed:errors.length===0&&rows.length>0&&modes.filter(m=>modelMode(m)!=='baseline').every(m=>rows.some(r=>r.models[m].metrics.competitive?.phases?.sequential?.eligible>0))&&modes.filter(m=>modelMode(m)==='conditional4').every(m=>rows.some(r=>r.models[m].metrics.competitive?.phases?.sequential?.conditionalMixtures>0))&&auditedStates===Math.min(opts.auditStates,rows.length),complete:games.length===blocks.length*2&&!opts.maxStates,comparison,summary,firstTurn:summarize(rows.filter(r=>r.first)),laterTurns,partialHP:summarize(rows.filter(r=>r.partialHP)),fullHP:summarize(rows.filter(r=>!r.partialHP)),sharedModelInitMs,heapUsedBytes:process.memoryUsage().heapUsed,games,rows,errors,sequenceAudit:{states:auditedStates,checks:auditRows.length,ratings:[4,12,20],rows:auditRows},elapsedMs:performance.now()-started,notes:['Paired reference/optimized modes use the same damage model (production, Fixed8 or Conditional4), identical frozen requests and deterministic seeds. Baseline drives capture; no experimental choices are submitted.','Only optimized modes use cached event speeds, compact public modifier signatures, allocation-light hit outcomes and cached move metadata. Counters enabled in both paths; diagnostics disabled in timed runs.','Untimed audits compare retained beam, each rollout execution and features, candidate scores and Speed evidence with relative tolerance 1e-10; exact selected-action equality required for every timed state. Audits use independent replay sessions.','Conditional HP distributions remain unchanged; no new compression or hybrid policy. Observation snapshot overhead excluded until next subcycle.']};
+ const report={version:'alpha.6.5.4.2.4.5.5',revision:'sequence-hot-path-1',damageRevision:CALIBRATION_REVISION,config:opts,oracle:oracle.summary(rows,modes),hardware:{node:process.version,platform:process.platform,arch:process.arch,cpu:cpus()[0]?.model,logicalCPUs:cpus().length,totalMemoryBytes:totalmem()},databaseMs,training:{teams:split.teams.length,excludedTeams:split.excludedTeams,excludedSets:split.excludedSets},plannedGames:blocks.length*2,completedGames:games.length,states:rows.length,passed:errors.length===0&&rows.length>0&&modes.filter(m=>modelMode(m)!=='baseline').every(m=>rows.some(r=>r.models[m].metrics.competitive?.phases?.sequential?.eligible>0))&&modes.filter(m=>modelMode(m)==='conditional4').every(m=>rows.some(r=>r.models[m].metrics.competitive?.phases?.sequential?.conditionalMixtures>0))&&auditedStates===Math.min(opts.auditStates,rows.length),complete:games.length===blocks.length*2&&!opts.maxStates,comparison,summary,firstTurn:summarize(rows.filter(r=>r.first)),laterTurns,partialHP:summarize(rows.filter(r=>r.partialHP)),fullHP:summarize(rows.filter(r=>!r.partialHP)),sharedModelInitMs,heapUsedBytes:process.memoryUsage().heapUsed,games,rows,errors,sequenceAudit:{states:auditedStates,checks:auditRows.length,ratings:[4,12,20],rows:auditRows},elapsedMs:performance.now()-started,notes:['Paired reference/optimized modes use the same damage model (production, Fixed8 or Conditional4), identical frozen requests and deterministic seeds. Baseline drives capture; no experimental choices are submitted.','Only optimized modes use cached event speeds, compact public modifier signatures, allocation-light hit outcomes and cached move metadata. Counters enabled in both paths; diagnostics disabled in timed runs.','Untimed audits compare retained beam, each rollout execution and features, candidate scores and Speed evidence with relative tolerance 1e-10; exact selected-action equality required for every timed state. Audits use independent replay sessions.','Conditional HP distributions remain unchanged; no new compression or hybrid policy. Observation snapshot overhead excluded until next subcycle.']};
  writeFileSync(opts.out+'.tmp',JSON.stringify(report,null,2)+'\n');renameSync(opts.out+'.tmp',opts.out);return report;
 }
 for(const block of blocks)for(const swap of [false,true]){
  if(opts.maxStates&&rows.length>=opts.maxStates)break;
  const states=[],player=k=>({id:'R'+k,name:teams[k].title,team:teams[k].team,battlerProfile:profile});
  try{
-  const result=await doublesBattle({a:player(swap?block.b:block.a),b:player(swap?block.a:block.b),seed:block.seed,sheetMode:'open',priorModel:createSpeedPriorModel({dex,database:db}),agents:{['R'+block.a]:'attributes',['R'+block.b]:'attributes'},timeoutMs:120000,onBenchmarkDecision:ctx=>{
+  const result=await doublesBattle({a:player(swap?block.b:block.a),b:player(swap?block.a:block.b),seed:block.seed,sheetMode:'open',priorModel:createSpeedPriorModel({dex,database:db}),agents:{['R'+block.a]:opts.baseline,['R'+block.b]:opts.baseline},timeoutMs:120000,onBenchmarkDecision:ctx=>{
    if(ctx.view.phase!=='move'||ctx.view.forced)return;
    const {debug,actions:duplicateActions,...view}=ctx.view;
    states.push(structuredClone({view,actions:ctx.actions,sets:ctx.sets,history:ctx.history,playerId:ctx.playerId}));

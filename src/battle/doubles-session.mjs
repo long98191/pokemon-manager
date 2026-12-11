@@ -1,5 +1,5 @@
 import {createSpeedEvidenceCache} from '../ai/doubles-speed-evidence.mjs';
-import {publicSheet,attachSheet,resolveSheetMode} from '../ai/doubles-knowledge.mjs';
+import {publicSheet,attachSheet,oracleView,resolveSheetMode} from '../ai/doubles-knowledge.mjs';
 import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
 import {observedLastMoves,observedCharges} from './doubles-log-summary.mjs';
@@ -48,12 +48,12 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  function schedule(){if(scheduled||done)return;scheduled=true;setImmediate(()=>{scheduled=false;void decide().catch(e=>finish(e));});}
  async function decide(){
  if(done||!req||req.wait)return;
- const observationStarted=performance.now(),revision=rev,{rawView,comparison:observationComparison}=snapshotPair(req),sheetStarted=performance.now(),policyForView=rawView.phase==='preview'?(previewByPlayer[player.id]||requestedPolicy):requestedPolicy,view=isDoublesPolicy(policyForView)&&!doublesPolicy(policyForView).teamSheet?rawView:attachSheet(rawView,sheets[1-i],championsDex),sheetMs=performance.now()-sheetStarted,observationMs=observationComparison?observationComparison.referenceMs+sheetMs:performance.now()-observationStarted,actionsStarted=performance.now(),{actions,slots}=doublesActions(req,view,rejected,confirmedTrapped),legalActionMs=performance.now()-actionsStarted;
+ const observationStarted=performance.now(),revision=rev,{rawView,comparison:observationComparison}=snapshotPair(req),sheetStarted=performance.now(),policyForView=rawView.phase==='preview'?(previewByPlayer[player.id]||requestedPolicy):requestedPolicy,viewSheet=isDoublesPolicy(policyForView)?doublesPolicy(policyForView).teamSheet:true,view=!viewSheet?rawView:viewSheet==='full'?oracleView(rawView,sets[1-i],championsDex):attachSheet(rawView,sheets[1-i],championsDex),sheetMs=performance.now()-sheetStarted,observationMs=observationComparison?observationComparison.referenceMs+sheetMs:performance.now()-observationStarted,actionsStarted=performance.now(),{actions,slots}=doublesActions(req,view,rejected,confirmedTrapped),legalActionMs=performance.now()-actionsStarted;
  if(observationComparison){Object.assign(observationComparison,{sheetMs,legalActionMs});onBenchmarkObservation?.({playerId:player.id,turn:rawView.turn,phase:rawView.phase,...observationComparison});}
  const trapSlots=rawView.phase==='move'?(req.active||[]).flatMap((a,j)=>a?.maybeTrapped&&!a.trapped&&knownShadowTagTrap(a,view.activeOwn[j],view.activeOpp,view.activeOwn)?[j]:[]):[];
  byPlayer[player.id].knownTrapBlocks+=trapSlots.length;
  if(!actions.length)throw Error('No legal doubles actions');
- Object.assign(view,{actions,slots,choiceError:error,formatId:DEVELOPMENT_FORMAT,sheetMode,names:{p1:a.name,p2:b.name},canForfeit:true,debug:diagnostics?traces.filter(t=>t.turn<view.turn).slice(-30):null});
+ Object.assign(view,{actions,slots,choiceError:error,formatId:DEVELOPMENT_FORMAT,sheetMode:viewSheet==='full'?'full':sheetMode,names:{p1:a.name,p2:b.name},canForfeit:true,debug:diagnostics?traces.filter(t=>t.turn<view.turn).slice(-30):null});
  let choice;
  if(player.id===manualId){waiting++;touch();try{choice=await Promise.race([Promise.resolve().then(()=>onChoice(view)),cancelled]);}finally{waiting--;touch();}}
  else{

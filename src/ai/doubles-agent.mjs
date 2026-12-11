@@ -11,7 +11,7 @@ import {chooseAlpha6} from './baselines/doubles-alpha6-agent.mjs';
 import {effectiveItem,effectiveAbility,inferredSpread,championsStats,megaForm,weatherForAbility} from './doubles-knowledge.mjs';
 import {chooseAlpha5} from './baselines/doubles-alpha5-agent.mjs';
 import {chooseAttributeDoubles} from './baselines/doubles-attributes-agent.mjs';
-import {doublesPolicy} from './doubles-policies.mjs';
+import {doublesPolicy,acceptsBenchmarkEstimator} from './doubles-policies.mjs';
 import {championsDex as dex} from '../teams/champions-engine.mjs';
 const gen=Generations.get(0);
 const ID=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -169,8 +169,8 @@ export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,dia
   // The primary policy estimates hidden builds from a posterior (options.buildPosterior);
   // the point-build baseline shares its corrected calculator. Older baselines keep the
   // legacy damage estimator (options.legacyDamage).
-  const o=spec.options,corrected=!o.legacyDamage&&!benchmarkLegacyDamage,primary=spec.role==='primary';
-  const est=benchmarkEstimatorFactory&&primary?benchmarkEstimatorFactory({view,sets,estimator,dex}):o.buildPosterior&&corrected&&view.phase!=='preview'?posteriorEstimator({view,sets,priorModel,buildPosterior}):estimator(view,sets,3,benchmarkCaptureDamage,!corrected);
+  const o=spec.options,corrected=!o.legacyDamage&&!benchmarkLegacyDamage;
+  const est=benchmarkEstimatorFactory&&acceptsBenchmarkEstimator(spec)?benchmarkEstimatorFactory({view,sets,estimator,dex}):o.buildPosterior&&corrected&&view.phase!=='preview'?posteriorEstimator({view,sets,priorModel,buildPosterior}):estimator(view,sets,3,benchmarkCaptureDamage,!corrected);
   return chooseAlpha62({view,actions,sets,r,profile,dex,est,individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:corrected,legacySpeed:!!o.legacySpeed,speedV42:!!o.speedV42,speedV43:!!o.speedV43,calibration:o.calibration||'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit});
  }
  if(spec.agent==='alpha6')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});

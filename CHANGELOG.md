@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.5.4.3.3 (damage benchmark baseline and oracle)
+- Damage Calculation speed and accuracy benchmarks default to `attributes-build-point` as their baseline (`DAMAGE_BENCHMARK_BASELINE`, override with `--baseline`), for capture games and frozen-state replays. Since the posterior became production, these benchmarks' baseline row had been timing the posterior without a per-battle tracker (final-performance baseline p50 190 ms) instead of the point build. Benchmark estimator factories now attach to the primary policy and this baseline.
+- New oracle policy `attributes-build-oracle`: the point-build AI with every opponent's full team sheet (true SP spreads). The session gives only this policy full sheets and a full-sheet view. The four replay benchmarks replay each state with it and report agreement per mode (untimed, not a gate). Smoke run of final-performance (8 states): baseline agrees with the oracle on 7 of 8 states, fixed8 and conditional4 on 6 of 8.
+- No change to the production `attributes` AI.
+
 ### Alpha.6.5.4.3.3 (build posterior in production)
 - The current `attributes` AI estimates hidden opponent investment from a posterior instead of the role-hypothesis point build. Prior: the 6.5.4.2 joint build prior (ladder, replica and rule floor), conditioned on the open sheet and team, reconciled with the species Speed prior. Evidence: exact 6.5.4.3.2 likelihoods of observed direct hits in both directions, plus the evidence-narrowed Speed candidates. Every update keeps a 2% outlier share of the previous distribution; contradictions leave it unchanged.
 - One joint SP vector per opponent: Speed evidence restricts the same vector the damage mixtures project, before any damage request of the decision (action-speed context now built first and exposes `speedDomains`). Damage uses Conditional 4 mixtures through the existing calibrated estimator; unsupported forms, dynamic or multi-hit moves keep the corrected point-build estimator. Any posterior failure falls back to it for that decision.

@@ -12,6 +12,9 @@ export function attachSheet(view,sheet,dex){
  const add=p=>{if(!p)return p;const s=find(p);if(!s)return p;const form=dex.species.get(p.species),natural=[...new Set(Object.values(form.abilities||{}))],changed=kid(p.species)!==kid(s.species),uniqueAbility=changed&&natural.length===1&&!natural.map(kid).includes(kid(s.ability))?natural[0]:null;return {...p,registeredSpecies:s.species,sheet:s,...(!p.transformed&&!p.revealedAbility&&uniqueAbility?{revealedAbility:uniqueAbility}:{})};};
  return {...view,activeOpp:view.activeOpp.map(add),opponent:{...view.opponent,pokemon:view.opponent.pokemon.map(add)}};
 }
+// Benchmark ceilings only: attach the opponent's full sheet, true SP spreads
+// included, and mark the view as a full-sheet view.
+export function oracleView(view,opponentSets,dex){return {...attachSheet(view,publicSheet(opponentSets,'full'),dex),sheetMode:'full'};}
 export const effectiveItem=p=>p?.itemRemoved?'':kid(p?.item!==undefined?p.item:p?.revealedItem||p?.sheet?.item);
 export const effectiveAbility=p=>kid(p?.ability||p?.revealedAbility||p?.sheet?.ability);
 const stats=['atk','def','spa','spd','spe'];
