@@ -13,7 +13,7 @@ import {hash,rng} from '../src/util.mjs';
 
 import {extractHistoricalDamage,DAMAGE_EVIDENCE_REVISION} from '../src/ai/doubles-damage-evidence.mjs';
 import {fixtures,runDamageFixture} from './damage-audit-fixtures.mjs';
-const opts={teams:3,seeds:2,seed:2027,sampleSeed:2029,fixtureSamples:8,out:'alpha65431-evidence.json'};
+const opts={teams:3,seeds:2,seed:2027,sampleSeed:2029,fixtureSamples:8,out:'reports/alpha65431-evidence.json'};
 const names={'teams-per-side':'teams',seeds:'seeds',seed:'seed','sample-seed':'sampleSeed','fixture-samples':'fixtureSamples',out:'out'};
 for(let i=2;i<process.argv.length;i+=2){const k=names[process.argv[i].slice(2)],v=process.argv[i+1];if(!k||v==null)throw Error('Invalid option '+process.argv[i]);opts[k]=typeof opts[k]==='number'?Number(v):v;}
 for(const k of ['teams','seeds','seed','sampleSeed','fixtureSamples'])if(!Number.isInteger(opts[k])||opts[k]<(['seed','sampleSeed','fixtureSamples'].includes(k)?0:1))throw Error('Invalid '+k);

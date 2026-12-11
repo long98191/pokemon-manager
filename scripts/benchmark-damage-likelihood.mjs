@@ -19,7 +19,7 @@ import {estimator} from '../src/ai/doubles-agent.mjs';
 import {likelihoodFixtures,runDamageFixture} from './damage-audit-fixtures.mjs';
 import {publicSheet} from '../src/ai/doubles-knowledge.mjs';
 import {findRegisteredForm} from '../src/battle/form-identity.mjs';
-const opts={teams:3,seeds:2,seed:2027,sampleSeed:2029,fixtureSamples:4,perObserver:0,block:'',out:'alpha654323-likelihood.json'};
+const opts={teams:3,seeds:2,seed:2027,sampleSeed:2029,fixtureSamples:4,perObserver:0,block:'',out:'reports/alpha654323-likelihood.json'};
 const names={'teams-per-side':'teams',seeds:'seeds',seed:'seed','sample-seed':'sampleSeed','fixture-samples':'fixtureSamples','per-observer':'perObserver',block:'block',out:'out'};
 for(let i=2;i<process.argv.length;i+=2){const k=names[process.argv[i].slice(2)],v=process.argv[i+1];if(!k||v==null)throw Error('Invalid option '+process.argv[i]);opts[k]=typeof opts[k]==='number'?Number(v):v;}
 for(const k of ['teams','seeds','seed','sampleSeed','fixtureSamples','perObserver'])if(!Number.isInteger(opts[k])||opts[k]<(['fixtureSamples','perObserver'].includes(k)?0:1))throw Error('Invalid '+k);

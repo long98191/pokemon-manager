@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {readFileSync,writeFileSync,existsSync,renameSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {WEIGHT_PROFILES,parseCompetitionArgs,mean} from './preview-competition-core.mjs';
-const args=process.argv.slice(2),forward=[],seen=new Set();let mode='skill',out='alpha64212-preview-weights.json';
+const args=process.argv.slice(2),forward=[],seen=new Set();let mode='skill',out='reports/alpha64212-preview-weights.json';
 for(let i=0;i<args.length;i++){
  const k=args[i];if(seen.has(k))throw Error('Duplicate option '+k);seen.add(k);
  if(k==='--resume'){forward.push(k);continue;}

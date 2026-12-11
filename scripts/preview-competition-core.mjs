@@ -9,7 +9,7 @@ export const WEIGHT_PROFILES=Object.freeze(Object.fromEntries(Object.entries({
 }).map(([k,v])=>[k,Object.freeze(v)])));
 
 export function parseCompetitionArgs(args){
- const defaults={'games-per-matchup':100,'selection-test':20,'selection-control':1,'battle-attributes':12,personality:10,'prediction-tendency':null,'opponent-selection':10,seed:2027,workers:1,'weights-test':'current','weights-control':'current',out:'alpha64212-preview-competition.json'};
+ const defaults={'games-per-matchup':100,'selection-test':20,'selection-control':1,'battle-attributes':12,personality:10,'prediction-tendency':null,'opponent-selection':10,seed:2027,workers:1,'weights-test':'current','weights-control':'current',out:'reports/alpha64212-preview-competition.json'};
  const flags=new Set(['resume','repair-fixtures','validate-only']),seen=new Set(),o={...defaults};
  for(let i=0;i<args.length;i++){
   const k=args[i].startsWith('--')?args[i].slice(2):'';if(!k||(!Object.hasOwn(defaults,k)&&!flags.has(k)))throw Error('Unknown option '+args[i]);

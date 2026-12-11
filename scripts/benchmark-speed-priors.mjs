@@ -4,7 +4,7 @@ import {championsDex as dex} from '../src/teams/champions-engine.mjs';
 import {publicSheet} from '../src/ai/doubles-knowledge.mjs';
 import {PRIOR_REVISION,PRIOR_LAYERS,publicBuildKey,excludeEvaluationTeams,groupedFolds,createSpeedPriorModel} from '../src/ai/doubles-speed-priors.mjs';
 import {audit,databaseFor,replicaTeams,ladder,partialLadder} from './speed-prior-data.mjs';
-let out='alpha6533521-priors.json';for(let i=2;i<process.argv.length;i++){if(process.argv[i]==='--out'&&process.argv[i+1])out=process.argv[++i];else throw Error('Invalid option '+process.argv[i]);}
+let out='reports/alpha6533521-priors.json';for(let i=2;i<process.argv.length;i++){if(process.argv[i]==='--out'&&process.argv[i+1])out=process.argv[++i];else throw Error('Invalid option '+process.argv[i]);}
 const started=performance.now(),folds=groupedFolds(audit.accepted,5,dex),rows=[],foldReports=[],errors=[],timing={cold:[],warm:[]};
 const stats=a=>({n:a.length,mean:a.length?a.reduce((s,x)=>s+x,0)/a.length:null,p95:a.length?[...a].sort((x,y)=>x-y)[Math.ceil(.95*a.length)-1]:null,max:a.length?Math.max(...a):null});
 const view=t=>({sheetMode:'open',opponent:{pokemon:publicSheet(t.sets).map(sheet=>({species:sheet.species,sheet}))}});

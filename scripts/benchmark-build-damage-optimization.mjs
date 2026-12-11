@@ -9,7 +9,7 @@ import {estimator} from '../src/ai/doubles-agent.mjs';
 import {BUILD_DAMAGE_REVISION,damageDependencies,createDamageReference,compareDistributions,koAt,resetDamageProjectionCache} from '../src/ai/doubles-build-damage.mjs';
 import {createOptimizedDamageReference,OPTIMIZATION_REVISION} from '../src/ai/doubles-build-damage-optimized.mjs';
 import {cpus,totalmem} from 'node:os';
-const o={out:'alpha654243-performance.json',folds:5,'max-folds':5,'teams-per-fold':4,'eye-limit':24,'both-hidden-per-fold':1,'masked-per-fold':2,'special-outgoing-per-fold':1,'repeats':2};
+const o={out:'reports/alpha654243-performance.json',folds:5,'max-folds':5,'teams-per-fold':4,'eye-limit':24,'both-hidden-per-fold':1,'masked-per-fold':2,'special-outgoing-per-fold':1,'repeats':2};
 for(let i=2;i<process.argv.length;i+=2){const k=process.argv[i].slice(2),v=process.argv[i+1];if(!process.argv[i].startsWith('--')||!Object.hasOwn(o,k)||v==null)throw Error('Invalid option '+process.argv[i]);o[k]=typeof o[k]==='number'?Number(v):v;}
 if(!Number.isInteger(o.folds)||o.folds<2||o.folds>10||!Object.keys(o).filter(k=>typeof o[k]==='number').every(k=>Number.isInteger(o[k])&&o[k]>=0)||!o['max-folds']||!o['teams-per-fold'])throw Error('Invalid options');
 const layers=['context','speed-reconciled'],stages=['exact','lossless','compressed4','compressed8','compressed16','compressed32','adaptive'],sum=a=>a.reduce((n,x)=>n+x,0),mean=a=>a.length?sum(a)/a.length:null,started=performance.now(),rows=[],errors=[],skipped=[],eyes=[],foldReports=[];

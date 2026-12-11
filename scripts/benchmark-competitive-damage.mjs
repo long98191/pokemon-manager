@@ -18,7 +18,7 @@ import {hash,rng} from '../src/util.mjs';
 
 import {rankOpponentAwarePreview,chooseOpponentAwarePreview} from '../src/ai/opponent-aware-preview.mjs';
 import {publicSheet} from '../src/ai/doubles-knowledge.mjs';
-const opts={teams:3,seeds:2,seed:2027,sampleSeed:2029,bk:20,dc:20,model:'conditional4',out:'alpha6542457-competitive.json'};
+const opts={teams:3,seeds:2,seed:2027,sampleSeed:2029,bk:20,dc:20,model:'conditional4',out:'reports/alpha6542457-competitive.json'};
 const names={'teams-per-side':'teams',seeds:'seeds',seed:'seed','sample-seed':'sampleSeed',bk:'bk',dc:'dc',model:'model',out:'out'};
 for(let i=2;i<process.argv.length;i+=2){const k=names[process.argv[i].slice(2)],v=process.argv[i+1];if(!k||v==null)throw Error('Invalid option '+process.argv[i]);opts[k]=typeof opts[k]==='number'?Number(v):v;}
 for(const k of ['teams','seeds','seed','sampleSeed','bk','dc'])if(!Number.isInteger(opts[k])||opts[k]<(['seed','sampleSeed'].includes(k)?0:1))throw Error('Invalid '+k);

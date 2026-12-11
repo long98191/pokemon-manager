@@ -5,7 +5,7 @@ import {rankOwnTeam,chooseOwnPreview} from '../src/ai/own-team-preview.mjs';
 const argv=process.argv.slice(2);
 const full=argv.includes('--full'),args=argv.filter(a=>a!=='--full');
 if(argv.filter(a=>a==='--full').length>1||args.length&&(args.length!==2||args[0]!=='--out'||!args[1]||args[1].startsWith('--')))throw Error('Usage: [--full] [--out filename.json]');
-const out=args[1]||'alpha6416-personality.json';
+const out=args[1]||'reports/alpha6416-personality.json';
 const teams=previewBenchmarkTeams(JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8')));
 const neutral={selection:20,aggression:10,setup:10,risk:10,switching:10};
 const axes=['aggression','setup','risk','switching'];

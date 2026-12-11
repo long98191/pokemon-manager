@@ -19,7 +19,7 @@ import {resolveAlpha6Tuning} from '../src/ai/doubles-tuning.mjs';
 import {knowledgeID as id} from '../src/ai/doubles-knowledge.mjs';
 import {hash,rng} from '../src/util.mjs';
 import {finalReadiness,FINAL_TARGETS} from './final-performance-gates.mjs';
-const opts={teams:3,seeds:1,seed:2027,sampleSeed:2029,repeats:1,maxStates:0,auditStates:24,accuracyStates:24,out:'alpha6542457-turns.json'};
+const opts={teams:3,seeds:1,seed:2027,sampleSeed:2029,repeats:1,maxStates:0,auditStates:24,accuracyStates:24,out:'reports/alpha6542457-turns.json'};
 const names={'teams-per-side':'teams',seeds:'seeds',seed:'seed','sample-seed':'sampleSeed',repeats:'repeats','max-states':'maxStates','audit-states':'auditStates','accuracy-states':'accuracyStates',out:'out'};
 for(let i=2;i<process.argv.length;i+=2){const k=names[process.argv[i].slice(2)],v=process.argv[i+1];if(!k||v==null)throw Error('Invalid option '+process.argv[i]);opts[k]=typeof opts[k]==='number'?Number(v):v;}
 for(const k of Object.keys(opts).filter(k=>k!=='out'))if(!Number.isInteger(opts[k])||opts[k]<(['teams','seeds'].includes(k)?1:0))throw Error('Invalid '+k);
