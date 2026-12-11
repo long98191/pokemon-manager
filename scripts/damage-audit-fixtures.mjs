@@ -41,11 +41,13 @@ export const fixtures=[
  {id:'triple-axel',a:{...atk,moves:['Triple Axel']},b:special},
  {id:'sitrus-berry',a:atk,b:{...foe,item:'Sitrus Berry'},targetHP:60,survival:true},
 ];
+export const likelihoodFixtures=[...fixtures,{id:'future-ordinary-kowtow',a:set('Kingambit',['Kowtow Cleave']),b:foe},{id:'future-ordinary-wavecrash',a:set('Gyarados',['Wave Crash']),b:foe},{id:'future-ordinary-throatchop',a:{...atk,moves:['Throat Chop']},b:foe},{id:'future-ordinary-flipturn',a:{...atk,moves:['Flip Turn']},b:foe},{id:'future-ordinary-lightofruin',a:{...spa,moves:['Light of Ruin']},b:foe},{id:'weather-ball',a:{...spa,moves:['Weather Ball']},b:special,weather:'RainDance'},{id:'eruption',a:{...spa,moves:['Eruption']},b:special}];
 const fill=xs=>[...xs,...['Talonflame','Rotom-Wash','Lucario','Weavile','Venusaur','Blastoise'].filter(s=>!xs.some(x=>x.species===s)).slice(0,6-xs.length).map(s=>set(s))];
+function observerLog(lines,side){const out=[];for(let i=0;i<lines.length;i++){if(lines[i].startsWith('|split|')){const own=lines[i].slice(7)===side;const line=lines[i+(own?1:2)];if(line)out.push(line);i+=2;}else out.push(lines[i]);}return out;}
 function publicLog(lines){const out=[];for(let i=0;i<lines.length;i++){if(lines[i].startsWith('|split|')){i+=2;if(lines[i])out.push(lines[i]);}else out.push(lines[i]);}return out;}
 function mon(p,s,sheet){return {name:s.name,species:p.species.name,types:p.getTypes(),hp:100*p.hp/p.maxhp,boosts:{...p.boosts},status:p.status,item:p.item,ability:p.ability,stats:{...p.storedStats,hp:p.maxhp},max:p.maxhp,...(sheet?{sheet}: {})};}
 function assertFixture(ok,msg){if(!ok)throw Error(msg);}
-export async function runDamageFixture(f,seed,{captureEvidence=false}={}){
+export async function runDamageFixture(f,seed,{captureEvidence=false,captureLikelihood=false}={}){
  const a={...f.a,moves:f.moves||f.a.moves},ally=set('Arcanine',[f.help?'Helping Hand':'Splash']),other=set('Snorlax');
  const teams=[fill([a,ally]),fill([f.b,other])],stream=new ChampionsStreams.BattleStream({noCatch:true},dex);
  try{
@@ -55,11 +57,11 @@ export async function runDamageFixture(f,seed,{captureEvidence=false}={}){
   await stream.write('>p1 team 1234\n>p2 team 1234');
   assertFixture(battle.turn===1,'expected opening leads');
   const attacker=battle.sides[0].active[0],target=battle.sides[1].active[0];
-  if(f.boosts)Object.assign(attacker.boosts,f.boosts);
+  if(f.boosts){Object.assign(attacker.boosts,f.boosts);if(captureLikelihood)for(const [stat,n] of Object.entries(f.boosts))battle.add('-boost',attacker,stat,n);}
   if(f.status)assertFixture(attacker.setStatus(f.status),'status setup failed');
   if(f.weather)assertFixture(battle.field.setWeather(f.weather.toLowerCase(),attacker),'weather setup failed');
   if(f.screen)assertFixture(target.side.addSideCondition(f.screen,target),'screen setup failed');
-  if(f.targetHP)target.hp=Math.max(1,Math.round(target.maxhp*f.targetHP/100));
+  if(f.targetHP){target.hp=Math.max(1,Math.round(target.maxhp*f.targetHP/100));if(captureLikelihood)battle.add('-sethp',target,target.getHealth);}
   const beforeHP=target.hp,maxHP=target.maxhp,move=dex.moves.get(a.moves[0]);
   assertFixture(move.exists,'missing move '+a.moves[0]);
   const context={weather:f.weather||null,conditions:{},...(f.spread?{spreadTargets:move.target==='allAdjacent'?3:2}: {})},side=f.screen==='reflect'?{Reflect:1}:f.screen==='lightscreen'?{'Light Screen':1}:{};
@@ -83,7 +85,8 @@ export async function runDamageFixture(f,seed,{captureEvidence=false}={}){
   const exclude=!executed?'not-executed':crit?'critical-hit':miss?'miss':f.survival?'sequence-survival-effect':f.external?'sequence-helping-hand':residual||healed?'other-hp-change':null;
   const eligible=!exclude&&afterHP<=beforeHP;
   let evidence;if(captureEvidence){const tracker=new DoublesObservation('p1',dex,{optimizeObservation:true,captureDamageEvidence:true});for(const line of publicLog(battle.log))tracker.ingest(line);evidence=extractHistoricalDamage({view:tracker.snapshot({side:{pokemon:[]}}),dex,ownSets:teams[0],finalizeTail:true});}
-  return {...(captureEvidence?{evidence}:{}),fixture:f.id,seed,move:move.id,attacker:a.species,target:f.b.species,beforeHP,afterHP,maxHP,executed,crit,miss,immune,exclude,log,fullEstimate,openEstimate,legacyEstimate,legacyOpenEstimate,legacyFull:compareDamage({estimate:legacyEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),legacyOpen:compareDamage({estimate:legacyOpenEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),sequence:seq?{expectedHP:seq.remaining[2].hp*maxHP,expectedAlive:seq.remaining[2].alive,actualHP:afterHP,actualAlive:Number(afterHP>0),eligible:executed&&!crit&&!miss,features:seq.features}:null,full:compareDamage({estimate:fullEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),open:compareDamage({estimate:openEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),calculator:rawMetrics,calculatorFailures:rawFailures,cacheStable,calculatorMs:ms,statsCheck:{engineHP:maxHP,formulaHP:referenceStats.hp},targetDamageLines};
+  let likelihoodInput;if(captureLikelihood){likelihoodInput=['p1','p2'].map((side,i)=>{const tracker=new DoublesObservation(side,dex,{optimizeObservation:true,captureDamageEvidence:true});for(const line of observerLog(battle.log,side))tracker.ingest(line);return {perspective:side,ownSets:teams[i],opponentSheet:publicSheet(teams[1-i],'open'),evidence:extractHistoricalDamage({view:tracker.snapshot({side:{pokemon:[]}}),dex,ownSets:teams[i],finalizeTail:true}),truth:teams[1-i].map(s=>({species:s.species,sp:s.evs}))};});}
+  return {...(captureLikelihood?{likelihoodInput}:{}),...(captureEvidence?{evidence}:{}),fixture:f.id,seed,move:move.id,attacker:a.species,target:f.b.species,beforeHP,afterHP,maxHP,executed,crit,miss,immune,exclude,log,fullEstimate,openEstimate,legacyEstimate,legacyOpenEstimate,legacyFull:compareDamage({estimate:legacyEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),legacyOpen:compareDamage({estimate:legacyOpenEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),sequence:seq?{expectedHP:seq.remaining[2].hp*maxHP,expectedAlive:seq.remaining[2].alive,actualHP:afterHP,actualAlive:Number(afterHP>0),eligible:executed&&!crit&&!miss,features:seq.features}:null,full:compareDamage({estimate:fullEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),open:compareDamage({estimate:openEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),calculator:rawMetrics,calculatorFailures:rawFailures,cacheStable,calculatorMs:ms,statsCheck:{engineHP:maxHP,formulaHP:referenceStats.hp},targetDamageLines};
  }finally{await stream.writeEnd();}
 }
 export async function auditDamage({samples=16,seed=2027,filter=''}={}){

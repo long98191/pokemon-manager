@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.5.4.3.2 (shadow damage likelihood)
+- Mechanics-based fixed-power dependency resolver; explicit dynamic/alternate stat rules and conservative unknown damage-hook deferral. No benchmark-name whitelist.
+- Exact integer HP/roll likelihood for projected SP hypotheses, observer-specific registration and historical state, Helping Hand, KO censoring, conditional-on-hit likelihood. Unsupported context remains deferred; no posterior update.
+- Pinned fixtures, full Dex structural audit and held-out live likelihood tables with offline truth validation.
+
 ### Alpha.6.5.4.3.1 (shadow historical damage observations)
 - Opt-in event ledger HP fractions, stat stages and hit markers; ordered direct damage extraction with observer health bounds, move/hit context, explicit spread counts and censored KO records. Defer ambiguous mechanics and separate indirect damage.
 - Pinned engine fixture HP containment and held-out live extraction benchmark. No likelihood, investment update, attribute or production changes.

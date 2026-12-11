@@ -142,3 +142,8 @@ npm run test:damage-evidence
 npm run benchmark:damage-evidence -- --teams-per-side 1 --seeds 1 --fixture-samples 2 --out alpha65431-smoke.json
 npm run benchmark:damage-evidence -- --teams-per-side 3 --seeds 2 --out alpha65431-evidence36.json
 ```
+
+## 6.5.4.3.2 — Damage likelihood
+The resolver classifies ordinary fixed-power physical/special attacks from move metadata, not names in the benchmark. Alternate stat owners/axes, fixed damage and known dynamic powers have explicit rules; unknown damage hooks/overrides fail closed. New dynamic moves remain deferred in shared damage estimation until verified. HP-dependent Eruption family and Weather Ball are attempted in the shadow likelihood path, prior-failure Stomping Tantrum is classified but deferred. Historical context, public initial registration, integer HP display and exact uncompressed legal axes yield likelihood conditional on a landed noncritical hit. Uniform compatible latent pre-HP is a modeling assumption. Conservative unverified ability/item/field/volatile guards deliberately reduce coverage. No posterior or live cognition integration. Run `npm run test:damage-likelihood`, then `npm run benchmark:damage-likelihood -- --teams-per-side 1 --seeds 1 --fixture-samples 1 --per-observer 2 --out alpha65432-smoke.json`, then `npm run benchmark:damage-likelihood -- --teams-per-side 3 --seeds 2 --out alpha65432-likelihood36.json`.
+
+Percentage HP display uses floor with minimum 1 for a surviving target (100 only at full HP). Retrospective check of the 6.5.4.3.1 report: all 125 validated full-HP observations matched floor, 55 nearest-integer, zero ceiling. Near-zero and partial-HP engine fixtures provide additional checks.

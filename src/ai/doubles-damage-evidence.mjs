@@ -1,7 +1,7 @@
 // Shadow-only extraction: candidate observations are not likelihoods.
-import {damageDependencies} from './doubles-build-damage.mjs';
+import {resolveDamageDependencies} from './doubles-damage-dependencies.mjs';
 import {knowledgeID as id} from './doubles-knowledge.mjs';
-export const DAMAGE_EVIDENCE_REVISION='damage-observation-1';
+export const DAMAGE_EVIDENCE_REVISION='damage-observation-2';
 const ref=x=>{const m=/^(p[12])([ab]): /.exec(x||'');return m?{side:m[1],slot:Number(m[2]==='b')}:null;};
 const key=x=>x?x.side+':'+x.slot:'';
 const at=(ctx,x)=>x?ctx?.board?.[x.side]?.[x.slot]:null;
@@ -51,21 +51,24 @@ function candidate(g,e,{perspective,ownIllusion}){
  if(relevant.some(m=>['-miss','-immune','-fail','-notarget'].includes(m.tag)))return reject('failed-or-immune');
  if(move.multihit||move.multiaccuracy||g.damages.filter(x=>key(ref(x.actor))===key(tr)&&!x.args.slice(1).some(t=>/^\[from\]/i.test(t))).length!==1||relevant.some(m=>m.tag==='-hitcount'))return reject('multi-hit');
  if(relevant.some(m=>['-activate','-enditem','-ability','-start','-end','-message','-block','-hint'].includes(m.tag)&&ambiguous.test(marker(m)))||flag(defender,'substitute')||flag(defender,'endure'))return reject('survival-or-substitute');
- if(!damageDependencies(move,{...attacker,revealedAbility:attacker.ability},{...defender,revealedAbility:defender.ability}))return reject('unsupported-dependency');
+ const dependency=resolveDamageDependencies(move,{...attacker,revealedAbility:attacker.ability},{...defender,revealedAbility:defender.ability});if(!dependency.axes)return {...reject('unsupported-dependency'),dependencyReason:dependency.reason};
  if([g.event.before,e.before,e.after].some(ctx=>Object.entries(ctx.board||{}).some(([side,ps])=>side!==perspective&&ps.some(p=>p?.damageContext?.health?.max!=null&&![48,100].includes(p.damageContext.health.max)))))return reject('private-health-scale');
  const before=damageHealthBounds(defender.damageContext?.health,tr.side,perspective),post=damageHealthBounds(healthToken(e.args[0]),tr.side,perspective),recorded=damageHealthBounds(after.damageContext?.health,tr.side,perspective);
  if(!before||!post||!recorded||post.lo!==recorded.lo||post.hi!==recorded.hi||before.hi<=0||post.lo>before.hi)return reject('missing-or-invalid-health');
  const ko=post.kind==='fainted',lo=Math.max(0,before.lo-post.hi),hi=Math.max(0,before.hi-post.lo);
  if(hi<=0)return reject('nonpositive-hp-loss');
- return {...row,status:'candidate',direction:ar.side===perspective?'outgoing':'incoming',category:move.category,spreadTargets:g.isSpread?g.spread.length:1,health:{before,after:post},loss:{lo,hi},rawDamage:{lo,hi:ko?null:hi,censored:ko},context:{moveStart:g.event.before,preHit:e.before},otherHPChanges:g.otherHP};
+ return {...row,status:'candidate',direction:ar.side===perspective?'outgoing':'incoming',category:move.category,spreadTargets:g.isSpread?g.spread.length:1,health:{before,after:post},loss:{lo,hi},rawDamage:{lo,hi:ko?null:hi,censored:ko},dependency,context:{moveStart:g.event.before,preHit:e.before,helpingHand:g.helpingHand,historyUnsafe:g.historyUnsafe,markers:g.markers.map(m=>({tag:m.tag,actor:m.actor,args:m.args,sequence:m.sequence}))},otherHPChanges:g.otherHP};
 }
 export function extractHistoricalDamage({view,dex,ownSets=[],finalizeTail=false}){
- const perspective=view.perspective,events=view.battleEvents||[],rows=[],counts={},moveCounts={},ownIllusion=ownSets.some(s=>id(s.ability)==='illusion');let group=null,tailDamage=0,previous=0;
+ const perspective=view.perspective,events=view.battleEvents||[],rows=[],counts={},moveCounts={},ownIllusion=ownSets.some(s=>id(s.ability)==='illusion');let group=null,tailDamage=0,previous=0,historyUnsafe=false;const helping=new Set();
  function flush(){if(!group)return;for(const e of group.damages)rows.push(candidate(group,e,{perspective,ownIllusion}));group=null;}
  for(const e of events){
   if(!Number.isInteger(e.sequence)||e.sequence<=previous)throw Error('Damage ledger is not strictly ordered');previous=e.sequence;
   if(boundary.has(e.tag)||e.tag==='-weather'&&e.args.some(x=>x==='[upkeep]'))flush();
-  if(e.tag==='move'){group=groupMove(e,dex);continue;}
+  if(['turn','upkeep'].includes(e.tag))helping.clear();if(['switch','drag','replace'].includes(e.tag)){const prior=at(e.before,ref(e.actor));if(prior)helping.delete(prior.id);}
+  if(['-swapboost','-copyboost','-endability','-cureteam'].includes(e.tag))historyUnsafe=true;
+  if(e.tag==='-singleturn'&&id(e.args[0]?.replace(/^move: /i,''))==='helpinghand'&&e.actorId)helping.add(e.actorId);
+  if(e.tag==='move'){group=groupMove(e,dex);group.helpingHand=helping.has(e.actorId);group.historyUnsafe=historyUnsafe;helping.delete(e.actorId);continue;}
   if(e.tag==='-damage'){if(group)group.damages.push(e);else rows.push(candidate(null,e,{perspective,ownIllusion}));}
   else if(group){if(['-heal','-sethp'].includes(e.tag))group.otherHP++;else group.markers.push(e);}
  }

@@ -1,0 +1,141 @@
+// Alpha 6.5.4.3.2: exact per-projection likelihood, no posterior update.
+// Never consume the current private request or a truth build for the opponent.
+import {resolveDamageDependencies} from './doubles-damage-dependencies.mjs';
+import {championsStats,knowledgeID as id} from './doubles-knowledge.mjs';
+import {weightedDamage} from './damage-distribution.mjs';
+import {STAT_KEYS,legalInvestment} from './doubles-build-priors.mjs';
+export const DAMAGE_LIKELIHOOD_REVISION='damage-likelihood-1';
+const at=(ctx,x)=>ctx?.board?.[x.side]?.[x.slot];
+const sum=xs=>xs.reduce((a,b)=>a+b,0);
+const flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&v);
+const sideOrder=(p)=>p==='p1'?['p1','p2']:['p2','p1'];
+// Pinned percentage display model. 100 is reserved for full HP, 0 for faint.
+// The fixture audit checks engine public tokens against this function.
+export function publicHPDisplay(hp,max){if(!Number.isInteger(hp)||!Number.isInteger(max)||max<=0||hp<0||hp>max)throw Error('Invalid integer HP');return hp===max?100:hp===0?0:Math.max(1,Math.floor(100*hp/max));}
+export function compatibleHP(obs,max){
+ if(!obs||!Number.isInteger(max)||max<=0)return [];
+ if(obs.kind==='fainted')return [0];
+ if(obs.kind==='own-exact')return obs.max===max&&Number.isInteger(obs.current)&&obs.current>=0&&obs.current<=max?[obs.current]:[];
+ if(obs.kind!=='public-rounded'||obs.denominator!==100||!Number.isInteger(obs.display))return [];
+ return Array.from({length:max+1},(_,h)=>h).filter(h=>publicHPDisplay(h,max)===obs.display);
+}
+// P(after display | before display, landed noncritical hit, projected SP).
+// Unknown pre-hit exact HP is marginalized uniformly over compatible integer
+// states, not treated as a continuous interval. KO clamps HP at zero.
+export function hitLikelihood({before,after,maxHP,rolls,weights,priorHP=null}){
+ const pre=compatibleHP(before,maxHP).filter(x=>x>0),post=new Set(compatibleHP(after,maxHP));
+ if(!pre.length||!post.size)return 0;
+ const values=weightedDamage(rolls,weights);
+ if(values.some(r=>!Number.isInteger(r.damage)))throw Error('Expected absolute integer damage rolls');
+ const pm=priorHP?pre.map(h=>priorHP(h)):pre.map(()=>1),mass=sum(pm);if(!(mass>0)||pm.some(x=>!Number.isFinite(x)||x<0))throw Error('Invalid HP weights');
+ let p=0;for(let i=0;i<pre.length;i++)for(const r of values)if(r.damage>0&&post.has(Math.max(0,pre[i]-r.damage)))p+=pm[i]/mass*r.weight;
+ return Math.min(1,p);
+}
+export function exactInvestmentAxes(axes){
+ if(new Set(axes).size!==axes.length||axes.some(k=>!STAT_KEYS.includes(k))||axes.length>3)throw Error('Unsupported likelihood axes');
+ const keys=STAT_KEYS.filter(k=>axes.includes(k)),sp=Object.fromEntries(STAT_KEYS.map(k=>[k,0])),rows=[];
+ function visit(i,used){if(i===keys.length){rows.push({key:keys.map(k=>sp[k]).join(','),sp:{...sp}});return;}const k=keys[i];for(let n=0;n<=Math.min(32,66-used);n++){sp[k]=n;visit(i+1,used+n);}sp[k]=0;}
+ visit(0,0);return {keys,rows};
+}
+// Conservative guard: these mechanics require additional field/volatile
+// reconstruction or per-hit state and are not safe likelihood constraints yet.
+const fieldAbilities=new Set(['friendguard','aurabreak','darkaura','fairyaura','tabletsofruin','swordofruin','vesselofruin','beadsofruin','battery','powerspot','flowergift','neutralizinggas','cloudnine','airlock','steelyspirit','plus','minus','commander']);
+const unsafeAbilities=new Set(['protosynthesis','quarkdrive','download','trace','imposter','illusion','receiver','powerofalchemy','parentalbond','disguise','iceface','multiscale','shadowshield','terashell','sturdy','unburden','slowstart','stakeout','analytic','flashfire','electromorphosis','windpower','supremeoverlord','sheerforce','tintedlens','technician','adaptability','punkrock','waterbubble','aerilate','pixilate','refrigerate','galvanize','normalize','liquidvoice']);
+const hpAbilities=new Set(['blaze','torrent','overgrow','swarm','defeatist']);
+const unsafeItems=new Set(['focussash','focusband','metronome','eviolite','assaultvest','expertbelt','lifeorb','muscleband','wiseglasses','weaknesspolicy','roomservice','loadeddice','boosterenergy','ironball']);
+const allowedVolatiles=new Set(['confusion','taunt','encore','disable','leechseed','yawn','substitute','trapped','partiallytrapped','protect','detect','mustrecharge','recharge','torment','attract','flinch','saltcure','ingrain','aquaring']);
+const safeFields=new Set(['trickroom','electricterrain','grassyterrain','mistyterrain','psychicterrain']);
+const safeSides=new Set(['reflect','lightscreen','auroraveil','tailwind','stealthrock','spikes','toxicspikes','stickyweb','safeguard','mist']);
+function registration(p,sets,own){
+ const matches=sets.filter(s=>id(s.species)===id(p.registeredSpecies||p.species));
+ const named=matches.filter(s=>id(s.name||s.species)===id(p.name));
+ const s=named.length===1?named[0]:matches.length===1?matches[0]:null;
+ if(!s||!s.nature||id(s.species)!==id(p.species)||p.transformed||p.identityUncertain||p.damageContext?.formTemporary||p.damageContext?.mega)return null;
+ if(own&&!legalInvestment(Object.fromEntries(STAT_KEYS.map(k=>[k,s.evs?.[k]??0]))))return null;
+ // Never pass a full opponent sheet through to the likelihood engine.
+ if(!own&&(s.sp!=null||s.evs!=null||s.stats!=null))throw Error('Private opponent registration supplied');
+ return s;
+}
+function reconstruct(p,reg,own){
+ if(!p||!reg||!p.damageContext||!reg.ability)return null;
+ const ability=p.ability??reg.ability,item=p.itemRemoved?'':p.item??reg.item;
+ if(id(ability)!==id(reg.ability))return null; // acquired or suppressed abilities deferred
+ return {species:p.species,name:p.name,types:[...p.types],boosts:{...p.damageContext.boosts},status:p.status||'',volatiles:{...p.volatiles},revealedAbility:ability,revealedItem:item,itemRemoved:p.itemRemoved,sheet:{species:reg.species,nature:reg.nature,ability:id(ability),item:id(item),...(own?{sp:{...reg.evs}}:{})}};
+}
+function observationHealth(p,side,perspective){
+ const h=p?.damageContext?.health;if(!h)return null;
+ if(h.fainted)return {kind:'fainted'};
+ if(side===perspective&&h.max!==100&&h.max!==48)return {kind:'own-exact',max:h.max,current:h.current};
+ if(h.max!==100)return null;
+ return {kind:'public-rounded',denominator:100,display:h.current};
+}
+function guardMon(p){
+ if(!p)return 'missing-registration';
+ const a=id(p.revealedAbility),i=id(p.revealedItem);
+ if(unsafeAbilities.has(a))return 'unverified-ability';
+ if(unsafeItems.has(i)||i.endsWith('berry')&&!['sitrusberry','oranberry','figyberry','wikiberry','magoberry','aguavberry','iapapaberry','lumberry','chestoberry'].includes(i)||i.endsWith('gem'))return 'unverified-item';
+ if(Object.entries(p.volatiles||{}).some(([k,v])=>v&&!allowedVolatiles.has(id(k))))return 'unverified-volatile';
+ return null;
+}
+function mechanicallySame(a,b){return !!a&&!!b&&a.id===b.id&&a.species===b.species&&JSON.stringify([a.types,a.status,a.item,a.itemRemoved,a.ability,a.damageContext?.boosts,a.volatiles])===JSON.stringify([b.types,b.status,b.item,b.itemRemoved,b.ability,b.damageContext?.boosts,b.volatiles]);}
+export function prepareDamageLikelihood({row,perspective,dex,ownSets,opponentSheet,estimator,maxHypotheses=40000}){
+ const defer=reason=>({status:'deferred',reason});
+ if(row.status!=='candidate'||!row.context)return defer('not-candidate');
+ if(!['p1','p2'].includes(perspective)||row.attacker.side===row.target.side)return defer('invalid-perspective');
+ if(row.context.historyUnsafe)return defer('incomplete-historical-state');
+ const start=row.context.moveStart,pre=row.context.preHit,ar=row.attacker,tr=row.target,pa=at(start,ar),pb=at(start,tr),foe=ar.side!==perspective;
+ if(!mechanicallySame(pa,at(pre,ar))||!mechanicallySame(pb,at(pre,tr))||JSON.stringify(start.field)!==JSON.stringify(pre.field)||JSON.stringify(start.sideConditions)!==JSON.stringify(pre.sideConditions))return defer('changed-hit-context');
+ if(!pa||!pb)return defer('missing-historical-participant');
+ const ra=registration(pa,foe?opponentSheet:ownSets,!foe),rb=registration(pb,foe?ownSets:opponentSheet,foe),a=reconstruct(pa,ra,!foe),b=reconstruct(pb,rb,foe);
+ const rejection=guardMon(a)||guardMon(b);if(rejection)return defer(rejection);
+ if([pa,pb].some(p=>p.damageContext.level!==50))return defer('unsupported-level');
+ const move=dex.moves.get(row.move),dependency=resolveDamageDependencies(move,a,b);
+ if(!dependency.axes)return defer(dependency.reason);
+ // Explicitly supported dynamic cases only. Native calculator must still
+ // pass fixture truth validation before any posterior may consume these.
+ const dynamicHP=['eruption','waterspout','dragonenergy'].includes(move.id);
+ if(dependency.kind==='dynamic'&&!dynamicHP&&move.id!=='weatherball'&&move.id!=='hex')return defer(dependency.reason||'dynamic-context');
+ if(dependency.kind==='fixed')return defer('fixed-damage-context');
+ if(move.multihit||move.multiaccuracy||move.ohko)return defer('multihit-or-ohko');
+ if(Object.keys(start.field.conditions||{}).some(k=>!safeFields.has(id(k))))return defer('unverified-field');
+ if(Object.values(start.sideConditions||{}).some(x=>Object.keys(x).some(k=>!safeSides.has(id(k)))))return defer('unverified-side-condition');
+ if(start.field.weather&&!['raindance','sunnyday','sandstorm','snow'].includes(id(start.field.weather)))return defer('unverified-weather');
+ for(const [side,ps] of Object.entries(start.board))for(const p of ps){if(!p||p.fainted)continue;const s=registration(p,side===perspective?ownSets:opponentSheet,side===perspective);if(!s)return defer('unknown-board-ability');if(fieldAbilities.has(id(p.ability??s.ability)))return defer('unverified-board-ability');}
+ const ah=observationHealth(pa,ar.side,perspective),bh=row.health.before,after=row.health.after;
+ if(!ah||bh.kind==='public-rounded'&&bh.denominator!==100||after.kind==='public-rounded'&&after.denominator!==100)return defer('unsupported-health-display');
+ // Exact attacker HP matters for HP-powered moves and low-HP abilities.
+ // Include HP as an inferred axis if the hidden attacker has such a modifier.
+ const needsAttackerHP=dynamicHP||hpAbilities.has(id(a.revealedAbility)),axes=[...(foe?dependency.axes.attacker:dependency.axes.defender)];
+ if(foe&&needsAttackerHP&&!axes.includes('hp'))axes.push('hp');
+ if(axes.length>3)return defer('projection-budget');
+ const projection=exactInvestmentAxes(axes);if(projection.rows.length>maxHypotheses)return defer('projection-budget');
+ const order=sideOrder(perspective),ctx={...start.field,sideConditions:order.map(s=>start.sideConditions[s]||{}),spreadTargets:row.spreadTargets,helpingHand:row.context.helpingHand?1:0};
+ const raw=estimator({field:ctx,ownSideConditions:ctx.sideConditions[0],opponent:{sideConditions:ctx.sideConditions[1]}},ownSets,3,false,false,{pipeline:true});
+ function evaluate(sp){
+  if(!legalInvestment(sp))throw Error('Illegal likelihood investment');
+  const aa=foe?{...a,sheet:{...a.sheet,sp}}:a,bb=foe?b:{...b,sheet:{...b.sheet,sp}};
+  const maxA=championsStats(dex,a.species,aa.sheet.sp,aa.sheet.nature).hp,maxB=championsStats(dex,b.species,bb.sheet.sp,bb.sheet.nature).hp;
+  // When HP is irrelevant to attacker damage, do not condition on its
+  // display using a fictitious projected HP stat. Own exact HP is checked.
+  const preA=needsAttackerHP||!foe?compatibleHP(ah,maxA).filter(h=>h>0):[maxA];
+  const preB=compatibleHP(bh,maxB).filter(h=>h>0);if(!preA.length||!preB.length)return 0;
+  let likelihood=0;
+  // Defender HP-sensitive abilities/items already deferred. For ordinary
+  // damage, all compatible defender HP states share the same raw rolls.
+  for(const h of needsAttackerHP?preA:[preA[0]]){
+   const beforeFallbacks=raw.metrics().fallbacks;
+   const q=raw.damage({...aa,hp:h/maxA*100},{...bb,hp:preB[0]/maxB*100},move,foe,false,ctx);
+   if(raw.metrics().fallbacks!==beforeFallbacks||!Array.isArray(q.rolls)||q.maxHP!==maxB)throw Error('Likelihood calculator fallback/HP mismatch: '+move.id);
+   const absolute=q.rolls.map(r=>Math.round(r*maxB));if(q.rolls.some((r,i)=>Math.abs(r*maxB-absolute[i])>1e-7))throw Error('Noninteger calculator roll');
+   likelihood+=hitLikelihood({before:bh,after,maxHP:maxB,rolls:absolute,weights:q.weights});
+  }
+  return likelihood/(needsAttackerHP?preA.length:1);
+ }
+ return {status:'ready',axes:projection.keys,projection,evaluate,metrics:()=>raw.metrics(),dependency};
+}
+export function evaluateDamageLikelihood(args){
+ const prepared=prepareDamageLikelihood(args);if(prepared.status!=='ready')return prepared;
+ const rows=prepared.projection.rows.map(r=>({...r,likelihood:prepared.evaluate(r.sp)}));
+ const nonzero=rows.filter(r=>r.likelihood>0).length;
+ return {status:nonzero?'evaluated':'contradiction',axes:prepared.axes,rows,nonzero,possible:rows.length,metrics:prepared.metrics(),dependency:prepared.dependency};
+}

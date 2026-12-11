@@ -1,8 +1,7 @@
 // Alpha 6.5.4.2.3. Offline reference only.
 import {STAT_KEYS,LEGAL_VECTOR_COUNT,UNIFORM_STAT_MARGINAL,legalInvestment} from './doubles-build-priors.mjs';
 import {weightedDamage} from './damage-distribution.mjs';
-import {effectiveAbility,knowledgeID as id} from './doubles-knowledge.mjs';
-export const BUILD_DAMAGE_REVISION='competitive-damage-1';
+export const BUILD_DAMAGE_REVISION='competitive-damage-2';
 const sum=a=>a.reduce((n,x)=>n+x,0);
 const dp=Array.from({length:7},()=>Array(67).fill(0));dp[0].fill(1);
 for(let n=1;n<=6;n++)for(let b=0;b<=66;b++)for(let x=0;x<=Math.min(32,b);x++)dp[n][b]+=dp[n-1][b-x];
@@ -34,22 +33,9 @@ export function projectInvestment(d,keys,{optimized=true}={}){
  if(Math.abs(mass-1)>1e-8||rows.some(r=>!legalInvestment(r.sp)))throw Error('Projection mass/legality failure '+mass);
  const result={keys,rows,mass,sourceExplicit:d.explicit.length,backgroundMass:sum(rows.map(r=>r.backgroundMass))};c.set(ck,result);return result;
 }
-const physical=new Set('dragonclaw earthquake rockslide stoneedge closecombat drainpunch brickbreak machpunch bulletpunch ironhead iciclecrash icepunch firepunch thunderpunch flareblitz bravebird waterfall liquidation aquajet crunch suckerpunch shadowclaw shadowsneak xscissor poisonjab direclaw playrough highhorsepower woodhammer leafblade powerwhip seedbomb drillrun drillpeck aerialace fakeout firstimpression extremespeed quickattack uturn accelerock sacredsword doubleedge tackle populationbomb dualchop rockblast bulletseed iciclespear doublehit dualwingbeat tripleaxel'.split(' '));
-const special=new Set('psychic psyshock psystrike flamethrower fireblast heatwave overheat hydropump surf muddywater scald waterpulse icebeam blizzard freezedry thunderbolt thunder discharge voltswitch electroweb energyball gigadrain leafstorm solarbeam shadowball hex darkpulse snarl dazzlinggleam moonblast hypervoice focusblast aurasphere earthpower sludgebomb sludgewave acidspray airslash hurricane dracometeor dragonpulse bugbuzz flashcannon icywind powergem expandingforce'.split(' '));
-// Restricted fixed-board dependency whitelist; unverified dynamic mechanics
-// are not silently assigned an exact projection.
-export function damageDependencies(move,a,b){
- const m=id(move.id||move.name);
- if([effectiveAbility(a),effectiveAbility(b)].some(x=>['protosynthesis','quarkdrive','download','trace','imposter','illusion','receiver','powerofalchemy'].includes(x)))return null;
- if(m==='bodypress')return {attacker:['def'],defender:['hp','def']};
- if(m==='foulplay')return {attacker:[],defender:['hp','atk','def']};
- if(m==='gyroball'||m==='electroball')return {attacker:[move.category==='Physical'?'atk':'spa','spe'],defender:['hp',move.category==='Physical'?'def':'spd','spe']};
- if(m==='finalgambit')return {attacker:['hp'],defender:['hp']};
- if(['seismictoss','nightshade','superfang','naturesmadness','ruination','endeavor'].includes(m))return {attacker:[],defender:['hp']};
- if(move.category==='Physical'&&physical.has(m))return {attacker:['atk'],defender:['hp','def']};
- if(move.category==='Special'&&special.has(m))return {attacker:['spa'],defender:['hp',['psyshock','psystrike'].includes(m)?'def':'spd']};
- return null;
-}
+export {resolveDamageDependencies} from './doubles-damage-dependencies.mjs';
+import {damageDependencies} from './doubles-damage-dependencies.mjs';
+export {damageDependencies};
 const unit=[{sp:null,probability:1,key:'known'}];
 const merge=(map,x,p)=>{if(p)map.set(x,(map.get(x)||0)+p);};
 function fromMap(map){const rows=[...map].sort((a,b)=>a[0]-b[0]),mass=sum(rows.map(r=>r[1]));if(Math.abs(mass-1)>1e-7)throw Error('Damage probability mass mismatch '+mass);return {rolls:rows.map(r=>r[0]),weights:rows.map(r=>r[1]/mass)};}

@@ -15,7 +15,7 @@ test('exact grouping merges identical axes and keeps correlations',()=>{const d=
 test('weighted misses and proper scores',()=>{const d=unconditionalDamage({rolls:[.4,.6],weights:[.25,.75],accuracy:.8});near(koAt(d,.5),.6);const r=compareDistributions(d,d,[.5]);near(r.excessCRPS,0);near(r.wasserstein,0);near(r.thresholds[0].brier,.24);});
 test('dependency classification is conservative',()=>{const p={sheet:{ability:'pressure'}};assert.deepEqual(damageDependencies({id:'bodypress',category:'Physical'},p,p),{attacker:['def'],defender:['hp','def']});assert.deepEqual(damageDependencies({id:'foulplay',category:'Physical'},p,p).defender,['hp','atk','def']);assert.equal(damageDependencies({id:'unknown',category:'Physical'},p,p),null);});
 test('combined hits use same defender hypothesis and per-build normalization',()=>{
- const d={explicit:[{sp:a,probability:.5},{sp:b,probability:.5}],background:0},att={species:'A',hp:100,sheet:{nature:'Serious'}},target={species:'B',hp:100,sheet:{nature:'Serious'}},move={id:'dragonclaw',category:'Physical'};
+ const d={explicit:[{sp:a,probability:.5},{sp:b,probability:.5}],background:0},att={species:'A',hp:100,sheet:{nature:'Serious'}},target={species:'B',hp:100,sheet:{nature:'Serious'}},move={id:'dragonclaw',category:'Physical',basePower:80};
  const estimator=()=>({damage:(_a,q)=>({rolls:[q.sheet.sp.def===0?.6:.2],accuracy:1}),metrics:()=>({}),failures:[]});
  const ref=createDamageReference({estimator,view:{field:{}}}),r=ref.combined({a:att,second:att,b:target,move,secondMove:move,defenderPrior:d});
  near(koAt(r,1),.5);assert.deepEqual(r.rolls,[.4,1.2]);assert.throws(()=>ref.evaluate({a:att,b:{...target,stats:{}},move,defenderPrior:d}),/Hidden/);

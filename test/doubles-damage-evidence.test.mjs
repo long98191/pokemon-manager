@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DoublesObservation} from '../src/battle/doubles-observation.mjs';
 import {extractHistoricalDamage,damageHealthBounds} from '../src/ai/doubles-damage-evidence.mjs';
-const moves={dragonclaw:{id:'dragonclaw',exists:true,category:'Physical',target:'normal'},earthquake:{id:'earthquake',exists:true,category:'Physical',target:'allAdjacent'},rockblast:{id:'rockblast',exists:true,category:'Physical',target:'normal',multihit:[2,5]}};
+const moves={dragonclaw:{id:'dragonclaw',exists:true,category:'Physical',basePower:80,target:'normal'},earthquake:{id:'earthquake',exists:true,category:'Physical',basePower:100,target:'allAdjacent'},rockblast:{id:'rockblast',exists:true,category:'Physical',basePower:25,target:'normal',multihit:[2,5]}};
 const dex={species:{get:x=>({name:x,baseSpecies:x,types:['Normal'],abilities:{0:'Pressure'}})},moves:{get:x=>moves[x.toLowerCase().replace(/[^a-z]/g,'')]||{exists:false}}};
 const start=['|switch|p1a: A|A|160/160','|switch|p1b: C|C|170/170','|switch|p2a: B|B|100/100','|switch|p2b: D|D|100/100','|turn|1'];
 function run(lines,{tail=true,optimize=true,ownSets=[]}={}){const o=new DoublesObservation('p1',dex,{captureDamageEvidence:true,optimizeObservation:optimize});for(const l of [...start,...lines])o.ingest(l);return extractHistoricalDamage({view:o.snapshot({side:{pokemon:[]}}),dex,ownSets,finalizeTail:tail});}
