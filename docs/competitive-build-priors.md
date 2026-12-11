@@ -133,3 +133,12 @@ npm run benchmark:final-performance -- --teams-per-side 3 --seeds 2 --repeats 3 
 
 ### Live competitive comparison (6.5.4.2.4.5.7)
 Run `npm run benchmark:competitive-damage -- --teams-per-side 3 --seeds 2 --out alpha6542457-competitive.json` (72 games per control, 144 total), or use one team per side and one seed for an eight-game smoke run. Current is the experimental Conditional4 estimator with optimized sequence/observation, not the production default. Controls are retained attributes-speed-legacy and attributes-damage-legacy policies. Equal BK/DC 20 by default, other attributes neutral, fixed preview, open sheets, choice noise disabled, held-out teams and four-way policy/side balancing. Use `--model fixed8` for a separate sensitivity benchmark. No production defaults changed.
+
+## 6.5.4.3.1 — Historical damage observation extraction
+Revised order: damage evidence 6.5.4.3, cognition 6.5.4.4, action integration 6.5.4.5, calibration 6.5.4.6. Opt-in ledger retains protocol HP fractions, stat stages and hit markers. Public rounded HP uses conservative one-unit bounds; own exact HP observer-local. Direct single-hit cross-side records with confirmed identity and explicit spread list are structural candidates. KO raw damage is right-censored. Critical/multi-hit, substitute/survival, called moves, unsupported dependencies, uncertain identities and indirect HP changes deferred/excluded. Context retained, not mechanically certified. Live capture uses latest request; terminal events and incomplete tails may be absent. Fixture oracle checks observed HP loss, not inference. No posterior updates or production changes.
+
+```sh
+npm run test:damage-evidence
+npm run benchmark:damage-evidence -- --teams-per-side 1 --seeds 1 --fixture-samples 2 --out alpha65431-smoke.json
+npm run benchmark:damage-evidence -- --teams-per-side 3 --seeds 2 --out alpha65431-evidence36.json
+```

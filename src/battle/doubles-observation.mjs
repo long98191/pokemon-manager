@@ -6,7 +6,7 @@ const moveKey=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const clean=x=>String(x||'').replace(/^(move|ability|item): /,'');
 const identName=x=>String(x||'').split(': ').slice(1).join(': ');
 export class DoublesObservation{
- constructor(side,dex,{optimizeObservation=false}={}){this.optimizeObservation=optimizeObservation;this.logSummary=optimizeObservation?createLogSummary(side):null;this.side=side;this.dex=dex;this.enemy=side==='p1'?'p2':'p1';this.turn=0;this.log=[];this.battleEvents=[];this.ownIdentities=new Map();this.entryBackups={p1:[null,null],p2:[null,null]};this.own=[];this.roster=[];this.board={p1:[null,null],p2:[null,null]};this.field={weather:null,conditions:{}};this.sides={p1:{},p2:{}};}
+ constructor(side,dex,{optimizeObservation=false,captureDamageEvidence=false}={}){this.captureDamageEvidence=captureDamageEvidence;this.optimizeObservation=optimizeObservation;this.logSummary=optimizeObservation?createLogSummary(side):null;this.side=side;this.dex=dex;this.enemy=side==='p1'?'p2':'p1';this.turn=0;this.log=[];this.battleEvents=[];this.ownIdentities=new Map();this.entryBackups={p1:[null,null],p2:[null,null]};this.own=[];this.roster=[];this.board={p1:[null,null],p2:[null,null]};this.field={weather:null,conditions:{}};this.sides={p1:{},p2:{}};}
  types(species){return this.dex.species.get(species).types||[];}
  ingest(line){
  if(!line.startsWith('|')||/^\|(request|split|debug|showteam|t:)\|/.test(line))return;

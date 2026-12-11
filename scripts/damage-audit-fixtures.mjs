@@ -5,6 +5,8 @@ import {DEVELOPMENT_FORMAT} from '../src/teams/formats.mjs';
 import {publicSheet,championsStats} from '../src/ai/doubles-knowledge.mjs';
 import {simulateSequence} from '../src/ai/doubles-alpha62-sequence.mjs';
 import {estimator} from '../src/ai/doubles-agent.mjs';
+import {DoublesObservation} from '../src/battle/doubles-observation.mjs';
+import {extractHistoricalDamage} from '../src/ai/doubles-damage-evidence.mjs';
 import {compareDamage,summarizeDamage,DAMAGE_AUDIT_REVISION} from './damage-audit-core.mjs';
 const set=(species,moves=['Splash'],extra={})=>({name:species,species,moves,ability:'Pressure',item:'',nature:'Serious',level:50,evs:{hp:32,atk:32,def:2},ivs:{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},...extra});
 const atk=set('Garchomp',['Dragon Claw']),spa=set('Gardevoir',['Psychic'],{evs:{hp:2,spa:32,spe:32},nature:'Modest'});
@@ -43,7 +45,7 @@ const fill=xs=>[...xs,...['Talonflame','Rotom-Wash','Lucario','Weavile','Venusau
 function publicLog(lines){const out=[];for(let i=0;i<lines.length;i++){if(lines[i].startsWith('|split|')){i+=2;if(lines[i])out.push(lines[i]);}else out.push(lines[i]);}return out;}
 function mon(p,s,sheet){return {name:s.name,species:p.species.name,types:p.getTypes(),hp:100*p.hp/p.maxhp,boosts:{...p.boosts},status:p.status,item:p.item,ability:p.ability,stats:{...p.storedStats,hp:p.maxhp},max:p.maxhp,...(sheet?{sheet}: {})};}
 function assertFixture(ok,msg){if(!ok)throw Error(msg);}
-export async function runDamageFixture(f,seed){
+export async function runDamageFixture(f,seed,{captureEvidence=false}={}){
  const a={...f.a,moves:f.moves||f.a.moves},ally=set('Arcanine',[f.help?'Helping Hand':'Splash']),other=set('Snorlax');
  const teams=[fill([a,ally]),fill([f.b,other])],stream=new ChampionsStreams.BattleStream({noCatch:true},dex);
  try{
@@ -80,7 +82,8 @@ export async function runDamageFixture(f,seed){
   const residual=targetDamageLines.some(l=>l.includes('[from]')),healed=log.some(l=>l.startsWith('|-heal|p2a:'));
   const exclude=!executed?'not-executed':crit?'critical-hit':miss?'miss':f.survival?'sequence-survival-effect':f.external?'sequence-helping-hand':residual||healed?'other-hp-change':null;
   const eligible=!exclude&&afterHP<=beforeHP;
-  return {fixture:f.id,seed,move:move.id,attacker:a.species,target:f.b.species,beforeHP,afterHP,maxHP,executed,crit,miss,immune,exclude,log,fullEstimate,openEstimate,legacyEstimate,legacyOpenEstimate,legacyFull:compareDamage({estimate:legacyEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),legacyOpen:compareDamage({estimate:legacyOpenEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),sequence:seq?{expectedHP:seq.remaining[2].hp*maxHP,expectedAlive:seq.remaining[2].alive,actualHP:afterHP,actualAlive:Number(afterHP>0),eligible:executed&&!crit&&!miss,features:seq.features}:null,full:compareDamage({estimate:fullEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),open:compareDamage({estimate:openEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),calculator:rawMetrics,calculatorFailures:rawFailures,cacheStable,calculatorMs:ms,statsCheck:{engineHP:maxHP,formulaHP:referenceStats.hp},targetDamageLines};
+  let evidence;if(captureEvidence){const tracker=new DoublesObservation('p1',dex,{optimizeObservation:true,captureDamageEvidence:true});for(const line of publicLog(battle.log))tracker.ingest(line);evidence=extractHistoricalDamage({view:tracker.snapshot({side:{pokemon:[]}}),dex,ownSets:teams[0],finalizeTail:true});}
+  return {...(captureEvidence?{evidence}:{}),fixture:f.id,seed,move:move.id,attacker:a.species,target:f.b.species,beforeHP,afterHP,maxHP,executed,crit,miss,immune,exclude,log,fullEstimate,openEstimate,legacyEstimate,legacyOpenEstimate,legacyFull:compareDamage({estimate:legacyEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),legacyOpen:compareDamage({estimate:legacyOpenEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),sequence:seq?{expectedHP:seq.remaining[2].hp*maxHP,expectedAlive:seq.remaining[2].alive,actualHP:afterHP,actualAlive:Number(afterHP>0),eligible:executed&&!crit&&!miss,features:seq.features}:null,full:compareDamage({estimate:fullEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),open:compareDamage({estimate:openEstimate,maxHP,beforeHP,afterHP:Math.min(beforeHP,afterHP),eligible}),calculator:rawMetrics,calculatorFailures:rawFailures,cacheStable,calculatorMs:ms,statsCheck:{engineHP:maxHP,formulaHP:referenceStats.hp},targetDamageLines};
  }finally{await stream.writeEnd();}
 }
 export async function auditDamage({samples=16,seed=2027,filter=''}={}){

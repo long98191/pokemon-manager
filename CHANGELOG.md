@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.4.3.1 (shadow historical damage observations)
+- Opt-in event ledger HP fractions, stat stages and hit markers; ordered direct damage extraction with observer health bounds, move/hit context, explicit spread counts and censored KO records. Defer ambiguous mechanics and separate indirect damage.
+- Pinned engine fixture HP containment and held-out live extraction benchmark. No likelihood, investment update, attribute or production changes.
+
 ### Alpha.6.5.4.2.4.5.7 (live competitive benchmark)
 - Opt-in live battle harness submits current Conditional4 or Fixed8 choices against retained pre-Speed and pre-damage controls; four-way balanced held-out schedule, fixed preview, equal ratings and public information, per-match win/latency/coverage report. No production defaults changed.
 
