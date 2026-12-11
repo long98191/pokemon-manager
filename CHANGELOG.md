@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.5.4.3.2.1–3 (historical likelihood corrective cycle)
+- Separate successful spread targets from execution target count; protected/missed spread regression and original 2-3-1 block replay. Resolve public initial registrations including explicitly observed, stone-verified Mega forms; normalize weather, use historical explicit sheets in calculator.
+- Broaden context guards for supported damage modifiers, nontriggered survival effects and HP-sensitive defender abilities, with exact per-HP marginalization and mechanical fixtures. Continue deferring ambiguous context.
+- Exact integer display interval enumeration, guarded absolute-roll reuse over defender HP, observer-scoped evidence table cache. Compare optimized and uncompressed reference for every hypothesis; no production or posterior integration. Full candidate audit by default; truth matching, failure context and readiness targets reported.
+
 ### Alpha.6.5.4.3.2 (benchmark entrypoint correction)
 - Rename the local likelihood audit helper to avoid colliding with the imported team archive audit; preserve fixture and live audit behavior.
 

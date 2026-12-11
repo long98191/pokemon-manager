@@ -1,7 +1,7 @@
 // Shadow-only extraction: candidate observations are not likelihoods.
 import {resolveDamageDependencies} from './doubles-damage-dependencies.mjs';
 import {knowledgeID as id} from './doubles-knowledge.mjs';
-export const DAMAGE_EVIDENCE_REVISION='damage-observation-2';
+export const DAMAGE_EVIDENCE_REVISION='damage-observation-3';
 const ref=x=>{const m=/^(p[12])([ab]): /.exec(x||'');return m?{side:m[1],slot:Number(m[2]==='b')}:null;};
 const key=x=>x?x.side+':'+x.slot:'';
 const at=(ctx,x)=>x?ctx?.board?.[x.side]?.[x.slot]:null;
@@ -29,6 +29,18 @@ function spreadRefs(e){
  if(!xs.length||xs.some(x=>!x))return null;
  const out=xs.map(x=>({side:x[1],slot:Number(x[2]==='b')}));return new Set(out.map(key)).size===out.length?out:null;
 }
+// The protocol [spread] suffix identifies successful targets, not the
+// number of targets used by the engine to apply its spread damage modifier.
+export function spreadExecutionTargets(move,ctx,actor){
+ if(!actor||!ctx?.board)return null;
+ if(!['allAdjacent','allAdjacentFoes'].includes(move.target))return null;
+ const targets=[];for(const [side,ps] of Object.entries(ctx.board))for(let slot=0;slot<ps.length;slot++){
+  const p=ps[slot];if(!p||p.fainted||p.damageContext?.health?.fainted||p.damageContext?.health?.current===0)continue;
+  if(side===actor.side&&(move.target==='allAdjacentFoes'||slot===actor.slot))continue;
+  targets.push({side,slot});
+ }
+ return targets;
+}
 function groupMove(e,dex){
  const move=dex.moves.get(e.args[0]||'');
  return {event:e,move,a:ref(e.actor),target:ref(e.args[1]),spread:spreadRefs(e),isSpread:['allAdjacent','allAdjacentFoes','all','foeSide','allySide'].includes(move.target),called:e.args.slice(1).some(x=>/^\[(from|still|notarget)\]/i.test(x)),damages:[],markers:[],otherHP:0};
@@ -44,9 +56,10 @@ function candidate(g,e,{perspective,ownIllusion}){
  if([attacker,defender].some(p=>p.transformed||p.identityUncertain||flag(p,'transform'))||ownIllusion&&(ar.side===perspective||tr.side===perspective))return reject('identity-uncertain');
  if(ar.side===perspective&&tr.side===perspective)return reject('own-only','excluded');
  if(ar.side===tr.side)return reject('both-hidden-friendly-fire');
- if(g.isSpread){if(!g.spread||!g.spread.some(x=>key(x)===key(tr)))return reject('ambiguous-spread-targets');}
+ const executionTargets=g.isSpread?spreadExecutionTargets(move,g.event.before,ar):null;
+ if(g.isSpread){if(!executionTargets?.length||!executionTargets.some(x=>key(x)===key(tr))||g.spread?.some(x=>!executionTargets.some(y=>key(x)===key(y)))||!(g.spread?.some(x=>key(x)===key(tr))||!g.spread&&executionTargets.length===1&&key(g.target)===key(tr)))return reject('ambiguous-spread-targets');}
  else if(!g.target||key(g.target)!==key(tr))return reject('target-mismatch');
- const relevant=g.markers.filter(m=>!m.side||m.side===tr.side&&m.slot===tr.slot||m.side===ar.side&&m.slot===ar.slot);
+ const relevant=g.markers.filter(m=>{const missed=m.tag==='-miss'?ref(m.args[0]):null;if(missed)return key(missed)===key(tr);return !m.side||m.side===tr.side&&m.slot===tr.slot||m.side===ar.side&&m.slot===ar.slot;});
  if(relevant.some(m=>m.tag==='-crit'))return reject('critical-hit');
  if(relevant.some(m=>['-miss','-immune','-fail','-notarget'].includes(m.tag)))return reject('failed-or-immune');
  if(move.multihit||move.multiaccuracy||g.damages.filter(x=>key(ref(x.actor))===key(tr)&&!x.args.slice(1).some(t=>/^\[from\]/i.test(t))).length!==1||relevant.some(m=>m.tag==='-hitcount'))return reject('multi-hit');
@@ -57,7 +70,7 @@ function candidate(g,e,{perspective,ownIllusion}){
  if(!before||!post||!recorded||post.lo!==recorded.lo||post.hi!==recorded.hi||before.hi<=0||post.lo>before.hi)return reject('missing-or-invalid-health');
  const ko=post.kind==='fainted',lo=Math.max(0,before.lo-post.hi),hi=Math.max(0,before.hi-post.lo);
  if(hi<=0)return reject('nonpositive-hp-loss');
- return {...row,status:'candidate',direction:ar.side===perspective?'outgoing':'incoming',category:move.category,spreadTargets:g.isSpread?g.spread.length:1,health:{before,after:post},loss:{lo,hi},rawDamage:{lo,hi:ko?null:hi,censored:ko},dependency,context:{moveStart:g.event.before,preHit:e.before,helpingHand:g.helpingHand,historyUnsafe:g.historyUnsafe,markers:g.markers.map(m=>({tag:m.tag,actor:m.actor,args:m.args,sequence:m.sequence}))},otherHPChanges:g.otherHP};
+ return {...row,status:'candidate',direction:ar.side===perspective?'outgoing':'incoming',category:move.category,spreadTargets:g.isSpread?executionTargets.length:1,successfulSpreadTargets:g.isSpread?(g.spread?.length??1):1,health:{before,after:post},loss:{lo,hi},rawDamage:{lo,hi:ko?null:hi,censored:ko},dependency,context:{moveStart:g.event.before,preHit:e.before,helpingHand:g.helpingHand,historyUnsafe:g.historyUnsafe,markers:g.markers.map(m=>({tag:m.tag,actor:m.actor,args:m.args,sequence:m.sequence}))},otherHPChanges:g.otherHP};
 }
 export function extractHistoricalDamage({view,dex,ownSets=[],finalizeTail=false}){
  const perspective=view.perspective,events=view.battleEvents||[],rows=[],counts={},moveCounts={},ownIllusion=ownSets.some(s=>id(s.ability)==='illusion');let group=null,tailDamage=0,previous=0,historyUnsafe=false;const helping=new Set();
