@@ -22,12 +22,12 @@ const unit=[{sp:null,probability:1}];
 const withSP=(p,sp)=>{if(!sp)return p;const {inferredStats,inferredMaxHP,...publicState}=p;return {...publicState,sheet:{...p.sheet,sp}};};
 // Shared by decisions within one replay match; no battle-state damage
 // results survive the turn. Projection cache uses immutable prior identity.
-export function createProjectionStore(){
+export function createProjectionStore({optimized=true}={}){
  const cache=new WeakMap(),metrics={hits:0,misses:0,buildMs:0};
  function get(d,keys,budget){
   const t=performance.now(),k=keys.slice().sort().join(',')+':'+budget;let c=cache.get(d);if(!c){c=new Map();cache.set(d,c);}
   if(c.has(k)){metrics.hits++;return c.get(k);}
-  const p=compressProjection(projectInvestment(d,keys),budget);c.set(k,p);metrics.misses++;metrics.buildMs+=performance.now()-t;return p;
+  const p=compressProjection(projectInvestment(d,keys,{optimized}),budget);c.set(k,p);metrics.misses++;metrics.buildMs+=performance.now()-t;return p;
  }
  return {get,metrics,conditional:createConditionalStore()};
 }

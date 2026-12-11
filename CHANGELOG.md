@@ -1,5 +1,9 @@
 # Changelog
 
+### Alpha.6.5.4.2.4.5.7 (final performance and regression benchmark)
+- Cumulative fixed8 reference/optimized replay plus production damage and conditional4 paired controls. Observation-inclusive timing, history scaling, first/later and long-battle summaries, CPU and sampled process memory/cache telemetry.
+- Separate correctness and integration-review gates, distributed multi-rating replay audits, distinct public-request exact marginal accuracy checks, retained divergence diagnostics. Production defaults unchanged.
+
 ### Alpha.6.5.4.2.4.5.6 (shadow observation pipeline)
 - Detached deeply frozen public event records, shallow historical arrays and isolated current board snapshots; incremental slot-based last-move and charge summaries with legacy replay fallback.
 - Dual side-visible observation replay compares snapshots and summary semantics at every request; report ingestion/snapshot/attachment/legal-action timing, historical record clone counts, log scans and observation-inclusive turn latency with paired chooser audits. Production observation and competitive policy defaults unchanged.

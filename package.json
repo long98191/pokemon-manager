@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server.mjs",
     "demo": "node server.mjs --demo",
-    "test": "node --test test/career.test.mjs test/battle-infrastructure.test.mjs test/team-builder.test.mjs test/battle-presentation.test.mjs test/ai-utility.test.mjs test/doubles.test.mjs test/battler-attributes.test.mjs test/doubles-alpha5.test.mjs test/doubles-alpha6.test.mjs test/doubles-alpha62.test.mjs test/champteams-static.test.mjs test/own-team-preview.test.mjs test/opponent-aware-preview.test.mjs test/preview-competition.test.mjs test/attribute-benchmark.test.mjs test/observation-foundation.test.mjs test/doubles-speed.test.mjs test/doubles-speed-evidence.test.mjs test/doubles-speed-priors.test.mjs test/doubles-speed-action.test.mjs test/doubles-move-execution.test.mjs test/damage-audit.test.mjs test/doubles-build-priors.test.mjs test/doubles-build-conditioning.test.mjs test/doubles-build-damage.test.mjs test/doubles-build-damage-optimized.test.mjs test/doubles-build-damage-calibrated.test.mjs",
+    "test": "node --test test/career.test.mjs test/battle-infrastructure.test.mjs test/team-builder.test.mjs test/battle-presentation.test.mjs test/ai-utility.test.mjs test/doubles.test.mjs test/battler-attributes.test.mjs test/doubles-alpha5.test.mjs test/doubles-alpha6.test.mjs test/doubles-alpha62.test.mjs test/champteams-static.test.mjs test/own-team-preview.test.mjs test/opponent-aware-preview.test.mjs test/preview-competition.test.mjs test/attribute-benchmark.test.mjs test/observation-foundation.test.mjs test/doubles-speed.test.mjs test/doubles-speed-evidence.test.mjs test/doubles-speed-priors.test.mjs test/doubles-speed-action.test.mjs test/doubles-move-execution.test.mjs test/damage-audit.test.mjs test/doubles-build-priors.test.mjs test/doubles-build-conditioning.test.mjs test/doubles-build-damage.test.mjs test/doubles-build-damage-optimized.test.mjs test/doubles-build-damage-calibrated.test.mjs test/final-performance-gates.test.mjs",
     "test:showdown": "node --test test/showdown.integration.mjs test/ai.integration.mjs test/champions.integration.mjs test/speed-brackets.integration.mjs test/speed-benchmark-import.integration.mjs test/speed-action-calibration.integration.mjs test/damage-audit.integration.mjs test/doubles-build-damage.integration.mjs",
     "benchmark:ai": "node scripts/benchmark-ai.mjs",
     "singles": "node server.mjs --singles",
@@ -50,7 +50,9 @@
     "benchmark:sequence-performance": "node scripts/benchmark-sequence-performance.mjs",
     "test:sequence-performance": "node --test test/doubles-alpha62.test.mjs test/doubles-speed-action.test.mjs",
     "test:observation-performance": "node --test test/observation-foundation.test.mjs test/doubles-move-execution.test.mjs test/doubles-speed-evidence.test.mjs",
-    "benchmark:observation-performance": "node scripts/benchmark-observation-performance.mjs"
+    "benchmark:observation-performance": "node scripts/benchmark-observation-performance.mjs",
+    "benchmark:final-performance": "node scripts/benchmark-final-performance.mjs",
+    "test:final-performance": "node --test test/final-performance-gates.test.mjs"
   },
   "dependencies": {
     "@pkmn/sim": "0.11.0",
