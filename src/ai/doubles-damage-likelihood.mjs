@@ -6,7 +6,7 @@ import {weightedDamage} from './damage-distribution.mjs';
 import {STAT_KEYS,legalInvestment} from './doubles-build-priors.mjs';
 import {findRegisteredForm,originForms} from '../battle/form-identity.mjs';
 import {canFactorHP} from './doubles-build-damage-optimized.mjs';
-export const DAMAGE_LIKELIHOOD_REVISION='damage-likelihood-4.1';
+export const DAMAGE_LIKELIHOOD_REVISION='damage-likelihood-4.2';
 const at=(ctx,x)=>ctx?.board?.[x.side]?.[x.slot];
 const sum=xs=>xs.reduce((a,b)=>a+b,0);
 const flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&v);
@@ -112,6 +112,11 @@ export function prepareDamageLikelihood({row,perspective,dex,ownSets,opponentShe
  if([pa,pb].some(p=>p.damageContext.level!==50))return defer('unsupported-level');
  const dependency=resolveDamageDependencies(move,a,b);
  if(!dependency.axes)return defer(dependency.reason);
+ // The legacy compatibility path is exact for ordinary special attacks
+ // against an unboosted SpD stat without other defensive stat modifiers.
+ // Do not extend a verified single modifier to compound mechanics.
+ const vest=id(b.revealedItem)==='assaultvest'&&dependency.axes.defender.includes('spd');
+ if(vest&&(dependency.kind!=='ordinary'||move.category!=='Special'||(b.boosts.spd||0)!==0||id(start.field.weather)==='sandstorm'&&b.types.includes('Rock')||!['pressure','stormdrain','stickyhold','sandforce','naturalcure','unaware','roughskin','intimidate','clearbody','innerfocus','keeneye','overgrow','blaze','torrent','swarm','levitate','sturdy','multiscale','shadowshield','cursedbody','frisk','oblivious','regenerator','shellarmor','battlearmor','soundproof','waterabsorb','voltabsorb','flashfire','immunity','own tempo'.replace(' ','')].includes(id(b.revealedAbility))))return defer('unverified-assault-vest-context');
  // Explicitly supported dynamic cases only. Native calculator must still
  // pass fixture truth validation before any posterior may consume these.
  const dynamicHP=['eruption','waterspout','dragonenergy'].includes(move.id);
@@ -134,7 +139,7 @@ export function prepareDamageLikelihood({row,perspective,dex,ownSets,opponentShe
  const order=sideOrder(perspective),ctx={...start.field,weather:weatherNames[id(start.field.weather)]||null,sideConditions:order.map(s=>start.sideConditions[s]||{}),spreadTargets:row.spreadTargets,helpingHand:row.context.helpingHand?1:0};
  // Both reconstructed participants carry explicit SP sheets. Passing no own
  // sets prevents the shared calculator from rematching a historical nickname.
- const raw=estimator({field:ctx,ownSideConditions:ctx.sideConditions[0],opponent:{sideConditions:ctx.sideConditions[1]}},[],3,false,false,{pipeline:true});
+ const raw=estimator({field:ctx,ownSideConditions:ctx.sideConditions[0],opponent:{sideConditions:ctx.sideConditions[1]}},[],3,false,false,{pipeline:true,historicalAssaultVest:vest});
  const rollCache=new Map(),reuse={factored:0,rollCacheHits:0,rollCacheMisses:0},needsDefenderHP=defenderHPAbilities.has(id(b.revealedAbility));
  function evaluate(sp){
   if(!legalInvestment(sp))throw Error('Illegal likelihood investment');

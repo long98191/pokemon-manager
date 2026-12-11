@@ -25,8 +25,32 @@ function mon(p,sets,foe=false){
  const evs=foe?{hp:2,[physical?'atk':'spa']:32,spe:32}:set.evs||{};
  return new Pokemon(gen,p.species,{level:50,evs,nature:set.nature||(physical?'Jolly':'Timid'),ability:dex.abilities.get(p.ability||p.revealedAbility||set.ability||species.abilities[0]).name,item:p.itemRemoved?'':dex.items.get(foe?p.revealedItem||'':p.item||'').name||'',boosts:p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.round((species.baseStats.hp+75+(evs.hp||0))*hp(p))),overrides:{baseStats:species.baseStats,types:p.types||species.types}});
 }
+// The pinned Gen 0 calculator predates some item mechanics. Historical
+// likelihood may opt into a narrowly scoped Assault Vest compatibility path.
+// Determine native support independently of any observed HP or hidden build.
+let avMode;
+function vestDefenseClone(p){
+ const clone=p.clone.bind(p);
+ p.clone=()=>{const q=clone(),value=Math.floor(q.rawStats.spd*3/2);
+  q.item=undefined;q.rawStats.spd=value;q.stats.spd=value;q.boosts.spd=0;return q;};
+}
+export function historicalAssaultVestMode(){
+ if(avMode)return avMode;
+ const pokemon=(species,extra={})=>{const s=dex.species.get(species);return new Pokemon(gen,species,{level:50,nature:'Serious',ability:'Pressure',overrides:{baseStats:s.baseStats,types:s.types},...extra});};
+ const a=pokemon('Gardevoir',{evs:{spa:32},nature:'Modest'}),matches=[];
+ for(const n of [0,17,32]){
+  const opts={evs:{hp:2,spd:n},nature:'Calm'},plain=pokemon('Gastrodon',opts),native=pokemon('Gastrodon',{...opts,item:'Assault Vest'}),patched=pokemon('Gastrodon',opts);
+  vestDefenseClone(patched);
+  const rolls=b=>JSON.stringify(calculate(gen,a,b,new Move(gen,'Psychic'),new Field({gameType:'Doubles'})).damage);
+  const p=rolls(plain),v=rolls(native),c=rolls(patched);
+  if(p===c)continue;
+  matches.push(v===c?'native':v===p?'compatibility':'unsupported');
+ }
+ avMode=matches.length>=2&&matches.every(x=>x===matches[0])?matches[0]:'unsupported';
+ return avMode;
+}
 // Offline audit uses the exact production estimator, not a duplicate formula.
-export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDamage=false,{pipeline=false}={}){
+export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDamage=false,{pipeline=false,historicalAssaultVest=false}={}){
  const dynamic=enhanced>=2,corrected=enhanced===3,modern=corrected&&!legacyDamage,failures=[];
  // Resolve exactly the inputs consumed by the calculator. The compact key
  // omits observation history, inferred-stat metadata and cosmetic identity.
@@ -52,6 +76,10 @@ export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDam
  let d;try{
  const a=makeMon(p,foe,ai),b=makeMon(q,enhanced?(foe?ally:!ally):!foe&&!ally,bi),f=new Field(fi||fieldInput(foe,ally,context));
  if(modern){
+ if(historicalAssaultVest&&ID(effectiveItem(q))==='assaultvest'){
+  const mode=historicalAssaultVestMode();if(mode==='unsupported')throw Error('Unverified pinned Assault Vest modifier');
+  if(mode==='compatibility')vestDefenseClone(b);
+ }
  const {rows,accuracy}=correctedDamage({gen,calculate:(...args)=>{calcInvocations++;return calculate(...args);},Move,a,b,m,field:f,context,pipeline:compactEnabled,itemSuppression:suppression(p,context)});
  const maxHP=b.maxHP(),rolls=rows.map(x=>x.damage/maxHP),weights=rows.map(x=>x.weight),total=weights.reduce((n,x)=>n+x,0);
  d={damage:rows.reduce((s,x)=>s+x.damage/maxHP*x.weight,0)/total*accuracy,ko:rows.reduce((s,x)=>s+(x.damage/maxHP>=hp(q)?x.weight:0),0)/total*accuracy,rolls,weights,accuracy,maxHP,helpingHandApplied:context.helpingHand===1};
@@ -63,7 +91,7 @@ export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDam
  }catch(error){fallbacks++;if(corrected&&failures.length<8)failures.push({message:String(error?.message||error),move:m.id,attacker:p,defender:q,field:context});const mult=(q.types||dex.species.get(q.species).types).reduce((s,t)=>s*(dex.getImmunity(m.type,t)?2**dex.getEffectiveness(m.type,t):0),1);d={damage:(m.basePower||0)/250*mult,ko:0};}
  if(captureDamage&&damageSamples.length<32&&Array.isArray(d.rolls))damageSamples.push({attacker:p.species,defender:q.species,move:m.id,remaining:hp(q),damage:d});
  cache.set(key,d);return d;
- }return {damage,metrics:()=>({calls,fallbacks,hits,calcInvocations,keyBytes,keyRequests}),failures,damageSamples,...(pipeline&&modern?{mechanicalKey}:{})};
+ }return {damage,metrics:()=>({calls,fallbacks,hits,calcInvocations,keyBytes,keyRequests,...(historicalAssaultVest?{assaultVestMode:historicalAssaultVestMode()}: {})}),failures,damageSamples,...(pipeline&&modern?{mechanicalKey}:{})};
 }
 const isProtect=p=>['protect','detect','spikyshield','kingsshield','banefulbunker'].includes(ID(p?.move));
 function individual(a,view,est,sets=null,execution=null){

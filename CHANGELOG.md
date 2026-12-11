@@ -1,5 +1,8 @@
 # Changelog
 
+### Alpha.6.5.4.3.2.3 (Assault Vest compatibility)
+- The corrected fixture exposes an actual calculator likelihood discrepancy. Probe pinned native Assault Vest support against independent 1.5x unboosted SpD stat modification, apply compatibility only when the modifier is absent, and defer uncertified compound defensive contexts. Shadow-only, no default estimator behavior change. Require two-perspective true-SP retention and exact reference parity; record probe mode and failure diagnostics.
+
 ### Alpha.6.5.4.3.2.3 (fixture targeting correction)
 - Derive move choice target locations for every fixture slot, including opposing damaging moves. Water Gun requires an explicit opposing target in doubles. Fail immediately on rejected commands or empty turn logs; preserve two-observer Assault Vest validation.
 
