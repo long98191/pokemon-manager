@@ -1,8 +1,8 @@
 // Shadow-only, public historical Speed evidence. Constraints are on investment
 // and Nature, not on the effective stat of a temporary battle form.
-import {knowledgeID as id} from './doubles-knowledge.mjs';
-import {findRegisteredForm} from '../battle/form-identity.mjs';
-import {buildSpeedDistribution,rebaseSpeedDistribution,speedModifierContext,effectiveSpeed,aggregateSpeed,observeSpeedBoard,compareSpeedDistributions} from './doubles-speed.mjs';
+import {knowledgeID as id} from '../doubles-knowledge.mjs';
+import {findRegisteredForm} from '../../battle/form-identity.mjs';
+import {buildSpeedDistribution,rebaseSpeedDistribution,speedModifierContext,effectiveSpeed,aggregateSpeed,observeSpeedBoard,compareSpeedDistributions} from '../doubles-speed.mjs';
 export const SPEED_EVIDENCE_REVISION='speed-evidence-1';
 const sides=['p1','p2'],key=(side,p)=>side+':'+p.id,investment=c=>c.nature+':'+c.sp;
 const flag=(o,k)=>Object.entries(o||{}).some(([n,v])=>id(n)===k&&!!v);

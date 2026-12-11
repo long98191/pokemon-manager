@@ -1,5 +1,5 @@
-import {effectiveItem,effectiveAbility,megaForm,speedEstimate,inferredSpread,championsStats} from './doubles-knowledge.mjs';
-import {alpha5Config,alpha5Weights,resolveAlpha6Tuning} from './doubles-tuning.mjs';
+import {effectiveItem,effectiveAbility,megaForm,speedEstimate,inferredSpread,championsStats} from '../doubles-knowledge.mjs';
+import {alpha5Config,alpha5Weights,resolveAlpha6Tuning} from '../doubles-tuning.mjs';
 import {clamp01,isLive,monHP,moveID,protection,spreadMove,simulateSequence} from './doubles-alpha6-sequence.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);

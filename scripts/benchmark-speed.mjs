@@ -16,7 +16,7 @@ import {rankOpponentAwarePreview,chooseOpponentAwarePreview} from '../src/ai/opp
 import {observeSpeedBoard,describeSpeedKnowledge,SPEED_REVISION} from '../src/ai/doubles-speed.mjs';
 import {createHistoricalSpeedEngine,SPEED_EVIDENCE_REVISION} from '../src/ai/doubles-speed-evidence.mjs';
 import {observeHistoricalSpeed as observeV22} from '../src/ai/doubles-speed-evidence-v2.2.mjs';
-import {observeHistoricalSpeed as observeV1} from '../src/ai/doubles-speed-evidence-v1.mjs';
+import {observeHistoricalSpeed as observeV1} from '../src/ai/baselines/doubles-speed-evidence-v1.mjs';
 import {BRACKET_SOURCE} from '../src/ai/doubles-speed-brackets.mjs';
 import {findRegisteredForm} from '../src/battle/form-identity.mjs';
 import {PRIOR_REVISION,PRIOR_LAYERS,excludeEvaluationTeams,createSpeedPriorModel,reweightSpeedBoard} from '../src/ai/doubles-speed-priors.mjs';

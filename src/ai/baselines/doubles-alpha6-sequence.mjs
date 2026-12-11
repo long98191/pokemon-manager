@@ -1,5 +1,5 @@
 // Alpha.6 expected-state extensions; Showdown remains authoritative.
-import {effectiveItem,effectiveAbility,weatherForAbility} from './doubles-knowledge.mjs';
+import {effectiveItem,effectiveAbility,weatherForAbility} from '../doubles-knowledge.mjs';
 export const clamp01=x=>Math.max(0,Math.min(1,x));
 export const isLive=p=>!!p&&!p.fainted&&(p.hp??100)>0;
 export const monHP=p=>isLive(p)?clamp01((p.hp??100)/100):0;

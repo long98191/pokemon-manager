@@ -1,4 +1,4 @@
-import {decisionConfig,normalizeBattlerProfile} from './battler-profile.mjs';
+import {decisionConfig,normalizeBattlerProfile} from '../battler-profile.mjs';
 import {fraction,scoreAttributeFeatures,rankAttributeRows,weightedResponses,speedEstimate,actsBefore} from './doubles-attribute-evaluation.mjs';
 const id=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const live=p=>!!p&&!p.fainted&&(p.hp??100)>0;

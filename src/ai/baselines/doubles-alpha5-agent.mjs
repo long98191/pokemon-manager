@@ -1,5 +1,5 @@
-import {alpha5Config,alpha5Weights} from './doubles-tuning.mjs';
-import {clamp01,isLive,monHP,moveID,protection,spreadMove,simulateSequence} from './doubles-sequence.mjs';
+import {alpha5Config,alpha5Weights} from '../doubles-tuning.mjs';
+import {clamp01,isLive,monHP,moveID,protection,spreadMove,simulateSequence} from '../doubles-sequence.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
 const boosting=new Set(['swordsdance','dragondance','nastyplot','calmmind','bulkup','quiverdance','agility','shellsmash']);
