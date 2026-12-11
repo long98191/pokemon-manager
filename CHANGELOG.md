@@ -1,5 +1,8 @@
 # Changelog
 
+### Alpha.6.5.4.3.2 (fixture correction)
+- Derive spread-move choice syntax and calculator spread context from Dex target metadata. The Eruption fixture previously submitted a single-target location for a spread move. Require Eruption execution and true-SP likelihood coverage from both observers; report extraction and reconstruction rejection reasons on failure.
+
 ### Alpha.6.5.4.3.2 (shadow damage likelihood)
 - Mechanics-based fixed-power dependency resolver; explicit dynamic/alternate stat rules and conservative unknown damage-hook deferral. No benchmark-name whitelist.
 - Exact integer HP/roll likelihood for projected SP hypotheses, observer-specific registration and historical state, Helping Hand, KO censoring, conditional-on-hit likelihood. Unsupported context remains deferred; no posterior update.

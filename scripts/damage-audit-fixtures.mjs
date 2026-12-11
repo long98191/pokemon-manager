@@ -64,7 +64,10 @@ export async function runDamageFixture(f,seed,{captureEvidence=false,captureLike
   if(f.targetHP){target.hp=Math.max(1,Math.round(target.maxhp*f.targetHP/100));if(captureLikelihood)battle.add('-sethp',target,target.getHealth);}
   const beforeHP=target.hp,maxHP=target.maxhp,move=dex.moves.get(a.moves[0]);
   assertFixture(move.exists,'missing move '+a.moves[0]);
-  const context={weather:f.weather||null,conditions:{},...(f.spread?{spreadTargets:move.target==='allAdjacent'?3:2}: {})},side=f.screen==='reflect'?{Reflect:1}:f.screen==='lightscreen'?{'Light Screen':1}:{};
+  // Spread moves cannot be submitted with a single-target location. Derive
+  // this from the actual move, including new fixtures with no spread flag.
+  const spread=['allAdjacent','allAdjacentFoes'].includes(move.target);
+  const context={weather:f.weather||null,conditions:{},...(spread?{spreadTargets:move.target==='allAdjacent'?3:2}: {})},side=f.screen==='reflect'?{Reflect:1}:f.screen==='lightscreen'?{'Light Screen':1}:{};
   const view={field:context,ownSideConditions:{},opponent:{sideConditions:side}};
   const own=mon(attacker,a),full=mon(target,f.b,publicSheet([f.b],'full')[0]),open=mon(target,f.b,publicSheet([f.b],'open')[0]);
   // Explicitly do not leak actual stats into ordinary open-sheet estimator.
@@ -76,7 +79,7 @@ export async function runDamageFixture(f,seed,{captureEvidence=false,captureLike
   const seq=f.survival||f.help?simulateSequence({board:[[own,mon(battle.sides[0].active[1],ally)],[full,null]],events:[...(f.help?[{side:0,slot:1,kind:'helpinghand',priority:5,move:'helpinghand'}]:[]),{side:0,slot:0,kind:'attack',move:move.id,targets:[{side:1,slot:0}]}],config:{precision:1},damageCorrections:true,field:context,sideConditions:[{},side],speed:p=>p?.stats?.spe||0,damage:(p,q,event,targetSide,ctx)=>e.damage(p,q,move,false,false,ctx)}):null;
   const cacheStable=repeat===fullEstimate;
   const from=battle.log.length;
-  await stream.write('>p1 move 1'+(f.spread?'':' 1')+', move 1'+(f.help?' -1':'')+'\n>p2 move 1, move 1');
+  await stream.write('>p1 move 1'+(spread?'':' 1')+', move 1'+(f.help?' -1':'')+'\n>p2 move 1, move 1');
   const log=publicLog(battle.log.slice(from)),afterHP=target.hp;
   const executed=log.some(l=>l.startsWith('|move|p1a:')&&l.split('|')[3]===move.name);
   const crit=log.some(l=>l.startsWith('|-crit|p2a:')),miss=log.some(l=>l.startsWith('|-miss|p1a:')),immune=log.some(l=>l.startsWith('|-immune|p2a:'));
