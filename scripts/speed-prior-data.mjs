@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {championsDex as dex,championsValidator,ChampionsTeams} from '../src/teams/champions-engine.mjs';
 import {auditLadderSpreads} from '../src/ai/doubles-speed-ladder.mjs';
-import {auditLadderSpreads as auditPartialV4} from '../src/ai/doubles-speed-ladder-v4.mjs';
+import {auditLadderSpreads as auditPartialV4} from '../src/ai/baselines/doubles-speed-ladder-v4.mjs';
 import {auditReplicaTeams,buildPriorDatabase} from '../src/ai/doubles-speed-priors.mjs';
 export const sourceURL=new URL('../data/competitive/reg-ma/replica-teams.json',import.meta.url);
 export const replicaTeams=JSON.parse(readFileSync(sourceURL,'utf8'));

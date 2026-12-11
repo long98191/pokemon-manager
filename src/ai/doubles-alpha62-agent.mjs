@@ -1,6 +1,6 @@
 import {observedLastMoves} from '../battle/doubles-log-summary.mjs';
 import {observedChargePreparations,moveExecution,chargeEffect,weatherActive,immediateFraction,preliminaryAttack,isChargingMove} from './doubles-move-execution.mjs';
-import {buildActionSpeedContext as buildV42,actionSpeedScenarios as scenariosV42} from './doubles-speed-action-v42.mjs';
+import {buildActionSpeedContext as buildV42,actionSpeedScenarios as scenariosV42} from './baselines/doubles-speed-action-v42.mjs';
 import {buildActionSpeedContext,actionSpeedScenarios} from './doubles-speed-action.mjs';
 import {targetOf,reserveCandidates,fakeOutEligible,estimatedPP,supportEffect,canTaunt} from './doubles-effectiveness.mjs';
 import {effectiveItem,effectiveAbility,megaForm,speedEstimate,opponentSequenceStats,weatherForAbility} from './doubles-knowledge.mjs';

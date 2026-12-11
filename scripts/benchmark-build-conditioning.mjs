@@ -5,7 +5,7 @@ import {groupedFolds,excludeEvaluationTeams,publicBuildKey,publicBuild,createSpe
 import {inferredSpread,championsStats,publicSheet} from '../src/ai/doubles-knowledge.mjs';
 import {STAT_KEYS,buildJointPriorDatabase,getJointPrior,legalInvestment} from '../src/ai/doubles-build-priors.mjs';
 import {CONDITIONING_REVISION,CONDITIONING_LAYERS,createBuildConditioningModel,conditionedProbability,conditionedMarginals,investmentKey} from '../src/ai/doubles-build-conditioning.mjs';
-const o={out:'alpha65422-priors.json',folds:5,'max-folds':5,'eye-limit':24,width:4,'smooth-mass':.35,'fallback-per-species':3};
+const o={out:'reports/alpha65422-priors.json',folds:5,'max-folds':5,'eye-limit':24,width:4,'smooth-mass':.35,'fallback-per-species':3};
 for(let i=2;i<process.argv.length;i+=2){const k=process.argv[i].slice(2),v=process.argv[i+1];if(!process.argv[i].startsWith('--')||!Object.hasOwn(o,k)||v==null)throw Error('Invalid option '+process.argv[i]);o[k]=typeof o[k]==='number'?Number(v):v;}
 if(!Number.isInteger(o.folds)||o.folds<2||o.folds>10||!Number.isInteger(o['max-folds'])||o['max-folds']<1||!Number.isInteger(o['eye-limit'])||o['eye-limit']<0||!Number.isInteger(o.width)||o.width<1||o.width>8||!Number.isFinite(o['smooth-mass'])||o['smooth-mass']<0||o['smooth-mass']>=1||!Number.isInteger(o['fallback-per-species'])||o['fallback-per-species']<0)throw Error('Invalid options');
 const sum=a=>a.reduce((n,x)=>n+x,0),mean=a=>a.length?sum(a)/a.length:null,started=performance.now();

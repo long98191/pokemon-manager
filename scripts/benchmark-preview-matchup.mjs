@@ -5,7 +5,7 @@ import {rankOwnTeam} from '../src/ai/own-team-preview.mjs';
 import {publicPreviewRoster} from '../src/ai/opponent-team-profile.mjs';
 import {publicSheet} from '../src/ai/doubles-knowledge.mjs';
 import {rankOpponentAwarePreview,chooseOpponentAwarePreview,OPPONENT_PREVIEW_REVISION,blendPreviewRows,clearOpponentPreviewCaches} from '../src/ai/opponent-aware-preview.mjs';
-const argv=process.argv.slice(2);let full=false,out='alpha64211-preview-matchup.json',coldMatches=300;const seen=new Set();
+const argv=process.argv.slice(2);let full=false,out='reports/alpha64211-preview-matchup.json',coldMatches=300;const seen=new Set();
 for(let i=0;i<argv.length;i++){const k=argv[i];if(seen.has(k))throw Error('Repeated option '+k);seen.add(k);
  if(k==='--full')full=true;else if(k==='--out'&&argv[i+1]&&!argv[i+1].startsWith('--'))out=argv[++i];
  else if(k==='--cold-matches'&&/^\d+$/.test(argv[i+1]||''))coldMatches=Number(argv[++i]);

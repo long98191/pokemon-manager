@@ -5,7 +5,7 @@ import {audit,legalSpecies,ladderArchive,ladder,databaseFor} from './speed-prior
 import {groupedFolds,excludeEvaluationTeams,publicBuildKey,publicBuild} from '../src/ai/doubles-speed-priors.mjs';
 import {inferredSpread,championsStats,publicSheet} from '../src/ai/doubles-knowledge.mjs';
 import {BUILD_PRIOR_REVISION,STAT_KEYS,LEGAL_VECTOR_COUNT,buildJointPriorDatabase,getJointPrior,marginal,jointProbability,legalInvestment} from '../src/ai/doubles-build-priors.mjs';
-const o={out:'alpha65421-build-priors.json',folds:5,'max-folds':5,'eye-limit':24};
+const o={out:'reports/alpha65421-build-priors.json',folds:5,'max-folds':5,'eye-limit':24};
 for(let i=2;i<process.argv.length;i+=2){const k=process.argv[i].slice(2),v=process.argv[i+1];if(!process.argv[i].startsWith('--')||!Object.hasOwn(o,k)||v==null)throw Error('Invalid option '+process.argv[i]);o[k]=typeof o[k]==='number'?Number(v):v;}
 if(!Number.isInteger(o.folds)||o.folds<2||o.folds>10||!Number.isInteger(o['max-folds'])||o['max-folds']<1||!Number.isInteger(o['eye-limit'])||o['eye-limit']<0)throw Error('Invalid options');
 const sum=a=>a.reduce((n,x)=>n+x,0),mean=a=>a.length?sum(a)/a.length:null;

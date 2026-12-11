@@ -1,12 +1,12 @@
 // Alpha 6.5.3.4.2: public-only bounded action-order hypotheses.
-import {observeBattleKnowledgeSpeed,knowledgeSpeedConfig} from './doubles-speed-cognition.mjs';
-import {buildSpeedDistribution,speedModifierContext,speedModifierSignature,effectiveSpeed} from './doubles-speed.mjs';
-import {solveSpeedConstraints} from './doubles-speed-evidence.mjs';
-import {findRegisteredForm} from '../battle/form-identity.mjs';
-import {createSpeedPriorModel,buildPriorDatabase,auditReplicaTeams} from './doubles-speed-priors.mjs';
-import {auditLadderSpreads} from './doubles-speed-ladder.mjs';
+import {observeBattleKnowledgeSpeed,knowledgeSpeedConfig} from '../doubles-speed-cognition.mjs';
+import {buildSpeedDistribution,speedModifierContext,speedModifierSignature,effectiveSpeed} from '../doubles-speed.mjs';
+import {solveSpeedConstraints} from '../doubles-speed-evidence.mjs';
+import {findRegisteredForm} from '../../battle/form-identity.mjs';
+import {createSpeedPriorModel,buildPriorDatabase,auditReplicaTeams} from '../doubles-speed-priors.mjs';
+import {auditLadderSpreads} from '../doubles-speed-ladder.mjs';
 import {readFileSync} from 'node:fs';
-import {championsValidator,ChampionsTeams} from '../teams/champions-engine.mjs';
+import {championsValidator,ChampionsTeams} from '../../teams/champions-engine.mjs';
 export const ACTION_SPEED_REVISION='action-speed-1';
 const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const identity=p=>p?.observationId||p?.id;
@@ -17,7 +17,7 @@ const normalize=x=>{const total=sum(x);return total>0?x.map(r=>({...r,weight:r.w
 const models=new WeakMap();
 export function productionSpeedPrior(dex){
  if(models.has(dex))return models.get(dex);
- const read=name=>JSON.parse(readFileSync(new URL('../../data/competitive/reg-ma/'+name,import.meta.url),'utf8'));
+ const read=name=>JSON.parse(readFileSync(new URL('../../../data/competitive/reg-ma/'+name,import.meta.url),'utf8'));
  const audit=auditReplicaTeams({dex,teams:read('replica-teams.json'),validateTeam:sets=>championsValidator.validateTeam(ChampionsTeams.import(ChampionsTeams.export(sets).replace(/^Stat Points:/gm,'EVs:')))});
  if(!audit.accepted.length)throw Error('No legal production Speed prior teams');
  const legalSpecies=dex.species.all().filter(s=>s.exists&&Number.isFinite(s.baseStats?.spe)&&!championsValidator.checkSpecies({species:s.name,ability:s.abilities?.[0],item:'',moves:[]},s,s,{}));

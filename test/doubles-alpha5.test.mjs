@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {alpha5Config,alpha5Weights,resolveDoublesTuning} from '../src/ai/doubles-tuning.mjs';
 import {simulateSequence,observeProgress,hitOutcome} from '../src/ai/doubles-sequence.mjs';
 import {parseDoublesArgs} from '../src/ai/benchmark-options.mjs';
-import {selectBeam,jointScenarios,legalThreatMoves,chooseAlpha5} from '../src/ai/doubles-alpha5-agent.mjs';
+import {selectBeam,jointScenarios,legalThreatMoves,chooseAlpha5} from '../src/ai/baselines/doubles-alpha5-agent.mjs';
 const keys=['damageCalculation','battleKnowledge','prediction','switching','teamSelection','tacticalCoordination'];
 const profile=n=>({battling:Object.fromEntries(keys.map(k=>[k,n])),personality:{}});
 const config=alpha5Config(profile(20));

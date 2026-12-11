@@ -7,7 +7,7 @@ import {buildJointPriorDatabase,disclosedInvestment} from '../src/ai/doubles-bui
 import {createBuildConditioningModel} from '../src/ai/doubles-build-conditioning.mjs';
 import {estimator} from '../src/ai/doubles-agent.mjs';
 import {BUILD_DAMAGE_REVISION,damageDependencies,createDamageReference,compareDistributions,koAt} from '../src/ai/doubles-build-damage.mjs';
-const o={out:'alpha65423-damage.json',folds:5,'max-folds':5,'teams-per-fold':4,'eye-limit':24,'both-hidden-per-fold':1,'masked-per-fold':2,'special-outgoing-per-fold':1};
+const o={out:'reports/alpha65423-damage.json',folds:5,'max-folds':5,'teams-per-fold':4,'eye-limit':24,'both-hidden-per-fold':1,'masked-per-fold':2,'special-outgoing-per-fold':1};
 for(let i=2;i<process.argv.length;i+=2){const k=process.argv[i].slice(2),v=process.argv[i+1];if(!process.argv[i].startsWith('--')||!Object.hasOwn(o,k)||v==null)throw Error('Invalid option '+process.argv[i]);o[k]=typeof o[k]==='number'?Number(v):v;}
 if(!Number.isInteger(o.folds)||o.folds<2||o.folds>10||!Object.keys(o).filter(k=>typeof o[k]==='number').every(k=>Number.isInteger(o[k])&&o[k]>=0)||!o['max-folds']||!o['teams-per-fold'])throw Error('Invalid options');
 const layers=['legacy','joint-v1','smoothed','build','context','speed-reconciled'],sum=a=>a.reduce((n,x)=>n+x,0),mean=a=>a.length?sum(a)/a.length:null,started=performance.now(),rows=[],errors=[],skipped=[],eyes=[],foldReports=[];

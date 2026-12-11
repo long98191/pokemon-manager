@@ -16,19 +16,19 @@ import {rankOpponentAwarePreview,chooseOpponentAwarePreview} from '../src/ai/opp
 import {observeSpeedBoard,describeSpeedKnowledge,SPEED_REVISION} from '../src/ai/doubles-speed.mjs';
 import {createHistoricalSpeedEngine,SPEED_EVIDENCE_REVISION} from '../src/ai/doubles-speed-evidence.mjs';
 import {observeHistoricalSpeed as observeV22} from '../src/ai/doubles-speed-evidence-v2.2.mjs';
-import {observeHistoricalSpeed as observeV1} from '../src/ai/doubles-speed-evidence-v1.mjs';
+import {observeHistoricalSpeed as observeV1} from '../src/ai/baselines/doubles-speed-evidence-v1.mjs';
 import {BRACKET_SOURCE} from '../src/ai/doubles-speed-brackets.mjs';
 import {findRegisteredForm} from '../src/battle/form-identity.mjs';
 import {PRIOR_REVISION,PRIOR_LAYERS,excludeEvaluationTeams,createSpeedPriorModel,reweightSpeedBoard} from '../src/ai/doubles-speed-priors.mjs';
 import {hash,rng} from '../src/util.mjs';
 import {observeBattleKnowledgeSpeed,KNOWLEDGE_RATINGS,knowledgeSpeedConfig,BATTLE_KNOWLEDGE_SPEED_REVISION} from '../src/ai/doubles-speed-cognition.mjs';
-let seeds=2,seed=2027,out='alpha65312-speed.json',verify=false,mode='open',historical=false,compareV1=true,compareV22=false,compareLadder=false,battleKnowledge=false,priors=false,fixtures=false,teamsPerSide=10,sampleSeed=null;
+let seeds=2,seed=2027,out='reports/alpha65312-speed.json',verify=false,mode='open',historical=false,compareV1=true,compareV22=false,compareLadder=false,battleKnowledge=false,priors=false,fixtures=false,teamsPerSide=10,sampleSeed=null;
 for(let i=2;i<process.argv.length;i++){
  const k=process.argv[i];if(k==='--battle-knowledge'){battleKnowledge=true;priors=true;historical=true;continue;}if(k==='--verify-actions'){verify=true;continue;}if(k==='--historical'){historical=true;continue;}if(k==='--priors'){priors=true;historical=true;continue;}if(k==='--compare-ladder'){compareLadder=true;priors=true;historical=true;continue;}if(k==='--no-v1'){compareV1=false;continue;}if(k==='--compare-v22'){compareV22=true;historical=true;continue;}if(k==='--fixtures'){fixtures=true;continue;}const v=process.argv[++i];
  if(k==='--out'&&v)out=v;else if(k==='--seed'&&/^\d+$/.test(v)&&+v<=4294967295)seed=+v;else if(k==='--seeds'&&/^\d+$/.test(v)&&+v>=1&&+v<=100)seeds=+v;else if(k==='--sheet'&&['open','closed','full'].includes(v))mode=v;else if(k==='--teams-per-side'&&/^\d+$/.test(v)&&+v>=1&&+v<=100)teamsPerSide=+v;else if(k==='--sample-seed'&&/^\d+$/.test(v)&&+v<=4294967295)sampleSeed=+v;else throw Error('Invalid option '+k);
 }
-if(historical&&out==='alpha65312-speed.json')out=priors?'alpha6533521-speed.json':'alpha65321-speed.json';
-if(battleKnowledge&&out==='alpha6533521-speed.json')out='alpha65341-knowledge.json';
+if(historical&&out==='reports/alpha65312-speed.json')out=priors?'reports/alpha6533521-speed.json':'reports/alpha65321-speed.json';
+if(battleKnowledge&&out==='reports/alpha6533521-speed.json')out='reports/alpha65341-knowledge.json';
 sampleSeed??=seed;
 const profile=attributeProfile();
 const prepare=prepareSpeedBenchmarkTeam;

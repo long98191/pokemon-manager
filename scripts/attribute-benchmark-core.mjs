@@ -17,7 +17,7 @@ export function parseAttributeArgs(args){
  if(!o.ratings.length||new Set(o.ratings).size!==o.ratings.length||o.ratings.some(n=>!Number.isInteger(n)||n<1||n>20))throw Error('Invalid ratings');
  o.ratings.sort((a,b)=>a-b);for(const [k,min,max] of [['seeds-per-pair',1,5000],['seed',0,4294967295],['workers',1,32],['frozen-per-pair',0,100]]){if(!/^\d+$/.test(String(o[k]))||+o[k]<min||+o[k]>max)throw Error('Invalid --'+k);o[k]=+o[k];}
  o.sheet??='open';if(!['open','closed','full'].includes(o.sheet))throw Error('Invalid sheet');
- o.out??=o.group==='battling'?'alpha652-attributes.json':'alpha652-personality.json';
+ o.out??=o.group==='battling'?'reports/alpha652-attributes.json':'reports/alpha652-personality.json';
  return o;
 }
 export function attributeProfile(group,attribute,rating){

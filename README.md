@@ -12,7 +12,7 @@ Open `preview.html` in a regular desktop browser (download it first). It uses a 
 
 ## Real Pokémon Showdown mode
 
-Install Node.js 20+ (22 LTS recommended). Open a terminal in this folder and run:
+Install Node.js 22 or newer (Node 20 reached end of life in April 2026). Open a terminal in this folder and run:
 
 ```sh
 npm install
@@ -58,6 +58,19 @@ node build-preview.mjs   # rebuild the standalone preview
 - `server.mjs`: local-only HTTP API and JSON saves.
 - `public/`: responsive browser interface.
 - `test/`: unit and integration tests.
+- `reports/`: default output folder for benchmark reports (ignored by git).
+
+### Doubles AI policies
+
+`src/ai/doubles-policies.mjs` is the only list of doubles AI policy names. Each entry says which agent and preview it uses, whether it reads tuning presets and keeps history, whether it sees the open team sheet, and any agent options. The battle session, `chooseDoubles` and the benchmark CLI all read it, so adding a policy means adding one entry.
+
+- **Primary:** `attributes` is the production AI and the default for `POKEMON_DOUBLES_AI` and benchmarks.
+- **Baselines:** older versions and ablations kept for paired comparisons: `attributes-build-point` (the previous primary), `attributes-damage-legacy`, `-speed-legacy`, `-speed-v42`, `-speed-v43`, `-v44-execution`, `-v44-beam`, `-own-only`, `-preview-legacy`, `-v61`, `-v5` and `-v4`. Modules used only by baselines live in `src/ai/baselines/`.
+- **Reference opponents:** `random`, `greedy`, `tactical` and `champteams-static`.
+
+`test/doubles-policies.test.mjs` pins each policy's settings, so a behaviour change has to be a deliberate edit to that table.
+
+CI benchmark jobs are opt-in: run the Game tests workflow manually, or push a commit whose subject starts with `[bench]`, for example `[bench] Tune speed priors`.
 
 ## Verification and limits
 

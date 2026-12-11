@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {publicSheet,attachSheet,championsStats,speedEstimate,megaForm,effectiveItem,tieAdjustedUtility} from '../src/ai/doubles-knowledge.mjs';
-import {simulateSequence} from '../src/ai/doubles-alpha6-sequence.mjs';
+import {simulateSequence} from '../src/ai/baselines/doubles-alpha6-sequence.mjs';
 import {alpha5Config,resolveAlpha6Tuning,resolveDoublesTuning} from '../src/ai/doubles-tuning.mjs';
-import {legalThreatMoves,jointScenarios,chooseAlpha6} from '../src/ai/doubles-alpha6-agent.mjs';
+import {legalThreatMoves,jointScenarios,chooseAlpha6} from '../src/ai/baselines/doubles-alpha6-agent.mjs';
 import {parseDoublesArgs} from '../src/ai/benchmark-options.mjs';
 const baseStats={hp:108,atk:130,def:95,spa:80,spd:85,spe:102};
 const species={garchomp:{id:'garchomp',name:'Garchomp',exists:true,baseStats,types:['Ground','Dragon'],abilities:{0:'Rough Skin'}},charizard:{id:'charizard',name:'Charizard',exists:true,baseStats:{...baseStats,hp:78,spa:109,spe:100},types:['Fire','Flying'],abilities:{0:'Blaze'}},charizardmegay:{id:'charizardmegay',name:'Charizard-Mega-Y',baseSpecies:'Charizard',isMega:true,exists:true,baseStats:{...baseStats,hp:78,spa:159,spe:100},types:['Fire','Flying'],abilities:{0:'Drought'}}};

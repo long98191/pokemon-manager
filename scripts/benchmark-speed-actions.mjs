@@ -5,6 +5,7 @@ import {readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {championsDex as dex} from '../src/teams/champions-engine.mjs';
 import {doublesBattle} from '../src/battle/doubles-session.mjs';
 import {chooseDoubles} from '../src/ai/doubles-agent.mjs';
+import {DOUBLES_POLICIES,doublesPolicy} from '../src/ai/doubles-policies.mjs';
 import {rankOpponentAwarePreview,chooseOpponentAwarePreview} from '../src/ai/opponent-aware-preview.mjs';
 import {publicSheet} from '../src/ai/doubles-knowledge.mjs';
 import {createSpeedPriorModel,excludeEvaluationTeams} from '../src/ai/doubles-speed-priors.mjs';
@@ -14,11 +15,12 @@ import {sampleSpeedTeams,crossSpeedBlocks} from './speed-benchmark-schedule.mjs'
 import {attributeProfile} from './attribute-benchmark-core.mjs';
 import {hash,rng} from '../src/util.mjs';
 import {resolveAlpha6Tuning} from '../src/ai/doubles-tuning.mjs';
-const opts={teams:3,seeds:1,seed:2027,sampleSeed:2029,test:12,control:12,controlPolicy:'attributes-speed-legacy',testPolicy:'attributes',eyes:6,midEyes:6,lateEyes:6,replayOut:'',replayIn:'',referenceReport:'',profileRepeats:0,ablate:0,out:'alpha65344-actions.json'};
+const opts={teams:3,seeds:1,seed:2027,sampleSeed:2029,test:12,control:12,controlPolicy:'attributes-speed-legacy',testPolicy:'attributes',eyes:6,midEyes:6,lateEyes:6,replayOut:'',replayIn:'',referenceReport:'',profileRepeats:0,ablate:0,out:'reports/alpha65344-actions.json'};
 const names={'teams-per-side':'teams','seeds':'seeds','seed':'seed','sample-seed':'sampleSeed','test-bk':'test','control-bk':'control','control-policy':'controlPolicy','test-policy':'testPolicy','replay-out':'replayOut','replay-in':'replayIn','reference-report':'referenceReport','profile-repeats':'profileRepeats','ablate':'ablate','eyes':'eyes','mid-eyes':'midEyes','late-eyes':'lateEyes','out':'out'};
 for(let i=2;i<process.argv.length;i+=2){const k=names[process.argv[i].slice(2)],v=process.argv[i+1];if(!k||v==null)throw Error('Invalid option '+process.argv[i]);opts[k]=typeof opts[k]==='number'?Number(v):v;}
 for(const k of ['teams','seeds','seed','sampleSeed','test','control','eyes','midEyes','lateEyes','profileRepeats','ablate'])if(!Number.isInteger(opts[k])||opts[k]<(['seed','sampleSeed','eyes','midEyes','lateEyes','profileRepeats','ablate'].includes(k)?0:1))throw Error('Invalid '+k);
-const policies=['attributes','attributes-build-point','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam'];if(opts.test>20||opts.control>20||opts.ablate>1||opts.profileRepeats>100||![opts.testPolicy,opts.controlPolicy].every(x=>policies.includes(x)))throw Error('Invalid policy or BK rating');
+// Speed-action replays compare variants of the alpha 6.2 agent that share the opponent-aware preview.
+const policies=DOUBLES_POLICIES.filter(name=>{const p=doublesPolicy(name);return p.agent==='alpha62'&&p.preview==='opponent-aware';});if(opts.test>20||opts.control>20||opts.ablate>1||opts.profileRepeats>100||![opts.testPolicy,opts.controlPolicy].every(x=>policies.includes(x)))throw Error('Invalid policy or BK rating');
 const neutral=attributeProfile(),profile=k=>({...neutral,battling:{...neutral.battling,battleKnowledge:k}}),tuning={...resolveAlpha6Tuning(),noviceNoise:0,eliteNoise:0};
 const eligible=[],excluded=[];
 for(const t of audit.accepted){try{if(t.sets.some(s=>{const f=dex.species.get(s.species);return f.isMega||f.battleOnly||/-mega(?:-|$)/i.test(f.name||'');}))throw Error('battle-only form');eligible.push(prepareSpeedBenchmarkTeam(t));}catch(e){excluded.push({title:t.title,reason:String(e.message||e)});}}

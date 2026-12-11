@@ -7,27 +7,11 @@ saves/
 npm-debug.log*
 .DS_Store
 
-# Generated team-preview benchmark reports
-/alpha*-preview*.json
-/alpha*-personality*.json
-/alpha*-setup*.json
+# Benchmark reports and resumable checkpoints. Scripts write to reports/ by default.
+/reports/*
+!/reports/.gitkeep
+# Older commands in the docs write alpha*.json reports to the repository root.
+/alpha*.json
+/alpha*.json.*
 
-# Resumable competition benchmark checkpoints
-/alpha*-preview*.json.checkpoint.jsonl
-
-# Independent attribute benchmark reports and checkpoints
-/alpha*-attributes*.json
-/alpha*-attributes*.json.checkpoint.jsonl
-/alpha652-*.json
-/alpha652-*.json.checkpoint.jsonl
-
-/alpha6521-observation*.json
-
-/alpha6531-speed*.json
-
-/alpha6532-speed*.json
-
-/alpha65321-speed*.json
-
-/alpha65331-*.json
 /data/competitive/reg-ma/speed-prior-profiles.json

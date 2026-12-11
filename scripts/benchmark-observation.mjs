@@ -8,7 +8,7 @@ import {attributeProfile} from './attribute-benchmark-core.mjs';
 import {publicSheet} from '../src/ai/doubles-knowledge.mjs';
 import {rankOpponentAwarePreview,chooseOpponentAwarePreview} from '../src/ai/opponent-aware-preview.mjs';
 import {hash,rng} from '../src/util.mjs';
-let seeds=2,out='alpha6521-observation.json',seed=2027;for(let i=2;i<process.argv.length;i++){const k=process.argv[i],v=process.argv[++i];if(k==='--out'&&v)out=v;else if(k==='--seeds'&&/^\d+$/.test(v)&&+v>=1&&+v<=100)seeds=+v;else if(k==='--seed'&&/^\d+$/.test(v)&&+v<=4294967295)seed=+v;else throw Error('Invalid option '+k);}
+let seeds=2,out='reports/alpha6521-observation.json',seed=2027;for(let i=2;i<process.argv.length;i++){const k=process.argv[i],v=process.argv[++i];if(k==='--out'&&v)out=v;else if(k==='--seeds'&&/^\d+$/.test(v)&&+v>=1&&+v<=100)seeds=+v;else if(k==='--seed'&&/^\d+$/.test(v)&&+v<=4294967295)seed=+v;else throw Error('Invalid option '+k);}
 const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,''),sig=s=>JSON.stringify([id(s.species),id(s.item),id(s.ability),id(s.nature),s.level||50,(s.moves||[]).map(id),['hp','atk','def','spa','spd','spe'].map(k=>s.evs?.[k]||0)]);
 const raw=JSON.parse(readFileSync(new URL('../test/fixtures/own-preview-teams.json',import.meta.url),'utf8')),profile=attributeProfile(),teams=raw.map(t=>{const team=ChampionsTeams.export(structuredClone(t.sets)).replace(/^Stat Points:/gm,'EVs:'),sets=ChampionsTeams.unpack(showdownValidate(team,DEVELOPMENT_FORMAT));if(sets.length!==6||t.sets.some((s,i)=>sig(s)!==sig(sets[i])))throw Error('Fixture import changed '+t.title);return {...t,team,sets};});
 if(teams.length!==6||teams[5].title!=='UB_Slow Perish')throw Error('Unexpected fixtures');
