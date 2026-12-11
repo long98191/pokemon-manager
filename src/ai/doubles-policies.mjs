@@ -1,0 +1,97 @@
+// Single source of truth for doubles AI policy names.
+//
+// Every policy the battle session, chooser and benchmark CLI accept is listed
+// here once, with the settings that used to be repeated as inline name lists.
+// Adding a policy means adding one entry; nothing else needs a new name.
+//
+// Roles:
+// - primary:   the current production AI. The game uses it by default and
+//              benchmark-only hooks (estimator factories) attach only to it.
+// - baseline:  earlier versions and ablations of the attributes AI, kept so
+//              benchmarks can compare the primary policy against them.
+//              Their modules live in src/ai/baselines/ unless they are
+//              options of the primary agent.
+// - reference: simple or external opponents (random, greedy, tactical,
+//              champteams-static) used as fixed yardsticks.
+//
+// Fields:
+// - agent:     which chooser handles move and switch decisions.
+// - preview:   who picks the team at preview.
+//              'opponent-aware' | 'own-team' use their own preview RNG stream;
+//              'agent' lets the agent choose; 'heuristic' is the simple
+//              speed/support preview; 'random' picks at random.
+// - tuning:    null, or which resolver reads tuning presets ('alpha5' | 'alpha6').
+//              Tuned policies also keep cross-turn history.
+// - teamSheet: whether the opponent's open team sheet is attached to the view.
+// - options:   flags passed to the agent (only for agent 'alpha62').
+
+export const PRIMARY_DOUBLES_POLICY = 'attributes';
+
+const alpha62 = (name, role, summary, options = {}, preview = 'opponent-aware') =>
+  ({name, role, summary, agent: 'alpha62', preview, tuning: 'alpha6', teamSheet: true, options});
+
+const DEFINITIONS = [
+  alpha62('attributes', 'primary',
+    'Current attributes AI: alpha 6.2 agent, corrected damage estimator, opponent-aware preview.'),
+  alpha62('attributes-damage-legacy', 'baseline',
+    'Primary AI with the legacy (uncorrected) damage estimator.',
+    {legacyDamage: true}),
+  alpha62('attributes-speed-legacy', 'baseline',
+    'Legacy damage estimator and the legacy speed-order estimator.',
+    {legacyDamage: true, legacySpeed: true}),
+  alpha62('attributes-speed-v42', 'baseline',
+    'Legacy damage estimator with the v4.2 speed-action model.',
+    {legacyDamage: true, speedV42: true}),
+  alpha62('attributes-speed-v43', 'baseline',
+    'Legacy damage estimator with the v4.3 speed-action model.',
+    {legacyDamage: true, speedV43: true}),
+  alpha62('attributes-v44-execution', 'baseline',
+    'Legacy damage estimator with v4.4 execution-only calibration.',
+    {legacyDamage: true, calibration: 'execution'}),
+  alpha62('attributes-v44-beam', 'baseline',
+    'Legacy damage estimator with v4.4 beam-only calibration.',
+    {legacyDamage: true, calibration: 'beam'}),
+  alpha62('attributes-own-only', 'baseline',
+    'Own-team-only preview; battle turns use the legacy damage estimator.',
+    {legacyDamage: true}, 'own-team'),
+  alpha62('attributes-preview-legacy', 'baseline',
+    'The agent\'s original preview; battle turns use the legacy damage estimator.',
+    {legacyDamage: true}, 'agent'),
+  {name: 'attributes-v61', role: 'baseline', summary: 'Alpha 6.1 attributes agent.',
+    agent: 'alpha6', preview: 'agent', tuning: 'alpha6', teamSheet: true, options: {}},
+  {name: 'attributes-v5', role: 'baseline', summary: 'Alpha 5 attributes agent, without team sheets.',
+    agent: 'alpha5', preview: 'agent', tuning: 'alpha5', teamSheet: false, options: {}},
+  {name: 'attributes-v4', role: 'baseline', summary: 'Alpha 4 attributes agent, untuned.',
+    agent: 'alpha4', preview: 'agent', tuning: null, teamSheet: true, options: {}},
+  {name: 'champteams-static', role: 'reference', summary: 'Port of the ChampTeams static evaluator.',
+    agent: 'champteams', preview: 'heuristic', tuning: null, teamSheet: true, options: {}},
+  {name: 'tactical', role: 'reference', summary: 'One-ply damage scoring with ally coordination.',
+    agent: 'tactical', preview: 'heuristic', tuning: null, teamSheet: true, options: {}},
+  {name: 'greedy', role: 'reference', summary: 'One-ply damage scoring without coordination.',
+    agent: 'greedy', preview: 'heuristic', tuning: null, teamSheet: true, options: {}},
+  {name: 'random', role: 'reference', summary: 'Uniformly random legal choices.',
+    agent: 'random', preview: 'random', tuning: null, teamSheet: true, options: {}},
+];
+
+const freezeDeep = p => Object.freeze({...p, options: Object.freeze({...p.options})});
+const REGISTRY = new Map(DEFINITIONS.map(p => [p.name, freezeDeep(p)]));
+
+export const DOUBLES_POLICIES = Object.freeze([...REGISTRY.keys()]);
+export const DOUBLES_BASELINE_POLICIES = Object.freeze(DEFINITIONS.filter(p => p.role === 'baseline').map(p => p.name));
+
+export function isDoublesPolicy(name) {
+  return REGISTRY.has(name);
+}
+
+export function doublesPolicy(name) {
+  const policy = REGISTRY.get(name);
+  if (!policy) throw Error('Unknown doubles AI policy: ' + name);
+  return policy;
+}
+
+// Tuned policies also track cross-turn history (observeProgress).
+export const tracksHistory = policy => policy.tuning !== null;
+
+// Opponent-aware and own-team previews draw from a separate preview RNG
+// stream so preview experiments do not shift later battle randomness.
+export const usesPreviewRng = policy => policy.preview === 'opponent-aware' || policy.preview === 'own-team';

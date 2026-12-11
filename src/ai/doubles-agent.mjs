@@ -10,6 +10,7 @@ import {chooseAlpha6} from './baselines/doubles-alpha6-agent.mjs';
 import {effectiveItem,effectiveAbility,inferredSpread,championsStats,megaForm,weatherForAbility} from './doubles-knowledge.mjs';
 import {chooseAlpha5} from './baselines/doubles-alpha5-agent.mjs';
 import {chooseAttributeDoubles} from './baselines/doubles-attributes-agent.mjs';
+import {doublesPolicy} from './doubles-policies.mjs';
 import {championsDex as dex} from '../teams/champions-engine.mjs';
 const gen=Generations.get(0);
 const ID=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -151,14 +152,19 @@ function individual(a,view,est,sets=null,execution=null){
 }
 export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,benchmarkLegacyDamage=false,priorModel,evidenceCache,benchmarkEstimatorFactory,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false}){
  if(!actions.length)throw Error('No joint actions');
- if(policy==='champteams-static'&&view.phase!=='preview')return chooseChampTeamsStatic({view,actions,sets,dex,diagnostics});
- if(view.phase==='preview'&&['attributes','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam'].includes(policy))return chooseOpponentAwarePreview({view,actions,sets,dex,r,profile,diagnostics});
- if(view.phase==='preview'&&policy==='attributes-own-only')return chooseOwnPreview({actions,sets,dex,r,profile,diagnostics});
- if(policy==='attributes'||policy==='attributes-damage-legacy'||policy==='attributes-speed-legacy'||policy==='attributes-speed-v42'||policy==='attributes-speed-v43'||policy==='attributes-v44-execution'||policy==='attributes-v44-beam'||policy==='attributes-own-only'||policy==='attributes-preview-legacy')return chooseAlpha62({view,actions,sets,r,profile,dex,est:benchmarkEstimatorFactory&&policy==='attributes'?benchmarkEstimatorFactory({view,sets,estimator,dex}):estimator(view,sets,3,benchmarkCaptureDamage,benchmarkLegacyDamage||policy!=='attributes'),individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:policy==='attributes'&&!benchmarkLegacyDamage,legacySpeed:policy==='attributes-speed-legacy',speedV42:policy==='attributes-speed-v42',speedV43:policy==='attributes-speed-v43',calibration:policy==='attributes-v44-execution'?'execution':policy==='attributes-v44-beam'?'beam':'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit});
- if(policy==='attributes-v61')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
- if(policy==='attributes-v5')return chooseAlpha5({view,actions,sets,r,profile,dex,est:estimator(view,sets,true),individual,diagnostics,tuning,history});
- if(policy==='attributes-v4')return chooseAttributeDoubles({view,actions,sets,r,profile,dex,est:estimator(view,sets),individual,diagnostics});
- if(policy==='random')return {actionId:actions[Math.floor(r()*actions.length)].id,metrics:{calls:0,fallbacks:0,hits:0,expanded:0,retained:actions.length}};
+ // Policy behaviour comes from the registry in doubles-policies.mjs, never from inline name lists.
+ const spec=doublesPolicy(policy);
+ if(spec.agent==='champteams'&&view.phase!=='preview')return chooseChampTeamsStatic({view,actions,sets,dex,diagnostics});
+ if(view.phase==='preview'&&spec.preview==='opponent-aware')return chooseOpponentAwarePreview({view,actions,sets,dex,r,profile,diagnostics});
+ if(view.phase==='preview'&&spec.preview==='own-team')return chooseOwnPreview({actions,sets,dex,r,profile,diagnostics});
+ if(spec.agent==='alpha62'){
+  const o=spec.options,legacyDamage=benchmarkLegacyDamage||!!o.legacyDamage,primary=spec.role==='primary';
+  return chooseAlpha62({view,actions,sets,r,profile,dex,est:benchmarkEstimatorFactory&&primary?benchmarkEstimatorFactory({view,sets,estimator,dex}):estimator(view,sets,3,benchmarkCaptureDamage,legacyDamage),individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:!legacyDamage,legacySpeed:!!o.legacySpeed,speedV42:!!o.speedV42,speedV43:!!o.speedV43,calibration:o.calibration||'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit});
+ }
+ if(spec.agent==='alpha6')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
+ if(spec.agent==='alpha5')return chooseAlpha5({view,actions,sets,r,profile,dex,est:estimator(view,sets,true),individual,diagnostics,tuning,history});
+ if(spec.agent==='alpha4')return chooseAttributeDoubles({view,actions,sets,r,profile,dex,est:estimator(view,sets),individual,diagnostics});
+ if(spec.agent==='random')return {actionId:actions[Math.floor(r()*actions.length)].id,metrics:{calls:0,fallbacks:0,hits:0,expanded:0,retained:actions.length}};
  if(view.phase==='preview'){const rows=actions.map(a=>{let score=0;for(const [i,slot] of (a.slots||[]).entries()){const p=view.own[slot];if(!p)continue;const set=sets.find(s=>ID(s.species)===ID(p.species));score+=(i<2?1:.4)*(dex.species.get(p.species).baseStats.spe/200+(set?.moves||[]).some(m=>['tailwind','fakeout','trickroom'].includes(ID(m)))*.25);}return {actionId:a.id,score};}).sort((a,b)=>b.score-a.score);return {actionId:rows[0].actionId,metrics:{calls:0,fallbacks:0,hits:0,expanded:actions.length,retained:actions.length},...(diagnostics?{candidates:rows.slice(0,12)}:{})};}
  const est=estimator(view,sets),scored=new Map();for(const a of actions)for(const p of a.parts||[])if(!scored.has(p.slot+':'+p.id))scored.set(p.slot+':'+p.id,individual(p,view,est));
  // Rank cheap joint outcomes, but keep support synergy before the final beam.
@@ -166,7 +172,7 @@ export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,dia
  if(!a.parts)return {actionId:a.id,score:-10,components:{fallback:-10}};
  const [p,q]=a.parts,[x,y]=[p,q].map(z=>scored.get(z.slot+':'+z.id));
  let score=x.score+y.score,coordination=0;
- if(policy==='tactical'){
+ if(spec.agent==='tactical'){
  for(const i of [0,1]){const d=x.targets.find(t=>t.i===i),e=y.targets.find(t=>t.i===i);if(d&&e){const remaining=hp(view.activeOpp[i]);coordination-=Math.max(0,d.damage+e.damage-remaining);if(d.damage<remaining&&e.damage<remaining&&d.damage+e.damage>=remaining)coordination+=.3;if(d.ko>.95&&e.ko>.95)coordination-=.4;}}
  if(isProtect(q))coordination+=x.allyDamage*.7;if(isProtect(p))coordination+=y.allyDamage*.7;
  if(ID(p.move)==='helpinghand'&&y.targets.length)coordination+=.2*y.targets.reduce((n,t)=>n+t.damage,0);
@@ -177,5 +183,5 @@ export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,dia
  return {actionId:a.id,label:a.label,score:score+coordination,components:{slotA:x.score,slotB:y.score,coordination},parts:[x,y]};
  }).sort((a,b)=>b.score-a.score);
  const beam=rows.slice(0,8),selected=beam[0];
- return {actionId:selected.actionId,metrics:{...est.metrics(),expanded:actions.length,retained:beam.length},...(diagnostics?{candidates:beam,weights:{damage:1,ko:.4,friendlyFire:-.7,coordination:policy==='tactical'?1:0}}:{})};
+ return {actionId:selected.actionId,metrics:{...est.metrics(),expanded:actions.length,retained:beam.length},...(diagnostics?{candidates:beam,weights:{damage:1,ko:.4,friendlyFire:-.7,coordination:spec.agent==='tactical'?1:0}}:{})};
 }

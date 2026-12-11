@@ -58,6 +58,19 @@ node build-preview.mjs   # rebuild the standalone preview
 - `server.mjs`: local-only HTTP API and JSON saves.
 - `public/`: responsive browser interface.
 - `test/`: unit and integration tests.
+- `reports/`: default output folder for benchmark reports (ignored by git).
+
+### Doubles AI policies
+
+`src/ai/doubles-policies.mjs` is the only list of doubles AI policy names. Each entry says which agent and preview it uses, whether it reads tuning presets and keeps history, whether it sees the open team sheet, and any agent options. The battle session, `chooseDoubles` and the benchmark CLI all read it, so adding a policy means adding one entry.
+
+- **Primary:** `attributes` is the production AI and the default for `POKEMON_DOUBLES_AI` and benchmarks.
+- **Baselines:** older versions and ablations kept for paired comparisons: `attributes-damage-legacy`, `-speed-legacy`, `-speed-v42`, `-speed-v43`, `-v44-execution`, `-v44-beam`, `-own-only`, `-preview-legacy`, `-v61`, `-v5` and `-v4`. Modules used only by baselines live in `src/ai/baselines/`.
+- **Reference opponents:** `random`, `greedy`, `tactical` and `champteams-static`.
+
+`test/doubles-policies.test.mjs` pins each policy's settings, so a behaviour change has to be a deliberate edit to that table.
+
+CI benchmark jobs are opt-in: run the Game tests workflow manually, or include `[bench]` in the head commit message of a push.
 
 ## Verification and limits
 
