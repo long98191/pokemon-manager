@@ -1,0 +1,45 @@
+name: Complete ladder prior validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop, data/ladder-ma-complete-staging]
+    paths: ['.github/workflows/speed-ladder.yml','src/ai/doubles-speed-ladder.mjs','data/competitive/reg-ma/ladder-season1-spreads.json']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run audit:speed-ladder
+      - run: node --test test/doubles-speed-priors.test.mjs test/doubles-speed-evidence.test.mjs test/doubles-speed.test.mjs
+      - run: npm run generate:speed-priors
+      - run: npm run benchmark:speed-priors -- --out alpha6533521-priors.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alpha6533521-priors
+          path: alpha6533521-priors.json
+          if-no-files-found: warn
+  battles:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run benchmark:speed-ladder -- --teams-per-side 10 --seed 2027 --sample-seed 2027 --seeds 2 --verify-actions --out alpha6533521-speed.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alpha6533521-speed
+          path: alpha6533521-speed.json
+          if-no-files-found: warn

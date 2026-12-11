@@ -1,5 +1,303 @@
 # Changelog
 
+### Alpha.6.5.4.3.3 (build posterior in production)
+- The current `attributes` AI estimates hidden opponent investment from a posterior instead of the role-hypothesis point build. Prior: the 6.5.4.2 joint build prior (ladder, replica and rule floor), conditioned on the open sheet and team, reconciled with the species Speed prior. Evidence: exact 6.5.4.3.2 likelihoods of observed direct hits in both directions, plus the evidence-narrowed Speed candidates. Every update keeps a 2% outlier share of the previous distribution; contradictions leave it unchanged.
+- One joint SP vector per opponent: Speed evidence restricts the same vector the damage mixtures project, before any damage request of the decision (action-speed context now built first and exposes `speedDomains`). Damage uses Conditional 4 mixtures through the existing calibrated estimator; unsupported forms, dynamic or multi-hit moves keep the corrected point-build estimator. Any posterior failure falls back to it for that decision.
+- The session captures damage evidence for the `attributes` policy and keeps one posterior tracker per player per battle. Capturing does not change other policies' decisions (identical replays checked).
+- New baseline `attributes-build-point`: the previous primary (corrected calculator, v4.4 speed, point builds). Production archive loading is shared by the Speed and build priors.
+- Live checks (open sheets, BK/DC 20, no choice noise): no errors or contradictions. Held-out truth check over 20 observed opponents: posterior raises the true value's probability on every stat axis on average (mean log-ratio +0.12 to +0.45). Paired win rate against `attributes-build-point`: 47.2% over 180 games (95% CI 38–57%); prior-only mixtures 47.5% over 120 games. No measurable win-rate change yet; decision latency p50 127 ms vs 44 ms. Calibration of the action evaluator (6.5.4.6) is expected to decide whether better builds turn into better choices.
+
+### Alpha.6.5.4.3.2.4 (Fairy Aura)
+- Resolve Fairy Aura from living historical board sources on both sides; no blanket rejection for non-Fairy damage. Never stack duplicate aura sources. Detect changes in aura presence during spread-hit reconstruction; defer uncertain context.
+- Probe pinned calculator native field/participant support; guarded exact fixed-point base-power compatibility for simple cases including Helping Hand. Shadow-only, unsupported compound modifiers remain deferred.
+- Independent simulator fixtures for four holder positions, duplicate, spread, physical, irrelevant, Helping Hand and Mega Floette; both observers and exhaustive projection parity. Report aura coverage and normalize offline truth identity using the existing form resolver.
+
+### Alpha.6.5.4.3.2.3 (Assault Vest compatibility)
+- The corrected fixture exposes an actual calculator likelihood discrepancy. Probe pinned native Assault Vest support against independent 1.5x unboosted SpD stat modification, apply compatibility only when the modifier is absent, and defer uncertified compound defensive contexts. Shadow-only, no default estimator behavior change. Require two-perspective true-SP retention and exact reference parity; record probe mode and failure diagnostics.
+
+### Alpha.6.5.4.3.2.3 (fixture targeting correction)
+- Derive move choice target locations for every fixture slot, including opposing damaging moves. Water Gun requires an explicit opposing target in doubles. Fail immediately on rejected commands or empty turn logs; preserve two-observer Assault Vest validation.
+
+### Alpha.6.5.4.3.2.3 (fixture and context correction)
+- Assault Vest fixture uses a damaging move; compare per-hit HP to the defender's private protocol oracle rather than end-of-turn HP. Audit both observers and test subsequent recoil/healing separation.
+- Eviolite defender evidence explicitly deferred until its engine/calculator mismatch is resolved. Retain the failing fixture as an explicit two-perspective rejection regression; no relaxation of nonzero true likelihood for evaluated observations.
+
+### Alpha.6.5.4.3.2.1–3 (historical likelihood corrective cycle)
+- Separate successful spread targets from execution target count; protected/missed spread regression and original 2-3-1 block replay. Resolve public initial registrations including explicitly observed, stone-verified Mega forms; normalize weather, use historical explicit sheets in calculator.
+- Broaden context guards for supported damage modifiers, nontriggered survival effects and HP-sensitive defender abilities, with exact per-HP marginalization and mechanical fixtures. Continue deferring ambiguous context.
+- Exact integer display interval enumeration, guarded absolute-roll reuse over defender HP, observer-scoped evidence table cache. Compare optimized and uncompressed reference for every hypothesis; no production or posterior integration. Full candidate audit by default; truth matching, failure context and readiness targets reported.
+
+### Alpha.6.5.4.3.2 (benchmark entrypoint correction)
+- Rename the local likelihood audit helper to avoid colliding with the imported team archive audit; preserve fixture and live audit behavior.
+
+### Alpha.6.5.4.3.2 (fixture correction)
+- Derive spread-move choice syntax and calculator spread context from Dex target metadata. The Eruption fixture previously submitted a single-target location for a spread move. Require Eruption execution and true-SP likelihood coverage from both observers; report extraction and reconstruction rejection reasons on failure.
+
+### Alpha.6.5.4.3.2 (shadow damage likelihood)
+- Mechanics-based fixed-power dependency resolver; explicit dynamic/alternate stat rules and conservative unknown damage-hook deferral. No benchmark-name whitelist.
+- Exact integer HP/roll likelihood for projected SP hypotheses, observer-specific registration and historical state, Helping Hand, KO censoring, conditional-on-hit likelihood. Unsupported context remains deferred; no posterior update.
+- Pinned fixtures, full Dex structural audit and held-out live likelihood tables with offline truth validation.
+
+### Alpha.6.5.4.3.1 (shadow historical damage observations)
+- Opt-in event ledger HP fractions, stat stages and hit markers; ordered direct damage extraction with observer health bounds, move/hit context, explicit spread counts and censored KO records. Defer ambiguous mechanics and separate indirect damage.
+- Pinned engine fixture HP containment and held-out live extraction benchmark. No likelihood, investment update, attribute or production changes.
+
+### Alpha.6.5.4.2.4.5.7 (live competitive benchmark)
+- Opt-in live battle harness submits current Conditional4 or Fixed8 choices against retained pre-Speed and pre-damage controls; four-way balanced held-out schedule, fixed preview, equal ratings and public information, per-match win/latency/coverage report. No production defaults changed.
+
+### Alpha.6.5.4.2.4.5.7 (final performance and regression benchmark)
+- Cumulative fixed8 reference/optimized replay plus production damage and conditional4 paired controls. Observation-inclusive timing, history scaling, first/later and long-battle summaries, CPU and sampled process memory/cache telemetry.
+- Separate correctness and integration-review gates, distributed multi-rating replay audits, distinct public-request exact marginal accuracy checks, retained divergence diagnostics. Production defaults unchanged.
+
+### Alpha.6.5.4.2.4.5.6 (shadow observation pipeline)
+- Detached deeply frozen public event records, shallow historical arrays and isolated current board snapshots; incremental slot-based last-move and charge summaries with legacy replay fallback.
+- Dual side-visible observation replay compares snapshots and summary semantics at every request; report ingestion/snapshot/attachment/legal-action timing, historical record clone counts, log scans and observation-inclusive turn latency with paired chooser audits. Production observation and competitive policy defaults unchanged.
+
+### Alpha.6.5.4.2.4.5.5 (shadow sequential hot paths)
+- Cache effective event speeds across unchanged ordering passes; invalidate on actor replacement, active membership and dynamic field changes. Compact public modifier signatures share contexts across scenarios.
+- Avoid per-hit scaled arrays and repeated weighted distribution allocation; reuse normalized weights within a decision, preserve low-precision scaling before quantization. Cache resolved move metadata per decision.
+- Paired reference/optimized benchmark with operation counters, exact action agreement and untimed execution/score/Speed evidence regression at BK/DC 4/12/20. Production defaults unchanged.
+
+### Alpha.6.5.4.2.4.5.4 (conditional hypothesis compression)
+- Preserve conditional HP mass while compressing one relevant defense axis to 4/6/8 legal representatives. Reuse deterministic split hierarchy and existing canonical roll cache across refinement; retain joint fallback for unsafe or multi-axis cases.
+- Fix prior mirror-index regression for incomplete public sheets without move lists.
+- Compare fixed and adaptive conditional modes against previous Fixed8/16/Calibrated and exact uncompressed marginal reference. Report conditional pairs, HP rows, roll terms, coverage, KO error, calls, CPU and latency. Production remains unchanged.
+
+### Alpha.6.5.4.2.4.5.3 (build prior optimization)
+- Lazy conditioning and separate context/reconciliation LRU caches; role and explicit probability indexing, shared benchmark models, mirror lookup indexing and precomputed background projections.
+- Paired eager/optimized full-turn comparison with prior CPU workload counters and cache sizes. Probability-equivalence tests; production competitive policy remains disabled.
+
+### Alpha.6.5.4.2.4.5.2 (shadow calculator pipeline)
+- Compact corrected-calculator keys derived from resolved inputs; benchmark-only mixture keys omit observation metadata. Reuse eligible defender absolute rolls across partial HP and reproject KO at current remaining HP. Retain attacker HP and exclude threshold-sensitive mechanics.
+- Incremental identical-hit convolution for Bullet Seed, Rock Blast and Icicle Spear; retain legacy fallback and guard choice compatibility under Embargo/Magic Room. Add actual Smogon invocation and key-length metrics plus paired fixed8-reference replay. Production default unchanged.
+
+### Alpha.6.5.4.2.4.5.1 (shadow compatibility)
+- Separate inferred opponent stats/maximum HP from disclosed stats for active boards, switches, pivots and prospective Mega forms. Preserve sequential HP denominator behavior; reject unexpected undisclosed stats.
+- Track eligible and covered competitive requests by phase with distinct fallback reasons and calculator counts. Gate full-turn replay on real sequential coverage. No live competitive policy or attribute changes.
+
+### Alpha.6.5.4.2.4.4 (shadow only)
+- Calibrate fixed 8/16 and one-step public-HP-sensitive 8→16/32 damage budgets; lazy match-side projection caching and benchmark-only partial-HP adapter preserving nominal accuracy.
+- Add paired full-turn real-chooser benchmark on baseline-driven frozen move requests, independent match-side caches and CPU/latency reporting. Production runtime and default chooser behavior unchanged; shared sequential build/Speed evidence integration deferred.
+
+### Alpha.6.5.4.2.4.1–3 (shadow only)
+- Factor target HP out of eligible full-health absolute damage calculations, then normalize per joint hypothesis; retain exact fallback and paired lossless regression checks.
+- Add deterministic mass-preserving weighted representative compression and public KO-sensitive adaptive budgets. Compare exact, lossless, fixed 4/8/16/32 and adaptive on independent cold/warm caches; report CPU time, calls and error against exact and full-sheet oracle.
+- Production Speed, damage, chooser, attributes and version remain unchanged.
+
+### Alpha.6.5.4.2.3 (shadow only)
+- Add exact legal SP-subset projections including speed-conditioned implicit background, weighted damage/KO mixtures, correlated combined attacks and both-hidden opponent friendly fire for supported frozen-board moves.
+- Add paired held-out oracle benchmark and regression tests; production estimator, Speed, attributes, action selection and runtime version unchanged.
+
+### Alpha.6.5.4.2.2 (shadow only)
+- Add bounded legal investment neighbourhood smoothing with explicit synthetic support and a global legal probability floor, plus nature, item, ability, move and team context conditioning and conservative sparse-species transfer.
+- Add exact conditional Speed marginal reconciliation and paired held-out/leave-species-out benchmarks; freeze joint-v1 and retain production Speed, damage, attributes and version unchanged.
+
+### Alpha.6.5.4.2.1 (shadow only)
+- Add joint six-stat competitive build priors from the existing audited 213-entry ladder archive and deduplicated replica sets; preserve published and unlisted mass, legal fallback support, and verified form mappings.
+- Add exact joint/marginal probability queries, legal sampling, nature stat projection, and grouped held-out benchmark. Production Speed and damage estimation, attributes and runtime version unchanged.
+
+### Alpha.6.5.4.1.1
+- Correct Gen 0 move metadata and convolve multi-hit rolls into weighted total damage; retain accuracy and weighted KO evaluation. Add ordinary Choice Band/Specs stat compatibility for mechanical fixtures.
+- Supply target-count spread context and certain Helping Hand to calculator; retain legacy estimator for historical policies and frozen comparison.
+- Extend damage audit with paired baseline, uncertain KO thresholds, item/multi-hit cases and sampled sequential expectations. Build inference and attribute tuning unchanged.
+
+### Alpha.6.5.4.1 (audit only)
+- Add a shadow damage-calculation audit of the production doubles estimator against pinned Champions engine HP changes, with full/open-sheet comparison and per-fixture roll, KO, fallback and cache diagnostics.
+- Add deterministic fixtures and report tooling, including spread, multi-hit, damage modifiers, survival and explicit skipped/unsupported observations. Existing chooser, attributes, runtime version and scoring remain unchanged pending audit results.
+
+### Alpha.6.5.3.4.4
+- Current-turn charging execution classification shared across candidate ranking, prediction and simulation; weather bypass, charge boosts, Power Herb, public preparation and continuation.
+- Hierarchical tactical beam, v43 baseline and execution/beam ablations; replay input capture and per-decision profiling.
+- Exact fully-fixed historical constraint fast path; larger optimization pending profiling and acceptance benchmarks.
+
+### Alpha.6.5.3.4.3
+- Weighted tactical order classes, probability-moment fitting, duplicate tie compression and role-diverse beam.
+- Observer-local public evidence extraction cache, order fidelity metrics and multi-phase frozen benchmarks; retain v42 baseline.
+- Acceptance targets pending simulator measurement.
+
+### Alpha.6.5.3.4.2
+- Integrate attribute-dependent Speed cognition into the live sequential chooser with bounded weighted hypotheses, dynamic effective Speed, and a selectable legacy Speed baseline.
+- Preserve existing response and utility coefficients, global scenario cap, and preview behavior. Add action-level diagnostics, independent BK CLI overrides, and focused scenario tests. Authentic validation and calibration pending.
+
+### Alpha.6.5.3.3.1 (shadow only)
+- Add 117 anonymized replica teams, reproducible static profile generator, smoothed species/Nature priors and build similarity with strategic Speed thresholds and bounded public-roster caching.
+- Add grouped held-out SP benchmark and matched uniform/history/competitive/combined battle comparisons with eye tests. No production or attribute changes.
+
+### Alpha.6.5.3.2.1 (shadow only)
+- Hotfix: reconstruct effective action Speed at each runSwitch insertion, including Choice Scarf and Trick Room; validate signed cached handler Speed independently. Retain the failing Frisk/Pressure scenario as a regression.
+- Expand historical evidence to all compatible move pairs, pair-specific dispatch snapshots, public ability announcements with pinned handler metadata, and complete residual phases. Log skipped pairs, context and bracket details.
+- Audit true joint relations as well as candidate preservation; compare expanded inference to frozen 6.5.3.2 on matched observations. Add synthetic regressions and pinned-engine mechanical fixtures for entry/residual ordering, including Trick Room and forced replacements. Production chooser and attribute weights unchanged.
+
+### Alpha.6.5.3.2 (shadow only)
+- Derive persistent Speed investment constraints from conservative public move order and opening Intimidate order; propagate relational constraints, retain ties and roll back contradictions.
+- Add historical inference benchmark with offline investment checks, matched calibration and replay; residual order remains unvalidated and deferred. No production AI change.
+
+### Alpha.6.5.3.1.2
+- Generalize dynamic forms using protocol transitions and Dex form origins; preserve registration through temporary/persistent forms and switching, isolate Transform and repair Illusion reveal identity. Add representative regressions and pinned Dex protocol audit.
+
+### Alpha.6.5.3.1.1
+- Preserve current observed battle form separately from registered/request species; match registered public sheets through form changes without ambiguous guesses.
+- Add Aegislash and Floette form regressions, keep strict oracle checks and identify conditional Speed observations. Bump battle runtime and checkpoint revisions.
+
+### Alpha.6.5.3.1 (shadow-only)
+- Add legal Speed investment distributions, form rebasing, effective Speed modifiers and exact equal-priority comparison probabilities, with unresolved-effect diagnostics.
+- Add isolated simulator-reference Speed benchmark and optional matched action replay. Production chooser, version and attribute weights unchanged.
+
+## v0.2.0-beta.2-alpha.6.5.2.1
+- Disclose Nature in open doubles sheets; honor it in existing stat hypotheses without revealing SP.
+- Record ordered public battle events with contemporaneous context for future Speed inference.
+- Filter publicly known Shadow Tag trapping on uncertain requests, retain exact rejection diagnostics and suppress unambiguous rejected switch slots. Add focused observation benchmark.
+
+### Alpha.6.5.2 (benchmark-only)
+- Add fixed-selection independent attribute sweeps, shared neutral integrity cell, all six fixtures, resumable worker execution, frozen decision comparisons and paired skill curves.
+- Optional benchmark observer and exhaustive diagnostic reference leave production decision logic unchanged.
+
+## v0.2.0-beta.2-alpha.6.5.1
+- Merge Speed Awareness and Mechanics Knowledge into Battle Knowledge (profile schema 3); migrate existing trainers and active team snapshots, preserve all other seeded ratings and legacy singles data.
+- Route both original competence coefficients through the merged rating without changing battle evaluation, preview logic or weights; update benchmark metadata and browser demo.
+
+### Alpha.6.4.2.1.2 (benchmark-only calibration)
+- Temporarily exclude UB_Slow Perish from preview benchmarks; preserve all six fixtures for battle-AI testing.
+- Add five controlled component-weight profiles, paired skill comparisons and optional equal-skill head-to-head comparison; retain production weights and battle-turn evaluator.
+
+### Benchmark maintenance (Alpha.6.4.2.1.1)
+- Permanently correct the shared preview fixtures: Logane Floette registers Floette-Eternal with Flower Veil and Floettite; UB_Slow Perish Incineroar holds Shuca Berry, retaining Kingambit's Chople Berry. Original Poképaste references and all other set data are preserved.
+- Add six-roster cross-battle Team Selection skill competition, balanced four-game seed blocks, compact selected native/expert diagnostics, checkpoint/resume and optional worker threads. Validate fixtures before execution; known fixture repairs require explicit opt-in. Runtime AI unchanged.
+
+## v0.2.0-beta.2-alpha.6.4.2.1.1
+- Correct opponent-aware softmax temperature to preserve own-team distribution with constant matchup utility.
+- Infer preview-only spreads from public damaging categories, setup, support roles and effective Mega forms; preserve disclosed full sheets.
+- Benchmark predicted skill 10/15/20, entropy and exact-set reference similarity, genuine opponent-specific TV, constant-matchup control, component ablations and 300 unique cold-cache roster pairs.
+- Retain provisional influence anchors, default prediction skill, matchup weights, own-plan-7 and battle-turn AI; no new dependencies.
+
+## v0.2.0-beta.2-alpha.6.4.2.1
+- Add public-only opponent profiling and independent own-plan-7 prediction with neutral attributes.
+- Add fast type-based directional matchup, lead/bring marginal aggregation, and Prediction Tendency-dependent opponent weighting.
+- Preserve own-plan-7 and existing opening choices; add attributes-own-only comparison policy, compact bounded caches and matchup benchmark.
+- Default attributes preview uses fast evaluation for now; detailed damage mode and automatic fidelity routing are deferred. No battle-turn changes or new dependencies.
+
+### Alpha.6.4.1.6 maintenance
+- Remove frozen own-preview v3, v5 and v6 evaluator copies and historical comparison runs from current preview benchmarks; preserve the live own-plan-7 evaluator and regression tests.
+- Default personality reports to compact per-configuration diagnostics; retain full detail via --full.
+- Consolidate preview documentation and ignore generated preview benchmark JSON files.
+
+## v0.2.0-beta.2-alpha.6.4.1.6
+- Calibrate positive capacity gains and credit useful offensive setup without changing personality weights.
+- Model duration-limited reserve capacity preserved by Aurora Veil, Reflect and Light Screen.
+- Add conditional plan diagnostics, strategy gaps and outcome contributions; actual configuration policy remains max-shortlisted-plan.
+- Freeze 6.4.1.5 control and extend controlled setup fixtures and regression tests.
+
+## v0.2.0-beta.2-alpha.6.4.1.5
+- Evaluate uncompressed setup gains through beneficiary-specific productive capacity and persistence.
+- Replace fixed field setup bonuses with duration, speed, bulk and trapping estimates.
+- Add carry preservation reserve support and diverse protected setup shortlist.
+- Freeze 6.4.1.4 control and add controlled setup benchmark; nine new regression checks.
+
+## v0.2.0-beta.2-alpha.6.4.1.4
+- Remove Turn 2 continuation search, restoring full static reserve weight.
+- Fix personality lead-score shadowing and fail on invalid component weights.
+- Add exact weighted-score and mechanical invariance regressions.
+- Expand personality benchmarks to five-point rating curves and full opening/reserve diagnostics.
+
+## v0.2.0-beta.2-alpha.6.4.1.3
+- Personality-dependent normalized preview weights and compact distribution cache.
+- Bounded own-side T2 continuation scoring with stay, reserve switch, forced replacement and T1 pivot branches.
+- Frozen 6.4.1.2 preview reference, personality benchmark and seven additional regression checks.
+
+## v0.2.0-beta.2-alpha.6.4.1.2
+- Move-specific setup reliability and sustained offensive/speed/durability payoff.
+- Project allied damage, defensive protection, stat drops, recoil, recovery, item consumption and Choice lock.
+- Expanded opening action enumeration and JSON diagnostics; eight additional preview regressions.
+
+## v0.2.0-beta.2-alpha.6.4.1.1
+- Project opening outcomes and setup payoff; score reserves against projected boards.
+- Smooth offensive pressure, evaluate weather-enabled speed, reduce overlapping disruption bonuses, and use 40/30/30 weights.
+- Extend JSON preview diagnostics and add nine targeted regression checks.
+
+## v0.2.0-beta.2-alpha.6.4.1
+- Own-team-only preview with role-aware pair synergy, reserve compatibility and softmax selection.
+- Bounded cache and separate preview RNG; retain legacy preview for comparisons.
+- Six external eye-test fixtures and preview benchmark script.
+
+## v0.2.0-beta.2-alpha.6.3.1
+- Add deterministic ChampTeams static baseline with pinned upstream revision and MIT attribution.
+- Adapt static scoring to public observations, native Champions stats and shared legal choices; retain preview, engine and attribute policy.
+- Add benchmark metadata, score explanations and regression coverage. Authentic simulator validation pending.
+
+## v0.2.0-beta.2-alpha.6.2
+- Correct public HP parsing, move-use tracking and Mega observations.
+- Score achievable support effects, handle capped boosts and ally targets, approximate Parting Shot pivots, and penalize ineffective stagnation.
+- Keep stat stages integral and record bounded calculator failure diagnostics.
+- Preserve previous evaluator as attributes-v61; shared observation and preliminary scoring fixes also apply to historical policies. Add regression coverage; authentic validation pending.
+
+## v0.2.0-beta.2-alpha.6.1 — Open sheets and dynamic battle evaluation
+- Add ordinary open sheets, closed and full diagnostic modes, and opponent sheet presentation.
+- Correct Champions Speed estimates, include Choice Scarf and model tie outcomes with personality-sensitive risk.
+- Resolve Mega forms from stones, update weather and selected dynamic effects, recoil, berries and residual HP; lower resource penalties.
+- Retain alpha.5.1 as attributes-v5, unchanged Tactical reference and 12-attribute profile schema.
+- Add CLI sheet/risk settings, regression tests and integration fixtures. Authentic runtime validation pending.
+
+## v0.2.0-beta.2-alpha.5.1 — Simplified shared attributes
+- Remove Endgame Planning, Resource Management and Resource Conservatism from the shared profile. Migrate saved trainers and tournament snapshots to schema 2 while preserving other ratings.
+- Convert setup, resource costs and board potential into shared tuning constants; retain existing difficulty controls and legacy singles behavior.
+- Use neutral values for retired dimensions in the alpha.4 compatibility evaluator. Benchmark reports include effective schema and profiles.
+
+## v0.2.0-beta.2-alpha.5 — Sequenced tactics and adjustable difficulty
+- Add expected-state joint response scenarios, execution-before-KO, cumulative damage, dynamic ordering, legal-learnset hypotheses and tactical-family beam pruning.
+- Separate personality weights from skill, expose standard/gentle/challenging and custom tuning without save changes; preserve alpha.4 as attributes-v4.
+- Detect stagnant/repeated boards and penalize low-progress defensive choices; add post-turn position potential (not full two-turn search).
+- Add strict benchmark arguments, per-player metrics, fixed preview, exact seed replay and full diagnostic trace files.
+- Authentic runtime and competitive calibration pending.
+
+## v0.2.0-beta.2-alpha.4 — Attribute-driven doubles AI
+- Persist shared format-neutral battler and personality profiles; preserve legacy singles behavior.
+- Add attribute-dependent preview selection, opponent response hypotheses, turn order, joint scoring, defensive switching, setup and seeded mistakes.
+- Expand debug traces and rankings profile display; benchmark attribute levels against existing policies.
+- Analytical one-turn estimates only; full search pruning and calibration deferred.
+
+### Doubles choice hotfix
+- Use private request slot positions and fainted/commanding flags rather than the presence of move data to determine mandatory passes. Preserve explicit foe target locations when only one opponent remains or observations are incomplete.
+- Track slot swaps, preserve fainted positions in snapshots and include the last submitted choice in terminal choice errors. Add focused regression tests for both fainted slots and require zero rejected choices in the existing seeded integration battles.
+
+### Regulation M-A starter legality hotfix
+- Audit all 13 development sets against the historical M-A species, item, ability and learnset data. Replace Gholdengo with Kingambit, Rotom-Wash with Primarina for a directly auditable learnset, remove unavailable items and replace Incineroar's Knock Off with Throat Chop.
+- Keep the same six-Pokémon Balance preset for mirrored testing. All eight archetypes still pass through the real TeamValidator before use; runtime verification remains required.
+
+## v0.2.0-beta.2-alpha.3 — Champions doubles infrastructure and baseline AI
+- Pin historical Reg M-A simulator/mod separately, default new development careers to doubles, preserve singles save separately.
+- Add bring-six-pick-four, slot-aware observations, target and joint-action selection, Mega Evolution, forfeit, resolved-turn debug traces and Stat Point editor.
+- Add random, greedy and coordinated tactical policies with cached damage estimates and bounded final candidate list; add per-battle benchmark runner and regression fixtures.
+- Full attributes, probabilistic response modeling and deeper search remain alpha.4–5; authentic runtime verification pending.
+
+## v0.2.0-beta.1 — Tactical AI
+- Display current held items, active-follow/pinned opponent inspection, observed type chips and a sidebar commentary panel.
+- Add Smogon damage estimates, speed/priority, probabilistic opponent responses, matchup-based leads, switching, recovery, setup, hazards, status, pivoting and Tera resource evaluation.
+- Add deterministic trainer attributes, offline set priors with generic custom-species fallbacks, bounded computation, debug traces and legacy policy selection.
+- Add matched-team AI benchmark CLI and tactical regression/integration tests. Live simulator validation and tuning are required before stable release.
+
+## v0.2.0-alpha.3 — Battle center and workshop refinements
+- Replace native datalists with searchable, keyboard-operable dropdowns for species, items and moves, including visible format bans.
+- Add species eligibility labels, budget-aware EV sliders, nature descriptions and a two-column move editor.
+- Dedicated closed-sheet team preview with lead confirmation, tactical battle center, opponent inspector, field conditions, contextual moves, switching and Tera controls.
+- Translate battle protocol into turn-grouped readable commentary, with key-event and raw views for live battles and archives.
+- Preserve the simulator, career structure and AI policy; advanced AI remains beta.1.
+- Add EV budget and commentary regression tests.
+
+## v0.2.0-alpha.2 — Team workshop
+- Add Showdown-backed species, items, abilities and move discovery with format ban hints and authoritative validation.
+- Add six-slot graphical set customization, EV/IV inputs, calculated stats, nature, level, Tera, nickname, gender, shiny and happiness.
+- Persist draft library with create, copy, rename, delete, import/export, validation and separate registration.
+- Migrate old saves and retain the simplified preview text editor.
+- Add stat/library regression tests and Showdown catalog round-trip tests.
+
+## v0.2.0-alpha.1 — Battle infrastructure
+- Split Showdown validation, request handling, session lifecycle, perspective tracking and legacy AI into separate modules.
+- Add a Gen 9 OU format registry, format-keyed validation, registration and season checks, and legacy-save defaults.
+- Expose both rosters from player-visible protocol events, last-seen HP, observed moves, status and field conditions. Basic battle panel surfaces this state.
+- Recover rejected choices with fresh request tokens and bounded retries; preserve terminal spectator replay events.
+- Redact AI team exports, registration snapshots and seeds from public career responses.
+- Add dependency-free infrastructure tests and real Showdown observation integration coverage. Advanced AI and full graphical team builder remain later milestones.
+
 ## v0.1.1
 - Replace Torkoal's Yawn with Body Press in Sun and Trick Room team presets.
 - Validate every starter archetype independently and report all violations.

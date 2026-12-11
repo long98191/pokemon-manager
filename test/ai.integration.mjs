@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {estimateDamage,firstChance} from '../src/ai/damage.mjs';
+import {chooseAdvanced} from '../src/ai/agent.mjs';
+import {inferSets} from '../src/ai/inference.mjs';
+import {enrichObservation} from '../src/ai/knowledge.mjs';
+import {showdownBattle} from '../src/showdown.mjs';
+import {archetypes,exportTeam} from '../src/data.mjs';
+import {rng} from '../src/util.mjs';
+const tusk={species:'Great Tusk',level:100,nature:'Jolly',ability:'Protosynthesis',item:'Leftovers',evs:{atk:252,spe:252},moves:['Earthquake','Close Combat','Knock Off','Rapid Spin'],hp:100,active:true,id:'own',types:['Ground','Fighting']};
+const bird={species:'Pelipper',level:100,nature:'Bold',ability:'Drizzle',evs:{hp:252,def:252},hp:100,types:['Water','Flying'],id:'opp',active:true,revealedMoves:['Hurricane']};
+const view={phase:'move',turn:2,own:[tusk],opponent:{activeId:'opp',pokemon:[bird],sideConditions:{}},ownSideConditions:{},field:{conditions:{}}};
+test('Smogon calculator recognizes immunities, damage and priority',()=>{assert.equal(estimateDamage(tusk,bird,'Earthquake',view).damage,0);assert.ok(estimateDamage(tusk,bird,'Knock Off',view).damage>0);assert.equal(firstChance({...tusk,stats:{spe:1}},bird,'Quick Attack','Hurricane',view),1);});
+test('observed typing and private item labels are populated without revealing opponent sets',()=>{const v=enrichObservation({...view,own:[{...tusk,item:'leftovers'}],opponent:{...view.opponent,pokemon:[{species:'Pelipper',revealedTeraType:'Steel'}]}});assert.equal(v.own[0].itemName,'Leftovers');assert.deepEqual(v.opponent.pokemon[0].types,['Steel']);assert.equal(v.opponent.pokemon[0].itemName,undefined);});
+test('agent avoids immune attack and is deterministic from the same observation',()=>{const actions=[{id:'move 1',kind:'move',move:'earthquake'},{id:'move 2',kind:'move',move:'knockoff'}];const player={id:'x',skill:4,style:'Balance'};const get=()=>chooseAdvanced({player,ownSets:[tusk],view,actions,r:rng(123),seed:42,diagnostics:true});const a=get(),b=get();assert.equal(a.actionId,b.actionId);assert.equal(a.actionId,'move 2');assert.ok(a.candidates.length===2);assert.ok(inferSets({species:'Pikachu',revealedMoves:['Thunderbolt']}).length>0);});
+test('new and legacy agents complete a real battle with diagnostics', {timeout:90000},async()=>{const a={id:'a',name:'A',team:exportTeam(archetypes.Balance),skill:4,style:'Balance'},b={id:'b',name:'B',team:exportTeam(archetypes.Rain),skill:4,style:'Rain'};const result=await showdownBattle({a,b,seed:42,agents:{a:'advanced',b:'legacy'},diagnostics:true,timeoutMs:60000});assert.ok(['a','b',null].includes(result.winner));assert.ok(result.aiStats.decisions>0);assert.ok(result.aiStats.damageCalls>0);assert.ok(result.log.some(l=>/^\|(win|tie)(\||$)/.test(l)));});

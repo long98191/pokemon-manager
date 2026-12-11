@@ -16,3 +16,84 @@ jobs:
       - run: npm install
       - run: npm test
       - run: npm run test:showdown
+  damage-performance:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run benchmark:build-damage-optimization -- --max-folds 1 --teams-per-fold 1 --both-hidden-per-fold 0 --special-outgoing-per-fold 0 --out alpha654243-smoke.json
+      - run: npm run benchmark:build-damage-optimization -- --out alpha654243-performance.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alpha654243-performance
+          path: |
+            alpha654243-smoke.json
+            alpha654243-performance.json
+  damage-turn-performance:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run test:sequence-performance
+      - run: npm run test:observation-performance
+      - run: npm run test:build-damage-calibration
+      - run: npm run test:final-performance
+      - run: npm run benchmark:final-performance -- --teams-per-side 1 --max-states 8 --audit-states 4 --accuracy-states 2 --out alpha6542457-smoke.json
+      - run: npm run benchmark:final-performance -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542457-turns36.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alpha6542457-turns
+          path: |
+            alpha6542457-smoke.json
+            alpha6542457-turns36.json
+  damage-evidence:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run test:damage-evidence
+      - run: npm run benchmark:damage-evidence -- --teams-per-side 1 --seeds 1 --fixture-samples 2 --out alpha65431-smoke.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alpha65431-smoke
+          path: alpha65431-smoke.json
+  damage-likelihood:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run test:damage-likelihood
+      - run: npm run benchmark:damage-likelihood -- --teams-per-side 1 --seeds 1 --fixture-samples 1 --per-observer 2 --out alpha654324-aura-smoke.json
+      - run: npm run benchmark:damage-likelihood -- --teams-per-side 3 --seeds 2 --block 2-3-1 --fixture-samples 0 --out alpha654324-aura-icywind.json
+      - run: npm run benchmark:damage-likelihood -- --teams-per-side 3 --seeds 2 --out alpha654324-aura36.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alpha654324-aura
+          path: |
+            alpha654324-aura-smoke.json
+            alpha654324-aura-icywind.json
+            alpha654324-aura36.json

@@ -1,0 +1,756 @@
+[
+  {
+    "title": "Cybertron Charizard Y",
+    "url": "https://pokepast.es/138b4ef886ba95e4",
+    "sets": [
+      {
+        "species": "Charizard",
+        "name": "Charizard",
+        "item": "Charizardite Y",
+        "ability": "Solar Power",
+        "nature": "Timid",
+        "evs": {
+          "hp": 1,
+          "spa": 32,
+          "spd": 1,
+          "spe": 32
+        },
+        "moves": [
+          "Heat Wave",
+          "Solar Beam",
+          "Weather Ball",
+          "Protect"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Venusaur",
+        "name": "Venusaur",
+        "item": "Focus Sash",
+        "ability": "Chlorophyll",
+        "nature": "Modest",
+        "evs": {
+          "hp": 1,
+          "spa": 32,
+          "spd": 1,
+          "spe": 32
+        },
+        "moves": [
+          "Leaf Storm",
+          "Sludge Bomb",
+          "Sleep Powder",
+          "Protect"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Garchomp",
+        "name": "Garchomp",
+        "item": "Choice Scarf",
+        "ability": "Rough Skin",
+        "nature": "Adamant",
+        "evs": {
+          "hp": 1,
+          "atk": 32,
+          "def": 1,
+          "spe": 32
+        },
+        "moves": [
+          "Earthquake",
+          "Bulldoze",
+          "Dragon Claw",
+          "Rock Slide"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Rotom-Wash",
+        "name": "Rotom-Wash",
+        "item": "Leftovers",
+        "ability": "Levitate",
+        "nature": "Bold",
+        "evs": {
+          "hp": 32,
+          "def": 11,
+          "spa": 16,
+          "spe": 7
+        },
+        "moves": [
+          "Will-O-Wisp",
+          "Thunderbolt",
+          "Hydro Pump",
+          "Protect"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Sneasler",
+        "name": "Sneasler",
+        "item": "White Herb",
+        "ability": "Unburden",
+        "nature": "Jolly",
+        "evs": {
+          "atk": 32,
+          "def": 1,
+          "spd": 1,
+          "spe": 32
+        },
+        "moves": [
+          "Fake Out",
+          "Close Combat",
+          "Rock Tomb",
+          "Dire Claw"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Incineroar",
+        "name": "Incineroar",
+        "item": "Sitrus Berry",
+        "ability": "Intimidate",
+        "nature": "Adamant",
+        "evs": {
+          "hp": 32,
+          "atk": 32,
+          "spe": 2
+        },
+        "moves": [
+          "Fake Out",
+          "Flare Blitz",
+          "Parting Shot",
+          "Darkest Lariat"
+        ],
+        "level": 50
+      }
+    ]
+  },
+  {
+    "title": "TrnrRod Charizard X",
+    "url": "https://pokepast.es/be5139f602cd46c8",
+    "sets": [
+      {
+        "species": "Charizard",
+        "name": "Charizard",
+        "item": "Charizardite X",
+        "ability": "Blaze",
+        "nature": "Adamant",
+        "evs": {
+          "hp": 32,
+          "atk": 1,
+          "def": 8,
+          "spd": 1,
+          "spe": 24
+        },
+        "moves": [
+          "Flare Blitz",
+          "Dragon Claw",
+          "Dragon Dance",
+          "Protect"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Kingambit",
+        "name": "Kingambit",
+        "item": "Chople Berry",
+        "ability": "Defiant",
+        "nature": "Adamant",
+        "evs": {
+          "hp": 31,
+          "atk": 27,
+          "def": 1,
+          "spd": 6,
+          "spe": 1
+        },
+        "moves": [
+          "Kowtow Cleave",
+          "Iron Head",
+          "Sucker Punch",
+          "Protect"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Rotom-Wash",
+        "name": "Rotom-Wash",
+        "item": "Sitrus Berry",
+        "ability": "Levitate",
+        "nature": "Calm",
+        "evs": {
+          "hp": 32,
+          "def": 1,
+          "spa": 8,
+          "spd": 24,
+          "spe": 1
+        },
+        "moves": [
+          "Hydro Pump",
+          "Thunderbolt",
+          "Will-O-Wisp",
+          "Volt Switch"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Sinistcha",
+        "name": "Sinistcha",
+        "item": "Kasib Berry",
+        "ability": "Hospitality",
+        "nature": "Bold",
+        "evs": {
+          "hp": 31,
+          "def": 25,
+          "spa": 1,
+          "spd": 9
+        },
+        "moves": [
+          "Matcha Gotcha",
+          "Rage Powder",
+          "Life Dew",
+          "Trick Room"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Sneasler",
+        "name": "Sneasler",
+        "item": "White Herb",
+        "ability": "Unburden",
+        "nature": "Adamant",
+        "evs": {
+          "hp": 1,
+          "atk": 31,
+          "def": 1,
+          "spd": 1,
+          "spe": 32
+        },
+        "moves": [
+          "Fake Out",
+          "Close Combat",
+          "Dire Claw",
+          "Protect"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Ninetales-Alola",
+        "name": "Ninetales-Alola",
+        "item": "Focus Sash",
+        "ability": "Snow Warning",
+        "nature": "Timid",
+        "evs": {
+          "hp": 1,
+          "def": 1,
+          "spa": 32,
+          "spe": 32
+        },
+        "moves": [
+          "Freeze-Dry",
+          "Blizzard",
+          "Aurora Veil",
+          "Protect"
+        ],
+        "level": 50
+      }
+    ]
+  },
+  {
+    "title": "sempra Sun",
+    "url": "https://pokepast.es/402438f1a58a26e4",
+    "sets": [
+      {
+        "species": "Charizard",
+        "name": "Charizard",
+        "item": "Charizardite Y",
+        "ability": "Solar Power",
+        "nature": "Timid",
+        "evs": {
+          "hp": 2,
+          "spa": 32,
+          "spe": 32
+        },
+        "moves": [
+          "Weather Ball",
+          "Heat Wave",
+          "Solar Beam",
+          "Protect"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Whimsicott",
+        "name": "Whimsicott",
+        "item": "Focus Sash",
+        "ability": "Prankster",
+        "nature": "Timid",
+        "evs": {
+          "hp": 2,
+          "spa": 32,
+          "spe": 32
+        },
+        "moves": [
+          "Moonblast",
+          "Tailwind",
+          "Sunny Day",
+          "Encore"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Basculegion",
+        "name": "Basculegion",
+        "item": "Choice Scarf",
+        "ability": "Adaptability",
+        "nature": "Adamant",
+        "evs": {
+          "atk": 32,
+          "def": 2,
+          "spe": 32
+        },
+        "moves": [
+          "Wave Crash",
+          "Aqua Jet",
+          "Last Respects",
+          "Flip Turn"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Farigiraf",
+        "name": "Farigiraf",
+        "item": "Sitrus Berry",
+        "ability": "Armor Tail",
+        "nature": "Modest",
+        "evs": {
+          "hp": 31,
+          "def": 5,
+          "spa": 10,
+          "spd": 18,
+          "spe": 2
+        },
+        "moves": [
+          "Psychic",
+          "Hyper Voice",
+          "Helping Hand",
+          "Trick Room"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Kangaskhan",
+        "name": "Kangaskhan",
+        "item": "Kangaskhanite",
+        "ability": "Scrappy",
+        "nature": "Adamant",
+        "evs": {
+          "hp": 2,
+          "atk": 32,
+          "spe": 32
+        },
+        "moves": [
+          "Fake Out",
+          "Double-Edge",
+          "Drain Punch",
+          "Sucker Punch"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Sneasler",
+        "name": "Sneasler",
+        "item": "White Herb",
+        "ability": "Unburden",
+        "nature": "Adamant",
+        "evs": {
+          "hp": 2,
+          "atk": 32,
+          "spe": 32
+        },
+        "moves": [
+          "Fake Out",
+          "Close Combat",
+          "Dire Claw",
+          "Rock Tomb"
+        ],
+        "level": 50
+      }
+    ]
+  },
+  {
+    "title": "Logane Floette",
+    "url": "https://pokepast.es/999700aa9df41e96",
+    "sets": [
+      {
+        "species": "Garchomp",
+        "name": "Garchomp",
+        "item": "Haban Berry",
+        "ability": "Rough Skin",
+        "nature": "Jolly",
+        "evs": {
+          "hp": 6,
+          "atk": 27,
+          "spd": 1,
+          "spe": 32
+        },
+        "moves": [
+          "Protect",
+          "Earthquake",
+          "Rock Slide",
+          "Dragon Claw"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Floette-Eternal",
+        "name": "Floette-Eternal",
+        "item": "Floettite",
+        "ability": "Flower Veil",
+        "nature": "Modest",
+        "evs": {
+          "hp": 16,
+          "def": 22,
+          "spa": 5,
+          "spd": 1,
+          "spe": 22
+        },
+        "moves": [
+          "Protect",
+          "Moonblast",
+          "Dazzling Gleam",
+          "Light of Ruin"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Aerodactyl",
+        "name": "Aerodactyl",
+        "item": "Focus Sash",
+        "ability": "Unnerve",
+        "nature": "Jolly",
+        "evs": {
+          "hp": 6,
+          "atk": 27,
+          "spd": 1,
+          "spe": 32
+        },
+        "moves": [
+          "Protect",
+          "Rock Slide",
+          "Dual Wingbeat",
+          "Tailwind"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Aegislash",
+        "name": "Aegislash",
+        "item": "Spell Tag",
+        "ability": "Stance Change",
+        "nature": "Adamant",
+        "evs": {
+          "hp": 30,
+          "atk": 32,
+          "spd": 1,
+          "spe": 3
+        },
+        "moves": [
+          "King's Shield",
+          "Poltergeist",
+          "Sacred Sword",
+          "Shadow Sneak"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Rotom-Wash",
+        "name": "Rotom-Wash",
+        "item": "Choice Scarf",
+        "ability": "Levitate",
+        "nature": "Timid",
+        "evs": {
+          "hp": 8,
+          "def": 2,
+          "spa": 31,
+          "spe": 25
+        },
+        "moves": [
+          "Will-O-Wisp",
+          "Hydro Pump",
+          "Thunderbolt",
+          "Electroweb"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Incineroar",
+        "name": "Incineroar",
+        "item": "Sitrus Berry",
+        "ability": "Blaze",
+        "nature": "Impish",
+        "evs": {
+          "hp": 32,
+          "def": 21,
+          "spd": 12,
+          "spe": 1
+        },
+        "moves": [
+          "Parting Shot",
+          "Fake Out",
+          "Flare Blitz",
+          "Helping Hand"
+        ],
+        "level": 50
+      }
+    ]
+  },
+  {
+    "title": "Yunittoyuni Froslass",
+    "url": "https://pokepast.es/dcf89d9add84b07d",
+    "sets": [
+      {
+        "species": "Froslass",
+        "name": "Froslass",
+        "item": "Froslassite",
+        "ability": "Snow Cloak",
+        "nature": "Modest",
+        "evs": {
+          "hp": 2,
+          "spa": 32,
+          "spe": 32
+        },
+        "moves": [
+          "Blizzard",
+          "Shadow Ball",
+          "Aurora Veil",
+          "Protect"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Garchomp",
+        "name": "Garchomp",
+        "item": "White Herb",
+        "ability": "Rough Skin",
+        "nature": "Jolly",
+        "evs": {
+          "hp": 1,
+          "atk": 32,
+          "def": 1,
+          "spe": 32
+        },
+        "moves": [
+          "Dragon Claw",
+          "Earthquake",
+          "Rock Slide",
+          "Protect"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Rotom-Frost",
+        "name": "Rotom-Frost",
+        "item": "Choice Scarf",
+        "ability": "Levitate",
+        "nature": "Timid",
+        "evs": {
+          "hp": 2,
+          "spa": 32,
+          "spe": 32
+        },
+        "moves": [
+          "Thunderbolt",
+          "Blizzard",
+          "Electroweb",
+          "Volt Switch"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Empoleon",
+        "name": "Empoleon",
+        "item": "Leftovers",
+        "ability": "Competitive",
+        "nature": "Modest",
+        "evs": {
+          "hp": 32,
+          "spa": 19,
+          "spe": 15
+        },
+        "moves": [
+          "Water Pulse",
+          "Flash Cannon",
+          "Roar",
+          "Protect"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Incineroar",
+        "name": "Incineroar",
+        "item": "Sitrus Berry",
+        "ability": "Intimidate",
+        "nature": "Adamant",
+        "evs": {
+          "hp": 32,
+          "atk": 26,
+          "spd": 8
+        },
+        "moves": [
+          "Flare Blitz",
+          "Fake Out",
+          "Darkest Lariat",
+          "Parting Shot"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Kingambit",
+        "name": "Kingambit",
+        "item": "Focus Sash",
+        "ability": "Defiant",
+        "nature": "Jolly",
+        "evs": {
+          "atk": 32,
+          "spd": 2,
+          "spe": 32
+        },
+        "moves": [
+          "Iron Head",
+          "Low Kick",
+          "Sucker Punch",
+          "Protect"
+        ],
+        "level": 50
+      }
+    ]
+  },
+  {
+    "title": "UB_Slow Perish",
+    "url": "https://pokepast.es/c66c113cf0fa077c",
+    "sets": [
+      {
+        "species": "Incineroar",
+        "name": "Incineroar",
+        "item": "Shuca Berry",
+        "ability": "Intimidate",
+        "nature": "Careful",
+        "evs": {
+          "hp": 31,
+          "atk": 1,
+          "def": 10,
+          "spd": 23,
+          "spe": 1
+        },
+        "moves": [
+          "Parting Shot",
+          "Fake Out",
+          "Protect",
+          "Throat Chop"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Gengar",
+        "name": "Gengar",
+        "item": "Gengarite",
+        "ability": "Cursed Body",
+        "nature": "Timid",
+        "evs": {
+          "hp": 32,
+          "def": 9,
+          "spa": 1,
+          "spd": 1,
+          "spe": 23
+        },
+        "moves": [
+          "Shadow Ball",
+          "Protect",
+          "Substitute",
+          "Perish Song"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Sinistcha",
+        "name": "Sinistcha",
+        "item": "Sitrus Berry",
+        "ability": "Hospitality",
+        "nature": "Calm",
+        "evs": {
+          "hp": 31,
+          "def": 10,
+          "spa": 1,
+          "spd": 23,
+          "spe": 1
+        },
+        "moves": [
+          "Matcha Gotcha",
+          "Rage Powder",
+          "Protect",
+          "Life Dew"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Kingambit",
+        "name": "Kingambit",
+        "item": "Chople Berry",
+        "ability": "Defiant",
+        "nature": "Adamant",
+        "evs": {
+          "hp": 32,
+          "atk": 30,
+          "def": 2,
+          "spe": 2
+        },
+        "moves": [
+          "Iron Head",
+          "Protect",
+          "Low Kick",
+          "Sucker Punch"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Tyranitar",
+        "name": "Tyranitar",
+        "item": "Choice Scarf",
+        "ability": "Sand Stream",
+        "nature": "Jolly",
+        "evs": {
+          "hp": 2,
+          "atk": 32,
+          "spe": 32
+        },
+        "moves": [
+          "Stone Edge",
+          "Ice Punch",
+          "Low Kick",
+          "Rock Slide"
+        ],
+        "level": 50
+      },
+      {
+        "species": "Kommo-o",
+        "name": "Kommo-o",
+        "item": "Leftovers",
+        "ability": "Soundproof",
+        "nature": "Modest",
+        "evs": {
+          "hp": 5,
+          "def": 1,
+          "spa": 30,
+          "spd": 1,
+          "spe": 29
+        },
+        "moves": [
+          "Clanging Scales",
+          "Clangorous Soul",
+          "Aura Sphere",
+          "Protect"
+        ],
+        "level": 50
+      }
+    ]
+  }
+]

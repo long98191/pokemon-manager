@@ -1,0 +1,37 @@
+name: Battle Knowledge Speed diagnostics
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths: ['src/ai/doubles-speed-cognition.mjs','src/ai/doubles-speed-evidence.mjs','scripts/benchmark-speed.mjs','test/doubles-speed-evidence.test.mjs','.github/workflows/speed-knowledge.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: node --test test/doubles-speed-evidence.test.mjs test/doubles-speed.test.mjs test/doubles-speed-priors.test.mjs
+      - run: npm run audit:speed-ladder
+  benchmark:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run benchmark:speed-knowledge -- --teams-per-side 10 --seeds 2 --seed 2027 --sample-seed 2028 --verify-actions --out alpha65341-knowledge.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alpha65341-knowledge
+          path: alpha65341-knowledge.json
+          if-no-files-found: warn

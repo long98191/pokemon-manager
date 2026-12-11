@@ -1,0 +1,18 @@
+{
+  "skillFloor": 0.45,
+  "skillCurve": 1.15,
+  "noviceNoise": 0.035,
+  "damagePrecisionFloor": 0.45,
+  "noviceResponseCap": 2,
+  "noviceBeam": 12,
+  "previewMin": 18,
+  "scenarioCap": 8,
+  "stagnationTurns": 3,
+  "stagnationPenalty": 0.22,
+  "setupValue": 0.11,
+  "megaCost": 0,
+  "lowPPCost": 0.003,
+  "resourceWeight": 0.5,
+  "lookaheadWeight": 0.12,
+  "switchPenalty": 0.035
+}

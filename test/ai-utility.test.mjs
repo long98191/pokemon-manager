@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {attackUtility,recoverUtility,hazardValue,pickScored} from '../src/ai/utility.mjs';
+import {makeProfile,profileFor,limits,initProfiles} from '../src/ai/profiles.mjs';
+const empty={damage:0,ko:0,min:0,max:0,accuracy:1};
+test('priority KO prevents the incoming hit; slower KO may never land',()=>{const out={...empty,damage:.4,ko:1},incoming={...empty,damage:.8,ko:1};const input={out,incoming,ownHP:.8,targetHP:.4};assert.ok(attackUtility({...input,first:1})>attackUtility({...input,first:0}));});
+test('reliable KO is preferred to inaccurate overkill',()=>{const input={incoming:empty,first:1,ownHP:1,targetHP:.25};assert.ok(attackUtility({...input,out:{...empty,damage:.25,ko:1}})>attackUtility({...input,out:{...empty,damage:.20,ko:.8,accuracy:.8}}));});
+test('recovery and hazards avoid redundant actions',()=>{assert.equal(recoverUtility({hp:1,heal:.5,incoming:empty,first:1}),0);assert.ok(recoverUtility({hp:.4,heal:.5,incoming:empty,first:1})>.4);assert.equal(hazardValue({layers:1,maxLayers:1,opponents:6}),0);assert.equal(hazardValue({layers:0,maxLayers:1,opponents:1}),0);assert.ok(hazardValue({layers:0,maxLayers:1,opponents:6})>0);});
+test('profiles migrate deterministically and more skilled trainers use larger budgets',()=>{const a=makeProfile('ai2',42,3);assert.deepEqual(a,makeProfile('ai2',42,3));assert.notDeepEqual(a,makeProfile('ai3',42,3));assert.ok(limits(profileFor({id:'x',skill:4},42)).budget>limits(profileFor({id:'x',skill:1},42)).budget);const s={seed:42,trainers:[{id:'a',skill:3}]};initProfiles(s);const old=s.trainers[0].aiProfile;initProfiles(s);assert.equal(s.trainers[0].aiProfile,old);});
+test('selection is reproducible and never chooses a non-finite score over a legal candidate',()=>{const rows=[{actionId:'bad',score:NaN},{actionId:'move 1',score:1},{actionId:'move 2',score:.2}];assert.equal(pickScored(rows,0,()=>.5).actionId,'move 1');});

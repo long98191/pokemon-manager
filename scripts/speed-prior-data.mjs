@@ -1,0 +1,16 @@
+import {readFileSync} from 'node:fs';
+import {championsDex as dex,championsValidator,ChampionsTeams} from '../src/teams/champions-engine.mjs';
+import {auditLadderSpreads} from '../src/ai/doubles-speed-ladder.mjs';
+import {auditLadderSpreads as auditPartialV4} from '../src/ai/doubles-speed-ladder-v4.mjs';
+import {auditReplicaTeams,buildPriorDatabase} from '../src/ai/doubles-speed-priors.mjs';
+export const sourceURL=new URL('../data/competitive/reg-ma/replica-teams.json',import.meta.url);
+export const replicaTeams=JSON.parse(readFileSync(sourceURL,'utf8'));
+export const audit=auditReplicaTeams({dex,teams:replicaTeams,validateTeam:sets=>championsValidator.validateTeam(ChampionsTeams.import(ChampionsTeams.export(sets).replace(/^Stat Points:/gm,'EVs:')))});
+if(!audit.accepted.length)throw Error('No legal replica teams; inspect source and pinned format');
+export const legalSpecies=dex.species.all().filter(s=>s.exists&&Number.isFinite(s.baseStats?.spe)&&!championsValidator.checkSpecies({species:s.name,ability:s.abilities?.[0],item:'',moves:[]},s,s,{}));
+export const ladderURL=new URL('../data/competitive/reg-ma/ladder-season1-spreads.json',import.meta.url);
+export const partialLadderURL=new URL('../data/competitive/reg-ma/ladder-season1-spreads-partial.json',import.meta.url);
+export const ladderArchive=JSON.parse(readFileSync(ladderURL,'utf8'));
+export const ladder=auditLadderSpreads({dex,archive:ladderArchive,legalSpecies});
+export const partialLadder=auditPartialV4({dex,archive:JSON.parse(readFileSync(partialLadderURL,'utf8')),legalSpecies});
+export const databaseFor=(teams,config,source=ladder)=>buildPriorDatabase({dex,teams,legalSpecies,config,ladder:source});
