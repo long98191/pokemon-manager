@@ -52,7 +52,8 @@
     "test:observation-performance": "node --test test/observation-foundation.test.mjs test/doubles-move-execution.test.mjs test/doubles-speed-evidence.test.mjs",
     "benchmark:observation-performance": "node scripts/benchmark-observation-performance.mjs",
     "benchmark:final-performance": "node scripts/benchmark-final-performance.mjs",
-    "test:final-performance": "node --test test/final-performance-gates.test.mjs"
+    "test:final-performance": "node --test test/final-performance-gates.test.mjs",
+    "benchmark:competitive-damage": "node scripts/benchmark-competitive-damage.mjs"
   },
   "dependencies": {
     "@pkmn/sim": "0.11.0",

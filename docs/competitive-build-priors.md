@@ -130,3 +130,6 @@ npm run test:final-performance
 npm run benchmark:final-performance -- --teams-per-side 1 --max-states 8 --audit-states 4 --accuracy-states 2 --out alpha6542457-smoke.json
 npm run benchmark:final-performance -- --teams-per-side 3 --seeds 2 --repeats 3 --out alpha6542457-turns36.json
 ```
+
+### Live competitive comparison (6.5.4.2.4.5.7)
+Run `npm run benchmark:competitive-damage -- --teams-per-side 3 --seeds 2 --out alpha6542457-competitive.json` (72 games per control, 144 total), or use one team per side and one seed for an eight-game smoke run. Current is the experimental Conditional4 estimator with optimized sequence/observation, not the production default. Controls are retained attributes-speed-legacy and attributes-damage-legacy policies. Equal BK/DC 20 by default, other attributes neutral, fixed preview, open sheets, choice noise disabled, held-out teams and four-way policy/side balancing. Use `--model fixed8` for a separate sensitivity benchmark. No production defaults changed.

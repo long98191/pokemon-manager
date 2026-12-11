@@ -1,5 +1,8 @@
 # Changelog
 
+### Alpha.6.5.4.2.4.5.7 (live competitive benchmark)
+- Opt-in live battle harness submits current Conditional4 or Fixed8 choices against retained pre-Speed and pre-damage controls; four-way balanced held-out schedule, fixed preview, equal ratings and public information, per-match win/latency/coverage report. No production defaults changed.
+
 ### Alpha.6.5.4.2.4.5.7 (final performance and regression benchmark)
 - Cumulative fixed8 reference/optimized replay plus production damage and conditional4 paired controls. Observation-inclusive timing, history scaling, first/later and long-battle summaries, CPU and sampled process memory/cache telemetry.
 - Separate correctness and integration-review gates, distributed multi-rating replay audits, distinct public-request exact marginal accuracy checks, retained divergence diagnostics. Production defaults unchanged.
