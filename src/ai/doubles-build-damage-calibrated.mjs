@@ -134,5 +134,6 @@ export function createCalibratedEstimator({estimator,dex,view,sets,priors,projec
   catch(e){inc('mixtureErrors');return skip('mixture-error',a,b,m,foe,ally,ctx);}
   inc('mixtures');if(conditional)inc(conditionalUsed?'conditionalMixtures':'conditionalFallbacks');count('budgets',String(budget));memo.set(key,d);onMixture?.({a,b,m,foe,ally,ctx,budget,distribution:d,both,conditional:conditionalUsed});return d;
  }
- return {damage,setPhase,metrics:()=>({...raw.metrics(),competitive:{...coverage(metrics),phases:phaseMetrics(),projection:{...projectionStore.metrics,conditional:{...projectionStore.conditional.metrics}},reuse:{...raw.reuse}}}),failures:raw.failures,damageSamples:[]};
+ // pointDamage: the point-build calculator underneath, for the crit ratio (doubles-crit.mjs).
+ return {damage,pointDamage:raw.damage,setPhase,metrics:()=>({...raw.metrics(),competitive:{...coverage(metrics),phases:phaseMetrics(),projection:{...projectionStore.metrics,conditional:{...projectionStore.conditional.metrics}},reuse:{...raw.reuse}}}),failures:raw.failures,damageSamples:[]};
 }

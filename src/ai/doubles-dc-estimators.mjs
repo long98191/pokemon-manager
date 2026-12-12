@@ -3,6 +3,7 @@
 // {damage, ko, rolls, accuracy} shape as the corrected estimator, in fractions
 // of the target's max HP.
 import {perceivedRoll} from './doubles-alpha62-sequence.mjs';
+import {critKO} from './doubles-crit.mjs';
 const hpOf=p=>Math.max(0,Math.min(1,(p?.hp??100)/100));
 const alive=p=>!!p&&!p.fainted&&(p.hp??100)>0;
 const hitsOf=m=>Array.isArray(m.multihit)?(m.multihit[0]===2&&m.multihit[1]===5?3:(m.multihit[0]+m.multihit[1])/2):Number.isFinite(m.multihit)?m.multihit:1;
@@ -48,8 +49,6 @@ export function perceiveEstimator(est,width){
  if(!(width>0))return est;
  return {...est,damage:(p,q,...rest)=>{
   const d=est.damage(p,q,...rest);if(!Array.isArray(d?.rolls)||!d.rolls.length||!(d.accuracy>0))return d;
-  const w=d.weights,total=w?w.reduce((n,x)=>n+x,0):d.rolls.length;let ko=0;
-  d.rolls.forEach((x,i)=>{ko+=(w?w[i]:1)*perceivedRoll(x,hpOf(q),width)[1];});
-  return {...d,ko:d.accuracy*ko/total};
+  return {...d,ko:critKO(d,d.crit,hpOf(q),width)};
  }};
 }
