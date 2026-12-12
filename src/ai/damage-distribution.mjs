@@ -62,8 +62,24 @@ export function incrementalHitRows(raw,branches){
  }
  return merge(out);
 }
+// Weather-dependent accuracy, as in the simulator's onModifyMove: Blizzard
+// never misses in snow or hail; Thunder, Hurricane and the Storm moves never
+// miss in the target's rain, and Thunder and Hurricane fall to 50% in its sun.
+// Air Lock or Cloud Nine on either Pokemon suppresses the weather, and the
+// target's Utility Umbrella shields it from rain and sun. a and b are calc
+// Pokemon, field a calc Field.
+const rainSureHit=new Set(['thunder','hurricane','bleakwindstorm','wildboltstorm','sandsearstorm']);
+export function moveAccuracy(m,field,a,b){
+ const base=typeof m.accuracy==='number'?m.accuracy/100:1,weather=field?.weather;
+ if(base>=1||!weather||[a?.ability,b?.ability].some(x=>x==='Air Lock'||x==='Cloud Nine'))return base;
+ if(id(m.id)==='blizzard')return weather==='Snow'||weather==='Hail'?1:base;
+ if(!rainSureHit.has(id(m.id))||b?.item==='Utility Umbrella')return base;
+ if(weather==='Rain'||weather==='Heavy Rain')return 1;
+ if((weather==='Sun'||weather==='Harsh Sunshine')&&['thunder','hurricane'].includes(id(m.id)))return .5;
+ return base;
+}
 export function correctedDamage({gen,calculate,Move,a,b,m,field,context,pipeline=false,itemSuppression={}}){
- const accuracy=typeof m.accuracy==='number'?m.accuracy/100:1;
+ const accuracy=moveAccuracy(m,field,a,b);
  const overrides=moveOverrides(gen,m,context),branches=hitCountBranches(m,a.ability,a.item,accuracy);
  choiceCompatibility(a,b,m,pipeline?itemSuppression:undefined);
  if(pipeline&&branches.length>1&&repeatMoves.has(m.id)&&!m.multiaccuracy&&!hitSensitive.has(id(a.ability))&&!hitSensitive.has(id(b.ability))&&!['focussash','focusband','rockyhelmet','weaknesspolicy','keeberry','marangaberry'].includes(id(b.item))){

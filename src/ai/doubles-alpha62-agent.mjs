@@ -5,7 +5,7 @@ import {buildActionSpeedContext,actionSpeedScenarios} from './doubles-speed-acti
 import {targetOf,reserveCandidates,fakeOutEligible,estimatedPP,supportEffect,canTaunt} from './doubles-effectiveness.mjs';
 import {effectiveItem,effectiveAbility,megaForm,speedEstimate,opponentSequenceStats,weatherForAbility} from './doubles-knowledge.mjs';
 import {alpha5Config,alpha5Weights,resolveAlpha6Tuning} from './doubles-tuning.mjs';
-import {clamp01,isLive,monHP,moveID,protection,spreadMove,simulateSequence,createSequenceMetrics} from './doubles-alpha62-sequence.mjs';
+import {clamp01,isLive,monHP,moveID,protection,spreadMove,attackStatChanges,simulateSequence,createSequenceMetrics} from './doubles-alpha62-sequence.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
 const boosting=new Set(['swordsdance','dragondance','nastyplot','calmmind','bulkup','quiverdance','agility','shellsmash']);
@@ -68,7 +68,7 @@ function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
  }
  e.kind='attack';e.type=m.type;e.charge=!!m.flags?.charge||['solarbeam','solarblade','dig','fly','bounce','dive','phantomforce','shadowforce','skullbash','meteorbeam','electroshot'].includes(m.id);e.recoil=m.recoil?m.recoil[0]/m.recoil[1]:0;e.drain=m.drain?m.drain[0]/m.drain[1]:0;e.contact=!!m.flags?.contact;e.spread=spreadMove(m.target||part.target);e.targets=e.spread?[0,1].map(slot=>({side:1-side,slot})):part.targetLoc>0?[{side:1-side,slot:part.targetLoc-1}]:part.targetLoc<0?[{side,slot:-part.targetLoc-1}]:[];
  if(['allAdjacent','all'].includes(m.target||part.target))e.targets.push({side,slot:1-slot});
- e.flinch=m.id==='fakeout'&&fakeOutEligible(p,view.turn,last);e.invalid=m.id==='fakeout'&&!fakeOutEligible(p,view.turn,last);e.conditional=m.id==='suckerpunch';e.speedDrop=['icywind','electroweb','bulldoze'].includes(m.id);return e;
+ e.flinch=m.id==='fakeout'&&fakeOutEligible(p,view.turn,last);e.invalid=m.id==='fakeout'&&!fakeOutEligible(p,view.turn,last);e.conditional=m.id==='suckerpunch';e.speedDrop=['icywind','electroweb','bulldoze'].includes(m.id);e.statChanges=attackStatChanges(m);return e;
 }
 function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Map()){
  return view.activeOpp.map((p,i)=>{

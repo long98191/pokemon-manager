@@ -41,6 +41,12 @@ export function mirrorSet(p,own,sets){
  if(!sk||!sameSignature(s,sk.stamp)){const base=mirrorBase(s.species,s.item,s.ability,[...s.moves].sort());sk={stamp:signature(s),base,exact:JSON.stringify([base,kid(s.nature)])};sheetKeys.set(s,sk);}
  return (s.nature?index.exact.get(sk.exact):index.wild.get(sk.base))||null;
 }
+// Point build (role hypothesis): a full sheet's SP, else our identical set,
+// else a template from base stats alone (Attack wins ties) with the sheet's
+// nature when shown. It does not read the sheet's moves, and stays that way
+// on purpose: it is the frozen previous-primary behaviour that
+// attributes-build-point and the build-prior benchmarks' legacy row keep. Production damage uses
+// the build posterior instead (doubles-build-posterior.mjs).
 export function inferredSpread(dex,p,sets=[]){
  if(p?.sheet?.sp)return {sp:p.sheet.sp,nature:p.sheet.nature,source:'full'};
  const mirror=mirrorSet(p,null,sets);if(mirror)return {sp:mirror.evs||{},nature:mirror.nature||'Serious',source:'mirror hypothesis'};

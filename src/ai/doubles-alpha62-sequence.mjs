@@ -9,6 +9,20 @@ export const monHP=p=>isLive(p)?clamp01((p.hp??100)/100):0;
 export const moveID=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 export const protection=new Set(['protect','detect','spikyshield','kingsshield','banefulbunker','silktrap','burningbulwark']);
 export const spreadMove=t=>['allAdjacentFoes','allAdjacent','all'].includes(t);
+// Stat changes an attacking move makes when it connects, read from move data:
+// guaranteed changes to the user (Close Combat, Draco Meteor, Scale Shot) and
+// secondary effects with their chance, on the target (Snarl, Icy Wind) or the
+// user (Flame Charge). Applied by the corrected simulator only.
+export function attackStatChanges(m){
+ const user=m?.self?.boosts||m?.selfBoost?.boosts||null;
+ const secondary=(m?.secondaries||(m?.secondary?[m.secondary]:[])).flatMap(x=>{
+  const chance=(x?.chance??100)/100,out=[];
+  if(x?.boosts)out.push({chance,boosts:x.boosts,self:false});
+  if(x?.self?.boosts)out.push({chance,boosts:x.self.boosts,self:true});
+  return out;
+ });
+ return user||secondary.length?{user,secondary}:null;
+}
 export function boardSignature(view){
  const p=x=>[x.name||x.species,x.species,x.hp,x.status||'',x.boosts||{},x.item||x.revealedItem||'',!!x.fainted];
  return JSON.stringify([view.own.filter(x=>x.hp!=null).map(p).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),view.opponent.pokemon.filter(x=>x.seen).map(p).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),view.activeOwn.map(x=>x?.name||null),view.activeOpp.map(x=>x?.name||null),view.field,view.ownSideConditions,view.opponent.sideConditions]);
@@ -86,6 +100,8 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  const heal=(a,amount)=>{const gain=Math.min(Math.max(0,a.alive-a.hp),amount);a.hp+=gain;if(a.side===0)features.incoming-=gain;else features.damage-=gain;};
  const selfDamage=(a,amount)=>{if(!a.alive||amount<=0)return;const old=a.alive,loss=Math.min(a.hp,amount);a.hp-=loss;if(a.hp<=1e-8){a.hp=0;a.alive=0;}account(a,loss,old-a.alive,a.side);};
  const removeItem=p=>({...p,item:'',revealedItem:'',itemRemoved:true,...(actionSpeed&&effectiveAbility(p)==='unburden'?{unburdenActive:true}:{})});
+ // White Herb restores lowered stats once, right after the change.
+ const shiftStages=(a,delta,hostile)=>{a.p={...a.p,boosts:changeStages(a.p,delta,hostile).boosts};if(effectiveItem(a.p)==='whiteherb'&&Object.values(a.p.boosts).some(v=>v<0))a.p=removeItem({...a.p,boosts:Object.fromEntries(Object.entries(a.p.boosts).map(([k,v])=>[k,Math.max(0,v)]))});};
  const berry=a=>{if(!a.alive||a.hp<=0)return;const item=effectiveItem(a.p),frac=a.hp/a.alive;if((item==='sitrusberry'&&frac<=.5)||(item==='oranberry'&&frac<=.5)||(['figyberry','wikiberry','magoberry','aguavberry','iapapaberry'].includes(item)&&frac<=.25)){heal(a,a.alive*(item==='sitrusberry'?.25:item==='oranberry'?10/sequenceMaxHP(a.p):1/3));a.p=removeItem(a.p);}};
  const same=(p,q)=>p&&q&&(p.id!=null&&q.id!=null?p.id===q.id:p.name===q.name&&p.species===q.species);
  const swapIn=(a,next)=>{const old=a.p;if(old&&a.alive&&!old.fainted)bench[a.side].push({...old,hp:100*a.hp/Math.max(a.alive,1e-8),boosts:{},volatiles:{},active:false});bench[a.side]=bench[a.side].filter(p=>!same(p,next));Object.assign(a,actor({...next,active:true,boosts:{},volatiles:{},...(actionSpeed?{unburdenActive:false}:{})},a.side,a.slot));a.acted=true;entry(a);};
@@ -198,6 +214,10 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   const rd=redirect[foeSide];if(rd&&rd.chance>=.5&&targets.length===1&&targets[0].side===foeSide&&get(foeSide,rd.slot).alive&&!(rd.powder&&(a.p.types?.includes('Grass')||effectiveAbility(a.p)==='overcoat'||effectiveItem(a.p)==='safetygoggles')))targets=[get(foeSide,rd.slot)];
   if(targets.length===1&&targets[0].side===foeSide&&!targets[0].alive&&!e.spread){const alt=get(foeSide,1-targets[0].slot);if(alt.alive)targets=[alt];}
   const damageContext=damageCorrections?{...boardContext(),spreadTargets:targets.filter(t=>t.alive).length,helpingHand:a.help}:null;
+  // Stat changes follow the existing expected-state rule: apply when the
+  // change is at least 50% likely. Sheer Force drops secondary effects;
+  // Shield Dust and Covert Cloak block the ones aimed at the target.
+  const statChanges=damageCorrections?e.statChanges:null,sheerForce=effectiveAbility(a.p)==='sheerforce';let landed=0;
   for(const target of targets){
    if(!target.alive)continue;
    const d=damage(updateHP(a),updateHP(target),e,target.side,damageCorrections?{...boardContext(),spreadTargets:damageContext.spreadTargets,helpingHand:damageContext.helpingHand}:boardContext()),scale=d.helpingHandApplied?1:1+.5*a.help,guard=e.spread?1-guards[target.side]:1;
@@ -207,7 +227,15 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
    if(amount>0&&e.contact&&effectiveAbility(a.p)!=='magicguard'&&['roughskin','ironbarbs'].includes(effectiveAbility(target.p)))selfDamage(a,.125*chance);
    if(amount>0&&e.contact&&effectiveAbility(a.p)!=='magicguard'&&effectiveItem(target.p)==='rockyhelmet')selfDamage(a,chance/6);
    if(e.flinch&&amount>0&&target.side!==e.side&&!target.acted&&!target.p?.types?.includes('Ghost')&&effectiveAbility(target.p)!=='innerfocus')target.flinch=Math.max(target.flinch,chance*(d.accuracy??1)*(1-target.protect));
-   if(e.speedDrop&&amount>0&&target.alive&&chance*(1-target.protect)*(d.accuracy??1)>=.5)target.p={...target.p,boosts:changeStages(target.p,{spe:-1},target.side!==e.side).boosts};
+   if(!damageCorrections&&e.speedDrop&&amount>0&&target.alive&&chance*(1-target.protect)*(d.accuracy??1)>=.5)target.p={...target.p,boosts:changeStages(target.p,{spe:-1},target.side!==e.side).boosts};
+   if(statChanges&&amount>0){
+    const hit=chance*guard*(1-target.protect)*(d.accuracy??1);landed=Math.max(landed,hit);
+    if(target.alive&&!sheerForce&&effectiveAbility(target.p)!=='shielddust'&&effectiveItem(target.p)!=='covertcloak')for(const x of statChanges.secondary)if(!x.self&&hit*x.chance>=.5)shiftStages(target,x.boosts,target.side!==e.side);
+   }
+  }
+  if(statChanges&&a.alive&&landed>0){
+   if(statChanges.user&&landed>=.5)shiftStages(a,statChanges.user,false);
+   if(!sheerForce)for(const x of statChanges.secondary)if(x.self&&landed*x.chance>=.5)shiftStages(a,x.boosts,false);
   }
   if(dealt>0&&a.alive){const max=sequenceMaxHP(a.p);if(e.recoil)selfDamage(a,dealt*e.recoil/max);if(e.drain)heal(a,dealt*e.drain/max);if(effectiveItem(a.p)==='lifeorb'&&effectiveAbility(a.p)!=='magicguard')selfDamage(a,.1*chance);berry(a);}
  }
