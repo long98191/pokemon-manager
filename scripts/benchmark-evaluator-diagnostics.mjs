@@ -21,7 +21,9 @@ import {championsDex as dex} from '../src/teams/champions-engine.mjs';
 import {doublesBattle} from '../src/battle/doubles-session.mjs';
 import {createSpeedPriorModel,excludeEvaluationTeams} from '../src/ai/doubles-speed-priors.mjs';
 import {DAMAGE_BENCHMARK_BASELINE,DAMAGE_BENCHMARK_ORACLE,doublesPolicy} from '../src/ai/doubles-policies.mjs';
-import {audit,databaseFor} from './speed-prior-data.mjs';
+import {audit,databaseFor,legalSpecies,ladderArchive,ladder} from './speed-prior-data.mjs';
+import {buildJointPriorDatabase} from '../src/ai/doubles-build-priors.mjs';
+import {createBuildConditioningModel} from '../src/ai/doubles-build-conditioning.mjs';
 import {prepareSpeedBenchmarkTeam} from './speed-benchmark-import.mjs';
 import {sampleSpeedTeams,crossSpeedBlocks} from './speed-benchmark-schedule.mjs';
 import {attributeProfile} from './attribute-benchmark-core.mjs';
@@ -41,6 +43,8 @@ const profileFor=dc=>({...neutral,battling:{...neutral.battling,battleKnowledge:
 const eligible=[],excluded=[];for(const t of audit.accepted){try{if(t.sets.some(s=>{const f=dex.species.get(s.species);return f.isMega||f.battleOnly||/-mega(?:-|$)/i.test(f.name||'');}))throw Error('battle-only form');eligible.push(prepareSpeedBenchmarkTeam(t));}catch(e){excluded.push({title:t.title,reason:String(e.message||e)});}}
 const {groupA,groupB}=sampleSpeedTeams(eligible,opts.teams,opts.sampleSeed),teams=[...groupA,...groupB],titles=new Set(teams.map(t=>t.title)),split=excludeEvaluationTeams(audit.accepted,audit.accepted.filter(t=>titles.has(t.title)),dex);
 const db=databaseFor(split.teams),blocks=crossSpeedBlocks(opts.teams,opts.seeds,opts.seed);
+// Posterior policies (the primary) read a build prior without the sampled teams, like the Speed prior.
+const conditioning=policies.some(p=>doublesPolicy(p).options.buildPosterior)?createBuildConditioningModel({dex,database:buildJointPriorDatabase({dex,teams:split.teams,legalSpecies,archive:ladderArchive,ladder}),config:{cacheLimit:256}}):null;
 const games=[],errors=[],rows=[],evaluations=new Map(),started=performance.now();
 const group=(policy,dc)=>{const k=policy+'@'+dc;if(!evaluations.has(k))evaluations.set(k,[]);return evaluations.get(k);};
 
@@ -48,7 +52,7 @@ function save(){
  const summary={};for(const policy of policies){summary[policy]={};for(const dc of levels)summary[policy][dc]=summarizeDiagnostics(group(policy,dc));}
  const planned=policies.length*levels.length*blocks.length*2,played=games.length,unresolved=games.reduce((n,g)=>n+g.unresolved,0);
  const report={version:'alpha.6.5.4.6.1',revision:'evaluator-diagnostics-1',config:{...opts,levels,policies},hardware:{node:process.version,platform:process.platform,arch:process.arch,cpu:cpus()[0]?.model,logicalCPUs:cpus().length,totalMemoryBytes:totalmem()},
-  notes:'Mirror games per policy and DC (BK fixed), open sheets, no choice noise. Forecasts are for the chosen action. Unconditional averages all scenarios; conditional keeps scenarios matching the realised opponent actions. HP is a fraction of max HP from the spectator log (whole percent).',
+  notes:'Mirror games per policy and DC (BK fixed), open sheets, no choice noise. Forecasts are for the chosen action. Unconditional averages all scenarios; conditional keeps scenarios matching the realised opponent actions. HP is a fraction of max HP from the spectator log (whole percent). Speed and build priors exclude the sampled teams.',
   teams:teams.map(t=>t.title),training:{teams:split.teams.length,excludedTeams:split.excludedTeams,excludedSets:split.excludedSets},planned,played,complete:played===planned,errors,unresolvedDecisions:unresolved,passed:!errors.length&&played>0,elapsedMs:performance.now()-started,summary,games,rows};
  mkdirSync(dirname(opts.out),{recursive:true});writeFileSync(opts.out+'.tmp',JSON.stringify(report)+'\n');renameSync(opts.out+'.tmp',opts.out);return report;
 }
@@ -58,7 +62,7 @@ outer:for(const policy of policies)for(const dc of levels)for(const block of blo
  const profile=profileFor(dc),player=k=>({id:'R'+k,name:teams[k].title,team:teams[k].team,battlerProfile:profile}),ids=['R'+block.a,'R'+block.b],decisions=new Map();
  try{
   const result=await doublesBattle({a:player(swap?block.b:block.a),b:player(swap?block.a:block.b),seed:block.seed,sheetMode:'open',priorModel:createSpeedPriorModel({dex,database:db}),
-   agents:Object.fromEntries(ids.map(id=>[id,policy])),tuningByPlayer:Object.fromEntries(ids.map(id=>[id,tuning])),benchmarkOptionsByPlayer:Object.fromEntries(ids.map(id=>[id,{outcomeForecast:true}])),benchmarkDecisionDiagnostics:false,timeoutMs:300000,
+   agents:Object.fromEntries(ids.map(id=>[id,policy])),tuningByPlayer:Object.fromEntries(ids.map(id=>[id,tuning])),benchmarkOptionsByPlayer:Object.fromEntries(ids.map(id=>[id,{outcomeForecast:true,...(doublesPolicy(policy).options.buildPosterior?{buildConditioning:conditioning}:{})}])),benchmarkDecisionDiagnostics:false,timeoutMs:300000,
    onBenchmarkDecision:ctx=>{if(ctx.view.phase!=='move'||ctx.view.forced)return;if(!ctx.decision.forecast)throw Error('Missing outcome forecast');decisions.set(ctx.playerId+':'+ctx.view.turn,{player:ctx.playerId,side:ctx.side,turn:ctx.view.turn,forecast:ctx.decision.forecast});}});
   if(result.aiStats.errors)throw Error('Battle AI errors: '+result.aiStats.errors);
   const outcomes=turnOutcomes(result.log);let unresolved=0;

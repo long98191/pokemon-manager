@@ -9,7 +9,7 @@ import {championsPreset} from '../src/teams/champions-presets.mjs';
 // Pinned behaviour of every policy. Changing a row changes what a policy does
 // in battles and benchmarks, so it should be a deliberate, reviewed edit.
 const PINNED={
-  'attributes':               ['primary','alpha62','opponent-aware','alpha6',true,{buildPosterior:true}],
+  'attributes':               ['primary','alpha62','opponent-aware','alpha6',true,{buildPosterior:true,damageLadder:true}],
   'attributes-build-point':   ['baseline','alpha62','opponent-aware','alpha6',true,{}],
   'attributes-build-oracle':  ['oracle','alpha62','opponent-aware','alpha6','full',{}],
   'attributes-damage-legacy': ['baseline','alpha62','opponent-aware','alpha6',true,{legacyDamage:true}],

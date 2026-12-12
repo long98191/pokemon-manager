@@ -29,7 +29,8 @@
 //              marks the view as a full-sheet view (oracle policies only).
 // - options:   flags passed to the agent (only for agent 'alpha62'). buildPosterior
 //              also makes the session capture damage evidence and keep a
-//              per-battle build posterior tracker.
+//              per-battle build posterior tracker. damageLadder makes Damage
+//              Calculation follow the ladder in doubles-dc-ladder.mjs.
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -46,8 +47,8 @@ const alpha62 = (name, role, summary, options = {}, preview = 'opponent-aware') 
 
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
-    'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, opponent-aware preview.',
-    {buildPosterior: true}),
+    'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview.',
+    {buildPosterior: true, damageLadder: true}),
   alpha62('attributes-build-point', 'baseline',
     'Previous primary: corrected damage estimator with a single point build per opponent.'),
   {...alpha62('attributes-build-oracle', 'oracle',
