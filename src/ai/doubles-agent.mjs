@@ -4,7 +4,8 @@ import {chooseOwnPreview} from './own-team-preview.mjs';
 import {chooseChampTeamsStatic} from './champteams/adapter.mjs';
 import {chooseAlpha62} from './doubles-alpha62-agent.mjs';
 import {createPosteriorEstimator} from './doubles-build-posterior.mjs';
-import {dcLadder} from './doubles-dc-ladder.mjs';
+import {dcLadder,clampDC,CRIT_DC} from './doubles-dc-ladder.mjs';
+import {critEstimator} from './doubles-crit.mjs';
 import {battleKnowledgeRating} from './battler-profile.mjs';
 import {resolveAlpha6Tuning,damageWidthScale} from './doubles-tuning.mjs';
 import {qualitativeEstimator,primitiveEstimator,perceiveEstimator} from './doubles-dc-estimators.mjs';
@@ -95,7 +96,7 @@ export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDam
  const ordered=x=>Object.entries(x||{}).sort(([a],[b])=>a<b?-1:a>b?1:0);
  const suppression=(p,context)=>({embargo:Object.entries(p.volatiles||{}).some(([k,v])=>ID(k)==='embargo'&&!!v),magicRoom:Object.entries(context.conditions||{}).some(([k,v])=>ID(k)==='magicroom'&&!!v)});
  const signature=(p,x)=>[p.species,x.level,ordered(x.evs),x.nature,x.ability,x.item,ordered(x.boosts),x.status,x.curHP,x.overrides.types];
- const compact=(p,q,m,foe,ally,context,ai,bi,fi)=>JSON.stringify([signature(p,ai),signature(q,bi),m.id,m.basePower,m.type,m.category,m.target,m.priority,m.accuracy,m.multihit,m.multiaccuracy,ordered(m.flags),m.drain,m.recoil,fi,context.spreadTargets,context.helpingHand===1,...(historicalFairyAura?[!!context.fairyAura]:[]),suppression(p,context),hp(q)]);
+ const compact=(p,q,m,foe,ally,context,ai,bi,fi)=>JSON.stringify([signature(p,ai),signature(q,bi),m.id,m.basePower,m.type,m.category,m.target,m.priority,m.accuracy,m.multihit,m.multiaccuracy,ordered(m.flags),m.drain,m.recoil,fi,context.spreadTargets,context.helpingHand===1,...(context.crit?['crit']:[]),...(historicalFairyAura?[!!context.fairyAura]:[]),suppression(p,context),hp(q)]);
  // Mixture callers also retain exact public attacker HP, since a rounded HP
  // for the baseline spread need not equal a projected spread's rounded HP.
  const mechanicalKey=(p,q,m,foe=false,ally=false,context=view.field)=>{try{context=perceiveContext(withSpreadContext(m,foe,context));return compact(p,q,m,foe,ally,context,monInput(p,foe),monInput(q,enhanced?(foe?ally:!ally):!foe&&!ally),fieldInput(foe,ally,context));}catch{return null;}};
@@ -172,11 +173,13 @@ function posteriorEstimator({view,sets,priorModel,buildPosterior,ladder=null}){
 }
 // Damage Calculation ladder (doubles-dc-ladder.mjs): the estimator a trainer
 // at this DC uses. Every tier below 16 also sees its fitted widening.
+// From DC 16 the estimate also carries the chance of a critical hit.
 function ladderEstimator({ladder,view,sets,priorModel,buildPosterior}){
  if(ladder.estimate==='qualitative')return qualitativeEstimator({dex,ladder});
  if(ladder.estimate==='primitive')return primitiveEstimator({dex,ladder});
  if(ladder.estimate==='role')return perceiveEstimator(estimator(view,sets,3,false,false,{perception:ladder.modifiers}),ladder.width);
- return perceiveEstimator(posteriorEstimator({view,sets,priorModel,buildPosterior,ladder}),ladder.width);
+ const est=posteriorEstimator({view,sets,priorModel,buildPosterior,ladder});
+ return perceiveEstimator(ladder.crit?critEstimator(est,{modifiers:ladder.modifiers,view}):est,ladder.width);
 }
 export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,benchmarkLegacyDamage=false,priorModel,evidenceCache,buildPosterior,benchmarkEstimatorFactory,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false}){
  if(!actions.length)throw Error('No joint actions');
@@ -192,7 +195,11 @@ export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,dia
   // The primary policy follows the Damage Calculation ladder (options.damageLadder);
   // Battle Knowledge sets which battle mechanics it knows.
   const o=spec.options,corrected=!o.legacyDamage&&!benchmarkLegacyDamage,ladder=o.damageLadder&&corrected&&view.phase!=='preview'?dcLadder(profile?.battling?.damageCalculation,{bk:battleKnowledgeRating(profile?.battling),widthScale:damageWidthScale(resolveAlpha6Tuning(tuning))}):null;
-  const est=benchmarkEstimatorFactory&&acceptsBenchmarkEstimator(spec)?benchmarkEstimatorFactory({view,sets,estimator,dex}):ladder?ladderEstimator({ladder,view,sets,priorModel,buildPosterior}):o.buildPosterior&&corrected&&view.phase!=='preview'?posteriorEstimator({view,sets,priorModel,buildPosterior}):estimator(view,sets,3,benchmarkCaptureDamage,!corrected);
+  // Critical hits (Alpha.6.5.4.4.2): the ladder adds them from DC 16; the other
+  // corrected policies use the same threshold on their profile's DC.
+  const factory=benchmarkEstimatorFactory&&acceptsBenchmarkEstimator(spec),crit=corrected&&view.phase!=='preview'&&clampDC(profile?.battling?.damageCalculation)>=CRIT_DC;
+  let est=factory?benchmarkEstimatorFactory({view,sets,estimator,dex}):ladder?ladderEstimator({ladder,view,sets,priorModel,buildPosterior}):o.buildPosterior&&corrected&&view.phase!=='preview'?posteriorEstimator({view,sets,priorModel,buildPosterior}):estimator(view,sets,3,benchmarkCaptureDamage,!corrected);
+  if(crit&&(factory||!ladder))est=critEstimator(est,{view});
   return chooseAlpha62({view,actions,sets,r,profile,dex,est,individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:corrected,legacySpeed:!!o.legacySpeed,speedV42:!!o.speedV42,speedV43:!!o.speedV43,calibration:o.calibration||'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit,benchmarkOutcomeForecast,ladder});
  }
  if(spec.agent==='alpha6')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});

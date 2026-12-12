@@ -81,14 +81,16 @@ export function moveAccuracy(m,field,a,b){
 export function correctedDamage({gen,calculate,Move,a,b,m,field,context,pipeline=false,itemSuppression={}}){
  const accuracy=moveAccuracy(m,field,a,b);
  const overrides=moveOverrides(gen,m,context),branches=hitCountBranches(m,a.ability,a.item,accuracy);
+ // context.crit: every hit is a critical hit (doubles-crit.mjs takes its ratio to normal damage).
+ const crit=context?.crit?{isCrit:true}:{};
  choiceCompatibility(a,b,m,pipeline?itemSuppression:undefined);
  if(pipeline&&branches.length>1&&repeatMoves.has(m.id)&&!m.multiaccuracy&&!hitSensitive.has(id(a.ability))&&!hitSensitive.has(id(b.ability))&&!['focussash','focusband','rockyhelmet','weaknesspolicy','keeberry','marangaberry'].includes(id(b.item))){
-  const move=new Move(gen,m.name,{ability:a.ability,item:a.item,hits:1,overrides:{...overrides,multihit:1}}),r=calculate(gen,a,b,move,field),rows=incrementalHitRows(r.damage,branches);
+  const move=new Move(gen,m.name,{ability:a.ability,item:a.item,hits:1,...crit,overrides:{...overrides,multihit:1}}),r=calculate(gen,a,b,move,field),rows=incrementalHitRows(r.damage,branches);
   if(rows)return {rows,accuracy};
  }
  const rows=[];
  for(const branch of branches){
-  const move=new Move(gen,m.name,{ability:a.ability,item:a.item,hits:branch.hits,overrides:{...overrides,...(m.multihit?{multihit:branch.hits}:{})}});
+  const move=new Move(gen,m.name,{ability:a.ability,item:a.item,hits:branch.hits,...crit,overrides:{...overrides,...(m.multihit?{multihit:branch.hits}:{})}});
   const r=calculate(gen,a,b,move,field);
   for(const x of calcDamageRows(r.damage,branch.hits))rows.push({damage:x.damage,weight:x.weight*branch.weight});
  }

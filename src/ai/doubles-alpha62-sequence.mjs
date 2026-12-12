@@ -3,6 +3,7 @@ import {moveExecution,chargeEffect,weatherActive} from './doubles-move-execution
 // Alpha.6 expected-state extensions; Showdown remains authoritative.
 import {stage,targetOf,changeStages,statusAllowed,canTaunt,supportEffect} from './doubles-effectiveness.mjs';
 import {effectiveItem,effectiveAbility,weatherForAbility,sequenceMaxHP} from './doubles-knowledge.mjs';
+import {createHPWorkspace,fullHP,summarizeHP,hitHP,damageHP,healHP,berryHP} from './doubles-hp-distribution.mjs';
 export const clamp01=x=>Math.max(0,Math.min(1,x));
 export const isLive=p=>!!p&&!p.fainted&&(p.hp??100)>0;
 export const monHP=p=>isLive(p)?clamp01((p.hp??100)/100):0;
@@ -109,27 +110,57 @@ export function hitOutcomeOptimized(d,remaining,precision=1,scale=1,cache=null,m
  ko=Number(lo>=remaining-1e-8)+Number(mid>=remaining-1e-8)+Number(hi>=remaining-1e-8);
  return {damage:accuracy*useful/3,ko:remaining>0?accuracy*ko/3:0};
 }
+// Hit-conditional damage rows {x,w,accuracy} for the HP histogram: the
+// estimate's rolls times the Helping Hand scale, with its crit branch
+// (doubles-crit.mjs, DC 16+) mixed in. Cached per immutable estimate.
+const HIT_ROWS=new WeakMap();
+export function hitRows(d,scale=1,metrics=null){
+ let entry=HIT_ROWS.get(d);
+ if(!entry||entry.rolls!==d.rolls||entry.weights!==d.weights||entry.crit!==d.crit||entry.damage!==d.damage||entry.accuracy!==d.accuracy){entry={rolls:d.rolls,weights:d.weights,crit:d.crit,damage:d.damage,accuracy:d.accuracy,byScale:new Map()};HIT_ROWS.set(d,entry);}
+ const cached=entry.byScale.get(scale);if(cached){if(metrics)metrics.distributionCacheHits++;return cached;}
+ if(metrics)metrics.distributionPreparations++;
+ // Same reading as hitOutcome: without rolls, a sure hit of d.damage.
+ const hasRolls=Array.isArray(d.rolls)&&d.rolls.length>0,base=hasRolls?weightedDamage(d.rolls,d.weights):weightedDamage([(d.damage||0)*(Array.isArray(d.rolls)?1:scale)]);
+ const k=hasRolls?scale:1,c=hasRolls&&d.crit?.ratio>0?clamp01(d.crit.chance||0):0,x=[],w=[];
+ if(c<1)for(const r of base){x.push(r.damage*k);w.push(r.weight*(1-c));}
+ if(c>0)for(const r of base){x.push(r.damage*k*d.crit.ratio);w.push(r.weight*c);}
+ const rows={x,w,accuracy:hasRolls?clamp01(d.accuracy??1):1};entry.byScale.set(scale,rows);return rows;
+}
 export function createSequenceMetrics(){return {rollouts:0,queueSorts:0,comparatorCalls:0,speedCalls:0,speedContextBuilds:0,speedCacheHits:0,speedInvalidations:0,modifierLookups:0,modifierCacheHits:0,modifierSignatureBuilds:0,hitOutcomes:0,rollTerms:0,distributionCacheHits:0,distributionPreparations:0,moveLookups:0,moveCacheHits:0,logSummaryReads:0,logLinesRescanned:0,sequentialMs:0};}
-const actor=(p,side,slot)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1});
+// histogram: the corrected simulator's HP distribution (doubles-hp-distribution.mjs);
+// hp and alive are then read from dist after every change.
+const actor=(p,side,slot,histogram=false)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,...(histogram?{dist:fullHP(monHP(p))}:{}),protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1});
 const key=(s,i)=>s*2+i;
 export function simulateSequence({board,events,damage,speed,config,trickRoom=false,history={},tieOrder=0,field={},sideConditions=[{},{}],forced=false,effectiveness=()=>1,reserves=[[],[]],actionSpeed=false,ignoreRoom=false,executionRefined=false,damageCorrections=false,optimizeSequence=false,sequenceMetrics=null,hitCache=null}){
  const metrics=sequenceMetrics;if(metrics)metrics.rollouts++;
  // What the trainer's Damage Calculation recognises in the turn (ladder policy only).
  const perceive={qualitative:false,survival:true,helpingHand:true,...(damageCorrections?config.perception:null)};
  const outcomes=optimizeSequence?(hitCache||new WeakMap()):null;
- const state=board.flatMap((side,s)=>side.map((p,i)=>actor(p,s,i))),initial=state.map(x=>x.hp),features={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},execution=[],queue=events.filter(Boolean).map(e=>({...e})),guards=[0,0];let room=trickRoom,redirect=[null,null],weather=field.weather||null,megaDone=false;const conditions=sideConditions.map(x=>({...x})),bench=reserves.map(x=>[...x]);
+ // Alpha.6.5.4.4.2: the corrected simulator carries an HP histogram per Pokemon;
+ // legacy baselines and DC 1-2 keep expected HP and the chance to be up.
+ const histogram=damageCorrections&&!perceive.qualitative,ws=histogram?createHPWorkspace():null;
+ const sync=a=>{const x=summarizeHP(a.dist);a.hp=x.hp;a.alive=x.alive;if(a.hp<1e-8||a.alive<1e-8){a.hp=0;a.alive=0;a.dist=[];}};
+ const state=board.flatMap((side,s)=>side.map((p,i)=>actor(p,s,i,histogram))),initial=state.map(x=>x.hp),features={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},execution=[],queue=events.filter(Boolean).map(e=>({...e})),guards=[0,0];let room=trickRoom,redirect=[null,null],weather=field.weather||null,megaDone=false;const conditions=sideConditions.map(x=>({...x})),bench=reserves.map(x=>[...x]);
  const boardContext=()=>({...field,weather,sideConditions:conditions,conditions:{...field.conditions,'Trick Room':room}});
  const entry=a=>{const w=weatherForAbility(a.p);if(w)weather=w;if(effectiveAbility(a.p)==='intimidate')for(const q of state.filter(x=>x.side!==a.side&&x.alive)){const ability=effectiveAbility(q.p);if(['clearbody','whitesmoke','fullmetalbody','innerfocus','oblivious','owntempo','scrappy','hypercutter'].includes(ability)||effectiveItem(q.p)==='clearamulet')continue;q.p={...q.p,boosts:changeStages(q.p,{atk:-1},true).boosts};}};
  const updateHP=a=>({...a.p,hp:100*a.hp/Math.max(a.alive,1e-8),current:undefined});
  const account=(target,amount,ko,source)=>{if(source===target.side){if(target.side===0){features.incoming+=amount;features.lost+=ko;}else{features.damage+=amount;features.ko+=ko;}}};
- const heal=(a,amount)=>{const gain=Math.min(Math.max(0,a.alive-a.hp),amount);a.hp+=gain;if(a.side===0)features.incoming-=gain;else features.damage-=gain;};
- const selfDamage=(a,amount)=>{if(!a.alive||amount<=0)return;const old=a.alive,loss=Math.min(a.hp,amount);a.hp-=loss;if(a.hp<=1e-8){a.hp=0;a.alive=0;}account(a,loss,old-a.alive,a.side);};
+ // amount is unconditional (already times the chance to be up); with a
+ // histogram each surviving branch gains or loses amount/alive.
+ const credit=(a,gain)=>{if(a.side===0)features.incoming-=gain;else features.damage-=gain;};
+ const heal=(a,amount)=>{if(a.dist){if(!a.alive||!(amount>0))return;const r=healHP(a.dist,amount/a.alive);a.dist=r.points;sync(a);credit(a,r.gain);return;}const gain=Math.min(Math.max(0,a.alive-a.hp),amount);a.hp+=gain;credit(a,gain);};
+ const selfDamage=(a,amount)=>{if(!a.alive||amount<=0)return;if(a.dist){const r=damageHP(a.dist,amount/a.alive);a.dist=r.points;sync(a);account(a,r.amount,r.ko,a.side);return;}const old=a.alive,loss=Math.min(a.hp,amount);a.hp-=loss;if(a.hp<=1e-8){a.hp=0;a.alive=0;}account(a,loss,old-a.alive,a.side);};
  const removeItem=p=>({...p,item:'',revealedItem:'',itemRemoved:true,...(actionSpeed&&effectiveAbility(p)==='unburden'?{unburdenActive:true}:{})});
  // White Herb restores lowered stats once, right after the change.
  const shiftStages=(a,delta,hostile)=>{a.p={...a.p,boosts:changeStages(a.p,delta,hostile).boosts};if(effectiveItem(a.p)==='whiteherb'&&Object.values(a.p.boosts).some(v=>v<0))a.p=removeItem({...a.p,boosts:Object.fromEntries(Object.entries(a.p.boosts).map(([k,v])=>[k,Math.max(0,v)]))});};
- const berry=a=>{if(!perceive.survival||!a.alive||a.hp<=0)return;const item=effectiveItem(a.p),frac=a.hp/a.alive;if((item==='sitrusberry'&&frac<=.5)||(item==='oranberry'&&frac<=.5)||(['figyberry','wikiberry','magoberry','aguavberry','iapapaberry'].includes(item)&&frac<=.25)){heal(a,a.alive*(item==='sitrusberry'?.25:item==='oranberry'?10/sequenceMaxHP(a.p):1/3));a.p=removeItem(a.p);}};
+ // With a histogram, each branch at or below the threshold eats the berry; the
+ // item leaves the Pokemon once most branches have eaten it.
+ const berryGain=(a,item)=>item==='sitrusberry'?.25:item==='oranberry'?10/sequenceMaxHP(a.p):1/3;
+ const berry=a=>{if(!perceive.survival||!a.alive||a.hp<=0)return;const item=effectiveItem(a.p),frac=a.hp/a.alive;
+  if(a.dist){const threshold=item==='sitrusberry'||item==='oranberry'?.5:['figyberry','wikiberry','magoberry','aguavberry','iapapaberry'].includes(item)?.25:null;if(threshold==null)return;const r=berryHP(a.dist,threshold,berryGain(a,item));if(!(r.eaten>0))return;a.dist=r.points;sync(a);credit(a,r.gain);if(r.uneaten<.5*a.alive)a.p=removeItem(a.p);return;}
+  if((item==='sitrusberry'&&frac<=.5)||(item==='oranberry'&&frac<=.5)||(['figyberry','wikiberry','magoberry','aguavberry','iapapaberry'].includes(item)&&frac<=.25)){heal(a,a.alive*(item==='sitrusberry'?.25:item==='oranberry'?10/sequenceMaxHP(a.p):1/3));a.p=removeItem(a.p);}};
  const same=(p,q)=>p&&q&&(p.id!=null&&q.id!=null?p.id===q.id:p.name===q.name&&p.species===q.species);
- const swapIn=(a,next)=>{const old=a.p;if(old&&a.alive&&!old.fainted)bench[a.side].push({...old,hp:100*a.hp/Math.max(a.alive,1e-8),boosts:{},volatiles:{},active:false});bench[a.side]=bench[a.side].filter(p=>!same(p,next));Object.assign(a,actor({...next,active:true,boosts:{},volatiles:{},...(actionSpeed?{unburdenActive:false}:{})},a.side,a.slot));a.acted=true;entry(a);};
+ const swapIn=(a,next)=>{const old=a.p;if(old&&a.alive&&!old.fainted)bench[a.side].push({...old,hp:100*a.hp/Math.max(a.alive,1e-8),boosts:{},volatiles:{},active:false});bench[a.side]=bench[a.side].filter(p=>!same(p,next));Object.assign(a,actor({...next,active:true,boosts:{},volatiles:{},...(actionSpeed?{unburdenActive:false}:{})},a.side,a.slot,histogram));a.acted=true;entry(a);};
  const get=(s,i)=>state[key(s,i)];
  // The simulator replaces actor objects on every mechanical mutation.
  // Compare references and alive membership, plus dynamic field flags. A
@@ -168,6 +199,21 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   // DC 1-2 (Damage Calculation ladder): no HP, damage or KO numbers. Our
   // attacks score by attack quality only, and incoming damage is not estimated.
   if(perceive.qualitative){const q=(d.rolls?.[0]??d.damage??0)*(d.accuracy??1)*clamp01(prob*(1-to.protect))*to.alive;if(from.side===0&&to.side===1)features.damage+=q;else if(from.side===0)features.friendlyFire+=q;return 0;}
+  if(to.dist){
+   // HP histogram: each branch takes the hit at its own HP; Focus Sash and
+   // Sturdy save the full-HP branches, and the sash leaves once it most
+   // likely triggered.
+   const rows=hitRows(d,scale,metrics),old=to.alive,item=effectiveItem(to.p),width=config.damageWidth||0;if(metrics){metrics.hitOutcomes++;metrics.rollTerms+=rows.x.length*to.dist.length;}
+   const sash=perceive.survival&&item==='focussash',sturdy=perceive.survival&&effectiveAbility(to.p)==='sturdy'&&!['moldbreaker','teravolt','turboblaze'].includes(effectiveAbility(from.p));
+   const r=hitHP(to.dist,rows,{hit:clamp01(prob*(1-to.protect))*rows.accuracy,width,survive:sash||sturdy,floor:1/sequenceMaxHP(to.p)},ws);
+   to.dist=r.points;sync(to);if(sash&&r.saved>=.5*old)to.p=removeItem(to.p);
+   const amount=r.amount,ko=r.ko;
+   if(from.side===0&&to.side===1){features.damage+=amount;features.ko+=ko;}
+   else if(from.side===0&&to.side===0){features.friendlyFire+=amount+ko*.5;}
+   else if(from.side===1&&to.side===0){features.incoming+=amount;features.lost+=ko;}
+   else if(from.side===1&&to.side===1){features.damage+=amount;features.ko+=ko;}
+   berry(to);return amount;
+  }
   const targetHP=to.hp/Math.max(to.alive,1e-8);if(metrics){metrics.hitOutcomes++;if(!optimizeSequence)metrics.rollTerms+=d.rolls?.length||1;}
   // The corrected simulator widens by Damage Calculation; legacy baselines keep the quantised path.
   const precision=damageCorrections?1:config.precision,width=damageCorrections?config.damageWidth||0:0;

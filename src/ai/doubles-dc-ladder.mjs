@@ -11,7 +11,8 @@
 //                     adds stat stages (5) and burn (6)
 //   9-12  competent   species ladder prior; latest hit, tempered
 //   13-15 advanced    prior conditioned on sheet and team; last 2, 4, 5 hits
-//   16-20 expert      full posterior reconciled with Speed evidence, exact
+//   16-20 expert      full posterior reconciled with Speed evidence, exact,
+//                     and the chance of a critical hit (doubles-crit.mjs)
 // Battle Knowledge decides which battle mechanics the estimate and the turn
 // simulation know about: weather and terrain (7), screens (8), Helping Hand
 // and spread reduction (9), items (10), abilities (11), and survival effects
@@ -22,12 +23,15 @@
 // Battle Knowledge knows every mechanic (11+), and otherwise take the DC 16
 // width for their band.
 import {readFileSync} from 'node:fs';
-export const DC_LADDER_REVISION='dc-ladder-2';
+export const DC_LADDER_REVISION='dc-ladder-3';
 export const DC_LADDER_FIT=Object.freeze(JSON.parse(readFileSync(new URL('../../data/dc-ladder/spreads.json',import.meta.url),'utf8')));
 // First DC that computes with each formula input.
 export const DC_RECOGNITION=Object.freeze({stab:2,baseStats:4,stages:5,burn:6});
 // First Battle Knowledge that knows each mechanic.
 export const BK_RECOGNITION=Object.freeze({weather:7,screens:8,helpingHand:9,spread:9,items:10,abilities:11,survival:13});
+// First DC that counts critical hits (Alpha.6.5.4.4.2). The other corrected
+// policies use the same threshold on their profile's Damage Calculation.
+export const CRIT_DC=16;
 // Width bands: the mechanics the damage estimate knows change the fitted width.
 export const BK_WIDTH_BANDS=Object.freeze([0,7,8,9,10,11]);
 export const bkWidthBand=bk=>BK_WIDTH_BANDS.findLast(x=>x<=bk);
@@ -60,5 +64,5 @@ export function dcLadder(rating,{bk=20,fit=DC_LADDER_FIT,widthScale=1}={}){
  const width=t.estimate==='qualitative'||(dc>=16&&band===BK_WIDTH_BANDS.at(-1))?0:fit.widths[String(Math.min(dc,16))]?.[String(band)];
  if(!Number.isFinite(width)||width<0||width>=1)throw Error('Missing Damage Calculation width for DC '+dc+' at Battle Knowledge band '+band);
  return Object.freeze({dc,bk:knowledge,band,tier:t.tier,estimate:t.estimate,modifiers,prior:Object.freeze({layer:t.layer,speed:dc>=16}),evidence:Object.freeze(dcEvidence(dc)),
-  survival:knowledge>=BK_RECOGNITION.survival,qualitative:t.estimate==='qualitative',width:Math.max(0,Math.min(.9,width*widthScale)),primitiveScale:t.estimate==='primitive'?fit.primitiveScale[String(dc)]:null});
+  survival:knowledge>=BK_RECOGNITION.survival,crit:dc>=CRIT_DC,qualitative:t.estimate==='qualitative',width:Math.max(0,Math.min(.9,width*widthScale)),primitiveScale:t.estimate==='primitive'?fit.primitiveScale[String(dc)]:null});
 }
