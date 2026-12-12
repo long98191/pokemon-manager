@@ -31,6 +31,8 @@
 //              also makes the session capture damage evidence and keep a
 //              per-battle build posterior tracker. damageLadder makes Damage
 //              Calculation follow the ladder in doubles-dc-ladder.mjs.
+//              predictionOracle makes the session hand the agent the
+//              opponent's submitted action for the turn (benchmarks only).
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -39,6 +41,10 @@ export const PRIMARY_DOUBLES_POLICY = 'attributes';
 // against the point-build estimator rather than the production posterior.
 // The oracle is the same agent fed the opponents' true builds: the ceiling for
 // what better build inference can change.
+// Prediction cycles (Alpha 6.5.5.x) compare against the primary policy and use
+// the prediction oracle as the ceiling: the primary agent told the opponent's
+// actual action each turn.
+export const PREDICTION_BENCHMARK_ORACLE = 'attributes-predict-oracle';
 export const DAMAGE_BENCHMARK_BASELINE = 'attributes-build-point';
 export const DAMAGE_BENCHMARK_ORACLE = 'attributes-build-oracle';
 
@@ -54,6 +60,9 @@ const DEFINITIONS = [
   {...alpha62('attributes-build-oracle', 'oracle',
     'Ceiling for build inference: the point-build AI given every opponent\'s full team sheet, true SP spreads included. Benchmarks only.'),
     teamSheet: 'full'},
+  alpha62(PREDICTION_BENCHMARK_ORACLE, 'oracle',
+    'Ceiling for opponent prediction: the primary AI told the opponent\'s submitted action every turn. Needs a non-oracle opponent. Benchmarks only.',
+    {buildPosterior: true, damageLadder: true, predictionOracle: true}),
   alpha62('attributes-damage-legacy', 'baseline',
     'Primary AI with the legacy (uncorrected) damage estimator.',
     {legacyDamage: true}),

@@ -5,3 +5,8 @@
 - Speed and accuracy benchmarks use `attributes-build-point` as the default baseline (`DAMAGE_BENCHMARK_BASELINE` in `src/ai/doubles-policies.mjs`), for capture games and frozen-state replays alike. Don't compare against `attributes` as the baseline: it runs the build posterior, which needs a per-battle tracker.
 - Include the oracle (`attributes-build-oracle`, `DAMAGE_BENCHMARK_ORACLE`) as the ceiling: the same agent with the opponents' true builds. Use `scripts/damage-benchmark-oracle.mjs` for the baseline option and oracle replay in new benchmarks.
 - Policy names live only in `src/ai/doubles-policies.mjs`; `test/doubles-policies.test.mjs` pins them.
+
+## Benchmarks in Prediction cycles (Alpha 6.5.5.x)
+
+- Score opponent prediction against a fixed control opponent, not a mirror: `benchmark:evaluator-diagnostics --control-policy attributes --prediction 1,12,20` scores only the test player, so every rating is graded on the same opponent behaviour. Win-rate ladders use `benchmark:attributes --attribute prediction` (control at 12, other attributes at 12).
+- The ceiling is the prediction oracle (`attributes-predict-oracle`, `PREDICTION_BENCHMARK_ORACLE`): the primary agent told the opponent's submitted action each turn. It needs a non-oracle opponent; two oracles are refused.

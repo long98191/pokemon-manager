@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PRIMARY_DOUBLES_POLICY,DOUBLES_POLICIES,DOUBLES_BASELINE_POLICIES,DOUBLES_ORACLE_POLICIES,DAMAGE_BENCHMARK_BASELINE,DAMAGE_BENCHMARK_ORACLE,doublesPolicy,isDoublesPolicy,tracksHistory,usesPreviewRng,acceptsBenchmarkEstimator} from '../src/ai/doubles-policies.mjs';
+import {PRIMARY_DOUBLES_POLICY,DOUBLES_POLICIES,DOUBLES_BASELINE_POLICIES,DOUBLES_ORACLE_POLICIES,DAMAGE_BENCHMARK_BASELINE,DAMAGE_BENCHMARK_ORACLE,PREDICTION_BENCHMARK_ORACLE,doublesPolicy,isDoublesPolicy,tracksHistory,usesPreviewRng,acceptsBenchmarkEstimator} from '../src/ai/doubles-policies.mjs';
 import {parseDoublesArgs} from '../src/ai/benchmark-options.mjs';
 import {chooseDoubles} from '../src/ai/doubles-agent.mjs';
 import {doublesBattle} from '../src/battle/doubles-session.mjs';
@@ -12,6 +12,7 @@ const PINNED={
   'attributes':               ['primary','alpha62','opponent-aware','alpha6',true,{buildPosterior:true,damageLadder:true}],
   'attributes-build-point':   ['baseline','alpha62','opponent-aware','alpha6',true,{}],
   'attributes-build-oracle':  ['oracle','alpha62','opponent-aware','alpha6','full',{}],
+  'attributes-predict-oracle':['oracle','alpha62','opponent-aware','alpha6',true,{buildPosterior:true,damageLadder:true,predictionOracle:true}],
   'attributes-damage-legacy': ['baseline','alpha62','opponent-aware','alpha6',true,{legacyDamage:true}],
   'attributes-speed-legacy':  ['baseline','alpha62','opponent-aware','alpha6',true,{legacyDamage:true,legacySpeed:true}],
   'attributes-speed-v42':     ['baseline','alpha62','opponent-aware','alpha6',true,{legacyDamage:true,speedV42:true}],
@@ -47,13 +48,13 @@ test('exactly one primary policy, and it is the default',()=>{
 });
 
 test('derived session behaviour matches the former inline lists',()=>{
-  const tuned=['attributes','attributes-build-point','attributes-build-oracle','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam','attributes-v61','attributes-v5','attributes-preview-legacy','attributes-own-only'];
-  const previewRng=['attributes','attributes-build-point','attributes-build-oracle','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam','attributes-own-only'];
+  const tuned=['attributes','attributes-build-point','attributes-build-oracle','attributes-predict-oracle','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam','attributes-v61','attributes-v5','attributes-preview-legacy','attributes-own-only'];
+  const previewRng=['attributes','attributes-build-point','attributes-build-oracle','attributes-predict-oracle','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam','attributes-own-only'];
   assert.deepEqual(DOUBLES_POLICIES.filter(n=>tracksHistory(doublesPolicy(n))).sort(),tuned.sort());
   assert.deepEqual(DOUBLES_POLICIES.filter(n=>usesPreviewRng(doublesPolicy(n))).sort(),previewRng.sort());
   assert.deepEqual(DOUBLES_POLICIES.filter(n=>!doublesPolicy(n).teamSheet),['attributes-v5']);
   assert.deepEqual(DOUBLES_POLICIES.filter(n=>doublesPolicy(n).teamSheet==='full'),['attributes-build-oracle']);
-  assert.deepEqual(DOUBLES_POLICIES.filter(n=>doublesPolicy(n).options.buildPosterior),['attributes']);
+  assert.deepEqual(DOUBLES_POLICIES.filter(n=>doublesPolicy(n).options.buildPosterior),['attributes','attributes-predict-oracle']);
 });
 
 test('unknown policies are rejected everywhere',async()=>{
@@ -72,7 +73,7 @@ test('benchmark CLI accepts every registered policy, including attributes-damage
 test('damage benchmarks default to the point-build baseline and the true-build oracle',()=>{
   assert.equal(DAMAGE_BENCHMARK_BASELINE,'attributes-build-point');
   assert.equal(DAMAGE_BENCHMARK_ORACLE,'attributes-build-oracle');
-  assert.deepEqual(DOUBLES_ORACLE_POLICIES,[DAMAGE_BENCHMARK_ORACLE]);
+  assert.deepEqual(DOUBLES_ORACLE_POLICIES,[DAMAGE_BENCHMARK_ORACLE,PREDICTION_BENCHMARK_ORACLE]);
   assert.ok(!DOUBLES_BASELINE_POLICIES.includes(DAMAGE_BENCHMARK_ORACLE));
   assert.deepEqual(DOUBLES_POLICIES.filter(n=>acceptsBenchmarkEstimator(doublesPolicy(n))).sort(),['attributes','attributes-build-point']);
 });
@@ -98,4 +99,30 @@ test('only the oracle sees true opponent builds',async()=>{
   assert.ok(seen.a.length&&seen.b.length);
   assert.ok(seen.a.every(x=>x.sheetMode==='full'&&x.full),'oracle view carries full sheets');
   assert.ok(seen.b.every(x=>x.sheetMode==='open'&&!x.any),'baseline view never carries SP spreads');
+});
+
+test('the prediction oracle is told the opponent\'s submitted action and nothing else changes',async()=>{
+  assert.equal(PREDICTION_BENCHMARK_ORACLE,'attributes-predict-oracle');
+  const team=championsPreset('Balance'),submitted=new Map(),told=[];
+  const result=await doublesBattle({a:{id:'a',name:'A',team,skill:2},b:{id:'b',name:'B',team,skill:2},seed:13,agents:{a:PREDICTION_BENCHMARK_ORACLE,b:PRIMARY_DOUBLES_POLICY},timeoutMs:120000,benchmarkOptionsByPlayer:{a:{outcomeForecast:true}},onBenchmarkDecision:ctx=>{
+    if(ctx.view.phase!=='move'||ctx.view.forced)return;
+    if(ctx.playerId==='b')submitted.set(ctx.view.turn,ctx.selected.parts);
+    else told.push({turn:ctx.view.turn,predictions:ctx.decision.forecast.predictions});
+  }});
+  assert.equal(result.aiStats.errors,0);assert.equal(result.aiStats.byPlayer.a.oracleMisses,0);
+  assert.ok(told.length>=2);
+  for(const t of told){
+    const parts=submitted.get(t.turn);assert.ok(parts,'opponent chose before the oracle on turn '+t.turn);
+    for(const [slot,rows] of t.predictions.entries()){
+      assert.equal(rows.length,1);assert.equal(rows[0].weight,1);
+      const part=parts.find(p=>p.slot===slot);
+      if(rows[0].kind==='pass')continue;
+      if(part.kind==='switch')assert.equal(rows[0].kind,'switch');else{assert.equal(rows[0].move,part.move);if(part.targetLoc>0&&rows[0].targetLoc!=null)assert.equal(rows[0].targetLoc,part.targetLoc);}
+    }
+  }
+});
+
+test('two prediction oracles are refused',async()=>{
+  const team=championsPreset('Balance');
+  await assert.rejects(doublesBattle({a:{id:'a',name:'A',team,skill:2},b:{id:'b',name:'B',team,skill:2},seed:1,agents:{a:PREDICTION_BENCHMARK_ORACLE,b:PREDICTION_BENCHMARK_ORACLE}}),/wait on each other/);
 });

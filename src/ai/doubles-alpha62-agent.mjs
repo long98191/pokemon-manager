@@ -111,6 +111,18 @@ function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Ma
   const selected=normalize([...new Set(chosen)],c.responseCap);return selected.length?selected:[{kind:'pass',side:1,slot:i,source:'unknown',weight:1}];
  });
 }
+// Prediction oracle (benchmarks only): the opponent's submitted action as a
+// certain response per slot. Parts come from the opponent's own legal actions:
+// targetLoc 1/2 are our slots, a switch names its replacement by species.
+function oracleResponses(view,dex,c,last,sets,action){
+ return view.activeOpp.map((p,i)=>{
+  const part=action.parts.find(x=>x.slot===i),pass=[{kind:'pass',side:1,slot:i,source:'oracle',weight:1}];
+  if(!isLive(p)||!part||part.kind==='pass')return pass;
+  if(part.kind==='switch'){const q=view.opponent.pokemon.find(x=>isLive(x)&&!x.active&&!view.activeOpp.some(y=>y?.id===x.id)&&id(x.species)===id(part.species));return q?[{...eventFor(view,dex,1,i,{kind:'switch',replacement:q},null,c,last[1][i],sets),source:'oracle',weight:1}]:pass;}
+  const m=dex.moves.get(part.move);if(!m.exists)return pass;
+  return [{...eventFor(view,dex,1,i,{kind:'move',move:m.id,target:m.target,targetLoc:part.targetLoc,mega:!!part.mega},m,c,last[1][i],sets),source:'oracle',weight:1}];
+ });
+}
 export function jointScenarios(responses,c,full=false){
  const pairs=[];for(const a of responses[0])for(const b of responses[1]){if(a.kind==='switch'&&b.kind==='switch'&&a.replacement?.id===b.replacement?.id)continue;if(a.megaMon&&b.megaMon)continue;pairs.push({events:[a,b],weight:a.weight*b.weight});}
  const center=.4+.2*c.speed,count=c.t.scenarioCap,variants=count>=4&&!full?[{variant:0,tieOrder:0,w:center/2},{variant:0,tieOrder:1,w:center/2},{variant:-1,tieOrder:0,w:(1-center)/2},{variant:1,tieOrder:1,w:(1-center)/2}]:count>=2?[{variant:0,tieOrder:0,w:.5},{variant:0,tieOrder:1,w:.5}]:[{variant:0,tieOrder:0,w:1}];
@@ -194,7 +206,7 @@ function forecastScenario(s,result,board){
  }));
  return {weight:s.weight,events:s.events.map(e=>({side:e.side,slot:e.slot,kind:e.kind,move:e.move,targetLoc:e.part?.targetLoc,replacement:e.replacement?.name})),mons};
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null}){
  // The Damage Calculation ladder replaces the interim perception width and
  // tells the turn simulator what the trainer recognises.
  const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{})},weights=alpha5Weights(c);
@@ -221,7 +233,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  timings.preliminaryMs=mark()-started-timings.speedContextMs;t=mark();
  const beam=(legacySpeed||speedV42?selectBeam:beamRefined?selectRefinedBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(c.beam,rows.length));timings.beamMs=mark()-t;t=mark();
  est.setPhase?.('prediction');
- const pred=view.forced?[[],[]]:predict(view,dex,est,c,last,sets,executionRefined,prepared);timings.predictionMs=mark()-t;t=mark();
+ const pred=view.forced?[[],[]]:opponentAction?oracleResponses(view,dex,c,last,sets,opponentAction):predict(view,dex,est,c,last,sets,executionRefined,prepared);timings.predictionMs=mark()-t;t=mark();
  est.setPhase?.('setup');t=mark();
  const scenarios=view.forced?[{events:[],weight:1,variant:0,tieOrder:0,pair:0}]:speedContext?(speedV42?scenariosV42:actionSpeedScenarios)(pred,c,speedContext):jointScenarios(pred,c,view.sheetMode==='full');timings.scenarioMs=mark()-t;t=mark();
  const enrich=p=>opponentSequenceStats(dex,p,sets);
