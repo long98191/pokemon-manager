@@ -47,7 +47,25 @@ export function damageDistribution(d,precision=1){
  const mean=d.weights?weightedDamage(raw,d.weights).reduce((n,x)=>n+x.damage*x.weight,0):raw.reduce((n,x)=>n+x,0)/raw.length;
  return {rolls:[quant(mean*(.90+.10*precision)),quant(mean),quant(mean*(1.10-.10*precision))],accuracy};
 }
-export function hitOutcome(d,remaining,precision=1){
+// Damage Calculation perception for the corrected simulator: every real roll
+// x is seen as uniform on x·(1±width), so a trainer below the top of the scale
+// is less sure about KOs, never more (the old quantised path narrowed the
+// rolls instead). The mean is unchanged; width 0 is the exact distribution.
+// Returns [E[min(remaining, seen damage)], P(seen damage KOs)] for one roll.
+export function perceivedRoll(x,remaining,width){
+ if(!(x>0))return [0,0];
+ const ko=remaining>0?remaining-1e-8:remaining;
+ if(!(width>0))return [Math.min(remaining,x),remaining>0&&x>=ko?1:0];
+ const lo=x*(1-width),hi=x*(1+width),span=hi-lo;
+ const useful=remaining>=hi?x:remaining<=lo?remaining:((remaining*remaining-lo*lo)/2+remaining*(hi-remaining))/span;
+ return [useful,remaining>0?(ko<=lo?1:ko>=hi?0:(hi-ko)/span):0];
+}
+export function hitOutcome(d,remaining,precision=1,width=0){
+ if(width>0){
+  const {rolls,accuracy,weights}=damageDistribution(d,1),rows=weights?weightedDamage(rolls,weights):rolls.map(damage=>({damage,weight:1/rolls.length}));
+  let useful=0,ko=0;for(const r of rows){const [u,k]=perceivedRoll(r.damage,remaining,width);useful+=u*r.weight;ko+=k*r.weight;}
+  return {damage:accuracy*useful,ko:remaining>0?accuracy*ko:0};
+ }
  const {rolls,accuracy,weights}=damageDistribution(d,precision);
  if(weights){const rows=weightedDamage(rolls,weights);return {damage:accuracy*rows.reduce((n,x)=>n+Math.min(remaining,x.damage)*x.weight,0),ko:remaining>0?accuracy*rows.reduce((n,x)=>n+(x.damage>=remaining-1e-8?x.weight:0),0):0};}
  return {damage:accuracy*rolls.reduce((n,x)=>n+Math.min(remaining,x),0)/rolls.length,ko:remaining>0?accuracy*rolls.filter(x=>x>=remaining-1e-8).length/rolls.length:0};
@@ -55,12 +73,13 @@ export function hitOutcome(d,remaining,precision=1){
 // Decision-local cache for immutable estimator result objects. The original
 // weightedDamage validation is performed once per result, not once per hit.
 // Standalone callers without a cache still validate each supplied distribution.
-export function hitOutcomeOptimized(d,remaining,precision=1,scale=1,cache=null,metrics=null){
+export function hitOutcomeOptimized(d,remaining,precision=1,scale=1,cache=null,metrics=null,width=0){
+ if(width>0)precision=1;
  const hasRolls=Array.isArray(d.rolls)&&d.rolls.length>0,raw=hasRolls?d.rolls:null,accuracy=hasRolls?clamp01(d.accuracy??1):1;
  // Match the reference apply() behavior for an empty rolls array.
  const scalar=(d.damage||0)*(Array.isArray(d.rolls)?1:scale),n=raw?raw.length:1;
  if(metrics)metrics.rollTerms+=n;
- if(!Number.isFinite(scale)||scale<0)return hitOutcome({...d,...(Array.isArray(d.rolls)?{rolls:d.rolls.map(x=>x*scale)}:{damage:d.damage*scale})},remaining,precision);
+ if(!Number.isFinite(scale)||scale<0)return hitOutcome({...d,...(Array.isArray(d.rolls)?{rolls:d.rolls.map(x=>x*scale)}:{damage:d.damage*scale})},remaining,precision,width);
  let weights=null;
  if(d.weights){
   let stored=cache?.get(d);
@@ -73,6 +92,10 @@ export function hitOutcomeOptimized(d,remaining,precision=1,scale=1,cache=null,m
   }
  }
  let useful=0,ko=0;
+ if(width>0){
+  for(let i=0;i<n;i++){const [u,k]=perceivedRoll(raw?raw[i]*scale:scalar,remaining,width),w=weights?weights[i]:1/n;useful+=u*w;ko+=k*w;}
+  return {damage:accuracy*useful,ko:remaining>0?accuracy*ko:0};
+ }
  if(precision>=.999){
   if(weights){for(let i=0;i<n;i++){const x=raw?raw[i]*scale:scalar,w=weights[i];useful+=Math.min(remaining,x)*w;if(remaining>0&&x>=remaining-1e-8)ko+=w;}return {damage:accuracy*useful,ko:remaining>0?accuracy*ko:0};}
   for(let i=0;i<n;i++){const x=raw?raw[i]*scale:scalar;useful+=Math.min(remaining,x);if(remaining>0&&x>=remaining-1e-8)ko++;}
@@ -141,7 +164,9 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  const apply=(from,to,d,prob,scale=1)=>{
   if(!to.alive||!prob)return;
   const targetHP=to.hp/Math.max(to.alive,1e-8);if(metrics){metrics.hitOutcomes++;if(!optimizeSequence)metrics.rollTerms+=d.rolls?.length||1;}
-  const h=optimizeSequence?hitOutcomeOptimized(d,targetHP,config.precision,scale,outcomes,metrics):hitOutcome({...d,...(Array.isArray(d.rolls)?{rolls:d.rolls.map(x=>x*scale)}:{damage:d.damage*scale})},targetHP,config.precision);
+  // The corrected simulator widens by Damage Calculation; legacy baselines keep the quantised path.
+  const precision=damageCorrections?1:config.precision,width=damageCorrections?config.damageWidth||0:0;
+  const h=optimizeSequence?hitOutcomeOptimized(d,targetHP,precision,scale,outcomes,metrics,width):hitOutcome({...d,...(Array.isArray(d.rolls)?{rolls:d.rolls.map(x=>x*scale)}:{damage:d.damage*scale})},targetHP,precision,width);
   const chance=clamp01(prob*(1-to.protect)),old=to.alive,item=effectiveItem(to.p),sash=item==='focussash'&&targetHP>=.999&&h.ko>0,sturdy=effectiveAbility(to.p)==='sturdy'&&targetHP>=.999&&h.ko>0&&!['moldbreaker','teravolt','turboblaze'].includes(effectiveAbility(from.p)),ko=Math.min(old,(sash||sturdy?0:h.ko)*chance*old),amount=Math.min(to.hp,Math.max(0,h.damage-(sash||sturdy?h.ko/sequenceMaxHP(to.p):0))*chance*old);if(sash&&chance>0)to.p=removeItem(to.p);
   to.hp=Math.max(0,to.hp-amount);to.alive=Math.max(0,old-ko);if(to.hp<1e-8||to.alive<1e-8){to.hp=0;to.alive=0;}
   if(from.side===0&&to.side===1){features.damage+=amount;features.ko+=ko;}

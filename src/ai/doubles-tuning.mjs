@@ -22,9 +22,21 @@ export function resolveDoublesTuning(input='standard'){
  if(t.noviceBeam>t.eliteBeam||t.noviceResponseCap>t.eliteResponseCap||t.eliteNoise>t.noviceNoise)throw Error('Invalid novice/elite tuning bounds');
  return t;
 }
+// Damage Calculation perception width: the ± uniform multiplicative error a
+// trainer sees on every damage roll in the corrected simulator. Interim
+// anchors from the DC ladder until 6.5.4.4 fits each tier by measurement:
+// ±35% at DC 1–4, ±10% at DC 9, ±5% at DC 12–13, exact from DC 16. Linear in
+// between, so the width never rises with DC. damagePrecisionFloor scales it
+// (standard .45 gives these widths, a higher floor narrows them, 1 is exact).
+export const DAMAGE_WIDTH_ANCHORS=Object.freeze([[1,.35],[4,.35],[9,.10],[12,.05],[13,.05],[16,0],[20,0]]);
+export function damagePerceptionWidth(rating,tuning){
+ const t=resolveDoublesTuning(tuning),dc=Math.max(1,Math.min(20,Number.isFinite(rating)?rating:10)),scale=(1-t.damagePrecisionFloor)/(1-DEFAULT_DOUBLES_TUNING.damagePrecisionFloor);
+ const i=DAMAGE_WIDTH_ANCHORS.findIndex(([x])=>x>=dc),[x1,w1]=DAMAGE_WIDTH_ANCHORS[i],[x0,w0]=DAMAGE_WIDTH_ANCHORS[Math.max(0,i-1)];
+ return Math.max(0,Math.min(.9,scale*(x1===x0?w1:w0+(w1-w0)*(dc-x0)/(x1-x0))));
+}
 export function alpha5Config(profile,tuning){
  const t=resolveDoublesTuning(tuning),raw=k=>Math.max(0,Math.min(1,(((k==='battleKnowledge'?battleKnowledgeRating(profile?.battling):profile?.battling?.[k])??10)-1)/19)),skill=k=>t.skillFloor+(1-t.skillFloor)*raw(k)**t.skillCurve,personality=k=>Math.max(0,Math.min(1,((profile?.personality?.[k]??10)-1)/19)),range=(a,b,k)=>Math.round(a+(b-a)*raw(k)**t.skillCurve);
- return {t,precision:t.damagePrecisionFloor+(1-t.damagePrecisionFloor)*skill('damageCalculation'),speed:skill('battleKnowledge'),mechanics:skill('battleKnowledge'),prediction:skill('prediction'),switching:skill('switching'),selection:skill('teamSelection'),coordination:skill('tacticalCoordination'),responseCap:range(t.noviceResponseCap,t.eliteResponseCap,'prediction'),beam:range(t.noviceBeam,t.eliteBeam,'tacticalCoordination'),previewCap:range(t.previewMin,90,'teamSelection'),noise:t.eliteNoise+(t.noviceNoise-t.eliteNoise)*(1-raw('damageCalculation')*.5-raw('tacticalCoordination')*.5),lookahead:t.lookaheadWeight>0,aggression:personality('aggression'),risk:personality('riskTolerance'),anticipation:personality('predictionTendency'),switchPreference:personality('switchingTendency'),setup:personality('setupPreference')};
+ return {t,precision:t.damagePrecisionFloor+(1-t.damagePrecisionFloor)*skill('damageCalculation'),damageWidth:damagePerceptionWidth(profile?.battling?.damageCalculation,t),speed:skill('battleKnowledge'),mechanics:skill('battleKnowledge'),prediction:skill('prediction'),switching:skill('switching'),selection:skill('teamSelection'),coordination:skill('tacticalCoordination'),responseCap:range(t.noviceResponseCap,t.eliteResponseCap,'prediction'),beam:range(t.noviceBeam,t.eliteBeam,'tacticalCoordination'),previewCap:range(t.previewMin,90,'teamSelection'),noise:t.eliteNoise+(t.noviceNoise-t.eliteNoise)*(1-raw('damageCalculation')*.5-raw('tacticalCoordination')*.5),lookahead:t.lookaheadWeight>0,aggression:personality('aggression'),risk:personality('riskTolerance'),anticipation:personality('predictionTendency'),switchPreference:personality('switchingTendency'),setup:personality('setupPreference')};
 }
 export function alpha5Weights(c){
  // Skill changes estimates/recognition, not preferences.
