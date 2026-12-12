@@ -71,6 +71,19 @@ node build-preview.mjs   # rebuild the standalone preview
 
 **Damage Calculation benchmarks.** Speed and accuracy benchmarks for Damage Calculation cycles (`benchmark:build-damage-turns`, `-observation-performance`, `-sequence-performance`, `-final-performance`, `-damage-evidence`, `-damage-likelihood`) use `attributes-build-point` as their baseline by default (`DAMAGE_BENCHMARK_BASELINE`), both for the capture games and for the frozen-state replays; `--baseline <policy>` overrides it. The four replay benchmarks also replay each state with the oracle and report `oracle.agreement`: the share of states where each mode picks the oracle's action. The oracle is untimed and never gates a report. New Damage Calculation benchmarks should follow the same rule.
 
+**Damage Calculation ladder.** The primary policy follows the DC ladder in `src/ai/doubles-dc-ladder.mjs`. DC decides what goes into a trainer's damage estimate, how unsure they are about it, and how much observed damage they learn from:
+
+| DC | Tier | Damage estimate | Learns from observed hits |
+| --- | --- | --- | --- |
+| 1–2 | none | No damage numbers: attacks rank by power class and type (STAB from DC 2). No KO or incoming-damage estimates. | No |
+| 3–4 | primitive | Base power × type × STAB, then (DC 4) the base-stat ratio. | No |
+| 5–8 | basic | Level-50 calculator, own real stats, opponent role build. Adds stat stages (5), burn (6), weather and terrain (7), screens (8). | No |
+| 9–12 | competent | Species ladder prior. Adds Helping Hand and spread reduction (9), items (10), abilities (11). | Latest hit per opponent, weight 0.4 to 1 |
+| 13–15 | advanced | Prior conditioned on the sheet and team. Focus Sash, Sturdy and berries count in the turn simulation. | Last 2, 4, 5 hits |
+| 16–20 | expert, elite | Full build posterior reconciled with Speed evidence; exact rolls. | All hits |
+
+Below DC 16 each damage roll is widened by a uniform ±width. The widths and the primitive formula's scale are fitted against the exact calculator (the opponent's true build and every modifier) by `npm run fit:dc-ladder`, which writes `data/dc-ladder/spreads.json`. Baselines and the oracle keep the interim widths from 6.5.4.6.3.
+
 `test/doubles-policies.test.mjs` pins each policy's settings, so a behaviour change has to be a deliberate edit to that table.
 
 CI benchmark jobs are opt-in: run the Game tests workflow manually, or push a commit whose subject starts with `[bench]`, for example `[bench] Tune speed priors`.
@@ -127,7 +140,7 @@ The default Champions policy `attributes` now evaluates bounded joint response s
 
 ### Tuning difficulty
 
-`src/ai/doubles-tuning.mjs` contains the defaults and validated configuration ranges. Presets: standard (default), gentle (stronger novice floor, less noise, wider novice search), challenging (weaker novice floor, more noise and narrower search). Presets preserve maximum-attribute accuracy and beam limits; skill does not change the common personality weights. Use `POKEMON_AI_TUNING=gentle` in the server environment, or `POKEMON_AI_TUNING_FILE=path/to/custom.json` with a partial override of standard. Example: copy config/doubles-tuning.example.json. No profile or save edits are needed. Benchmark options --tuning, --tuning-a, --tuning-b and --tuning-file / --tuning-file-a / --tuning-file-b override the tuning per run; file takes precedence. Lower skillFloor and damagePrecisionFloor reduce analytical quality (for the current AI, Damage Calculation widens the damage rolls a trainer sees: ±35% at DC 1–4, ±10% at DC 9, ±5% at DC 12–13, exact from DC 16, scaled by damagePrecisionFloor), noviceBeam/noviceResponseCap control search, noviceNoise controls bounded score variation, skillCurve changes intermediate progression. No change to legality or actual damage rolls.
+`src/ai/doubles-tuning.mjs` contains the defaults and validated configuration ranges. Presets: standard (default), gentle (stronger novice floor, less noise, wider novice search), challenging (weaker novice floor, more noise and narrower search). Presets preserve maximum-attribute accuracy and beam limits; skill does not change the common personality weights. Use `POKEMON_AI_TUNING=gentle` in the server environment, or `POKEMON_AI_TUNING_FILE=path/to/custom.json` with a partial override of standard. Example: copy config/doubles-tuning.example.json. No profile or save edits are needed. Benchmark options --tuning, --tuning-a, --tuning-b and --tuning-file / --tuning-file-a / --tuning-file-b override the tuning per run; file takes precedence. Lower skillFloor and damagePrecisionFloor reduce analytical quality (for the current AI, Damage Calculation widens the damage rolls a trainer sees by the fitted DC ladder widths, exact from DC 16; the point-build baseline and the oracle use the interim widths: ±35% at DC 1–4, ±10% at DC 9, ±5% at DC 12–13, exact from DC 16; both are scaled by damagePrecisionFloor), noviceBeam/noviceResponseCap control search, noviceNoise controls bounded score variation, skillCurve changes intermediate progression. No change to legality or actual damage rolls.
 
 ### Benchmarks
 

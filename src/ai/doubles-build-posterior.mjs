@@ -107,17 +107,19 @@ function opponentSheetFor(roster,dex,species){
 // incremental posteriors and the projection cache across decisions.
 export function createBuildPosteriorTracker({config={},conditioning=null,projectionStore=createProjectionStore()}={}){
  const cfg={...DEFAULT_POSTERIOR_CONFIG,...config};
- const steps=new Map(),species=new Map(),speedCache=new Map();
+ const steps=new Map(),species=new Map(),speedCache=new Map(),materialized=new Map(),windowed=new Map();
  const metrics={decisions:0,observations:0,ready:0,deferred:{},errors:0,contradictions:0,updates:0,evaluations:0,likelihoodMs:0,priorMs:0,speedRestrictions:0,speedContradictions:0};
  const count=(o,k)=>{o[k]=(o[k]||0)+1;};
- function priorsFor(view,dex,priorModel){
+ // layer: which conditioning layer is the prior (Damage Calculation ladder);
+ // the default reconciles the full context with the trainer's Speed prior.
+ function priorsFor(view,dex,priorModel,layer='speed-reconciled'){
   const roster=(view.opponent?.pokemon||[]).filter(p=>p.sheet&&!p.identityUncertain).map(p=>p.sheet),out=new Map();
   if(!roster.length)return {roster,priors:out};
   const model=conditioning||productionBuildPrior(dex),team=(priorModel||productionSpeedPrior(dex)).getTeam(view);
   for(const sheet of roster){
    if(sheet.sp||sheet.evs||sheet.stats)continue; // disclosed sheets bypass mixtures
    const k=id(sheet.species),target=team[k]?.distributions?.build;
-   try{const m=model.infer(sheet,{roster,speed:target}).models;out.set(k,target?m['speed-reconciled']:m.context);}catch{count(metrics.deferred,'prior-unavailable');}
+   try{const m=model.infer(sheet,{roster,speed:target}).models;out.set(k,layer==='speed-reconciled'?(target?m['speed-reconciled']:m.context):m[layer]);}catch{count(metrics.deferred,'prior-unavailable');}
   }
   return {roster,priors:out};
  }
@@ -155,13 +157,36 @@ export function createBuildPosteriorTracker({config={},conditioning=null,project
   metrics.likelihoodMs+=performance.now()-started;species.set(k,st);
   return {distribution:st.distribution,used:st.used,contradictions:st.contradictions};
  }
- // Build the estimator's prior map for this decision.
- function observe({view,dex,sets,estimator,priorModel}){
+ // Lower Damage Calculation uses only the latest observations per opponent,
+ // tempered: recomputed from the prior each decision (window <= 5 hits).
+ function windowedPosterior(k,prior,window,temper){
+  if(!(window>0))return {distribution:prior,used:0,contradictions:0};
+  const ready=[...steps.entries()].filter(([,s])=>s.status==='ready'&&s.species===k).sort((a,b)=>a[1].sequence-b[1].sequence).slice(-window);
+  if(!ready.length)return {distribution:prior,used:0,contradictions:0};
+  const key=k+'|'+temper+'|'+ready.map(([x])=>x).join(','),hit=windowed.get(key);
+  if(hit?.prior===prior)return hit.result;
+  let base=materialized.get(k);
+  if(base?.prior!==prior){base={prior,distribution:materializeBuild(prior,{particles:cfg.backgroundParticles,seed:k})};materialized.set(k,base);}
+  const started=performance.now();let distribution=base.distribution,used=0,contradictions=0;
+  for(const [,s] of ready){
+   let r;try{r=updateBuild(distribution,s.axes,temper===1?s.evaluate:sp=>s.evaluate(sp)**temper,{outlier:cfg.outlier});}catch(e){s.status='error';s.reason=String(e?.message||e);metrics.errors++;continue;}
+   metrics.evaluations+=r.evaluations;
+   if(r.status==='contradiction'){contradictions++;metrics.contradictions++;continue;}
+   distribution=r.distribution;used++;metrics.updates++;
+  }
+  metrics.likelihoodMs+=performance.now()-started;
+  const result={distribution,used,contradictions};windowed.set(key,{prior,result});if(windowed.size>64)windowed.delete(windowed.keys().next().value);
+  return result;
+ }
+ // Build the estimator's prior map for this decision. layer, window and
+ // temper come from the Damage Calculation ladder; the defaults are the full
+ // posterior (every observation, untempered).
+ function observe({view,dex,sets,estimator,priorModel,layer='speed-reconciled',window=Infinity,temper=1}){
   metrics.decisions++;const started=performance.now();
-  const {roster,priors}=priorsFor(view,dex,priorModel);metrics.priorMs+=performance.now()-started;
+  const {roster,priors}=priorsFor(view,dex,priorModel,layer);metrics.priorMs+=performance.now()-started;
   prepareSteps(view,dex,sets,roster,estimator);
   const out=new Map(),summary={};
-  for(const [k,prior] of priors){const p=posteriorFor(k,prior);out.set(k,p.distribution);summary[k]={observations:p.used,contradictions:p.contradictions||0};}
+  for(const [k,prior] of priors){const p=window===Infinity&&temper===1?posteriorFor(k,prior):windowedPosterior(k,prior,window,temper);out.set(k,p.distribution);summary[k]={observations:p.used,contradictions:p.contradictions||0};}
   return {priors:out,summary};
  }
  // Restrict each opponent's Speed coordinate to its evidence-narrowed
@@ -185,9 +210,14 @@ export function createBuildPosteriorTracker({config={},conditioning=null,project
 
 // Production estimator: posterior-weighted Conditional 4 mixtures for hidden
 // opponent investment, the corrected calculator for everything else.
-export function createPosteriorEstimator({estimator,dex,view,sets,priorModel,tracker=createBuildPosteriorTracker()}){
- const {priors,summary}=tracker.observe({view,dex,sets,estimator,priorModel});
- const est=createCalibratedEstimator({estimator,dex,view,sets,priors,projectionStore:tracker.projectionStore,mode:tracker.config.mode,pipeline:true});
- return {...est,observeSpeed:ctx=>tracker.applySpeed(priors,ctx?.speedDomains,view),metrics:()=>({...est.metrics(),posterior:{revision:BUILD_POSTERIOR_REVISION,summary,...tracker.metrics()}})};
+// ladder (doubles-dc-ladder.mjs) sets the prior layer, the evidence window and
+// temper, whether Speed evidence narrows the same build, and which modifiers
+// the damage estimate recognises. Observed damage is always read with the
+// exact calculator.
+export function createPosteriorEstimator({estimator,dex,view,sets,priorModel,tracker=createBuildPosteriorTracker(),ladder=null}){
+ const {priors,summary}=tracker.observe({view,dex,sets,estimator,priorModel,...(ladder?{layer:ladder.prior.layer,window:ladder.evidence.window,temper:ladder.evidence.temper}:{})});
+ const perceived=ladder?.modifiers?(v,s,e,c,l,o={})=>estimator(v,s,e,c,l,{...o,perception:ladder.modifiers}):estimator;
+ const est=createCalibratedEstimator({estimator:perceived,dex,view,sets,priors,projectionStore:tracker.projectionStore,mode:tracker.config.mode,pipeline:true});
+ return {...est,observeSpeed:ctx=>{if(!ladder||ladder.prior.speed)tracker.applySpeed(priors,ctx?.speedDomains,view);},metrics:()=>({...est.metrics(),posterior:{revision:BUILD_POSTERIOR_REVISION,summary,...tracker.metrics()}})};
 }
 export {hiddenRejection};

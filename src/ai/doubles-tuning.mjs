@@ -29,8 +29,11 @@ export function resolveDoublesTuning(input='standard'){
 // between, so the width never rises with DC. damagePrecisionFloor scales it
 // (standard .45 gives these widths, a higher floor narrows them, 1 is exact).
 export const DAMAGE_WIDTH_ANCHORS=Object.freeze([[1,.35],[4,.35],[9,.10],[12,.05],[13,.05],[16,0],[20,0]]);
+// damagePrecisionFloor scales every perception width (interim anchors and the
+// fitted DC ladder), so the gentle and challenging presets keep their direction.
+export function damageWidthScale(tuning){const t=resolveDoublesTuning(tuning);return (1-t.damagePrecisionFloor)/(1-DEFAULT_DOUBLES_TUNING.damagePrecisionFloor);}
 export function damagePerceptionWidth(rating,tuning){
- const t=resolveDoublesTuning(tuning),dc=Math.max(1,Math.min(20,Number.isFinite(rating)?rating:10)),scale=(1-t.damagePrecisionFloor)/(1-DEFAULT_DOUBLES_TUNING.damagePrecisionFloor);
+ const t=resolveDoublesTuning(tuning),dc=Math.max(1,Math.min(20,Number.isFinite(rating)?rating:10)),scale=damageWidthScale(t);
  const i=DAMAGE_WIDTH_ANCHORS.findIndex(([x])=>x>=dc),[x1,w1]=DAMAGE_WIDTH_ANCHORS[i],[x0,w0]=DAMAGE_WIDTH_ANCHORS[Math.max(0,i-1)];
  return Math.max(0,Math.min(.9,scale*(x1===x0?w1:w0+(w1-w0)*(dc-x0)/(x1-x0))));
 }

@@ -114,6 +114,8 @@ const actor=(p,side,slot)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,protect
 const key=(s,i)=>s*2+i;
 export function simulateSequence({board,events,damage,speed,config,trickRoom=false,history={},tieOrder=0,field={},sideConditions=[{},{}],forced=false,effectiveness=()=>1,reserves=[[],[]],actionSpeed=false,ignoreRoom=false,executionRefined=false,damageCorrections=false,optimizeSequence=false,sequenceMetrics=null,hitCache=null}){
  const metrics=sequenceMetrics;if(metrics)metrics.rollouts++;
+ // What the trainer's Damage Calculation recognises in the turn (ladder policy only).
+ const perceive={qualitative:false,survival:true,helpingHand:true,...(damageCorrections?config.perception:null)};
  const outcomes=optimizeSequence?(hitCache||new WeakMap()):null;
  const state=board.flatMap((side,s)=>side.map((p,i)=>actor(p,s,i))),initial=state.map(x=>x.hp),features={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},execution=[],queue=events.filter(Boolean).map(e=>({...e})),guards=[0,0];let room=trickRoom,redirect=[null,null],weather=field.weather||null,megaDone=false;const conditions=sideConditions.map(x=>({...x})),bench=reserves.map(x=>[...x]);
  const boardContext=()=>({...field,weather,sideConditions:conditions,conditions:{...field.conditions,'Trick Room':room}});
@@ -125,7 +127,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  const removeItem=p=>({...p,item:'',revealedItem:'',itemRemoved:true,...(actionSpeed&&effectiveAbility(p)==='unburden'?{unburdenActive:true}:{})});
  // White Herb restores lowered stats once, right after the change.
  const shiftStages=(a,delta,hostile)=>{a.p={...a.p,boosts:changeStages(a.p,delta,hostile).boosts};if(effectiveItem(a.p)==='whiteherb'&&Object.values(a.p.boosts).some(v=>v<0))a.p=removeItem({...a.p,boosts:Object.fromEntries(Object.entries(a.p.boosts).map(([k,v])=>[k,Math.max(0,v)]))});};
- const berry=a=>{if(!a.alive||a.hp<=0)return;const item=effectiveItem(a.p),frac=a.hp/a.alive;if((item==='sitrusberry'&&frac<=.5)||(item==='oranberry'&&frac<=.5)||(['figyberry','wikiberry','magoberry','aguavberry','iapapaberry'].includes(item)&&frac<=.25)){heal(a,a.alive*(item==='sitrusberry'?.25:item==='oranberry'?10/sequenceMaxHP(a.p):1/3));a.p=removeItem(a.p);}};
+ const berry=a=>{if(!perceive.survival||!a.alive||a.hp<=0)return;const item=effectiveItem(a.p),frac=a.hp/a.alive;if((item==='sitrusberry'&&frac<=.5)||(item==='oranberry'&&frac<=.5)||(['figyberry','wikiberry','magoberry','aguavberry','iapapaberry'].includes(item)&&frac<=.25)){heal(a,a.alive*(item==='sitrusberry'?.25:item==='oranberry'?10/sequenceMaxHP(a.p):1/3));a.p=removeItem(a.p);}};
  const same=(p,q)=>p&&q&&(p.id!=null&&q.id!=null?p.id===q.id:p.name===q.name&&p.species===q.species);
  const swapIn=(a,next)=>{const old=a.p;if(old&&a.alive&&!old.fainted)bench[a.side].push({...old,hp:100*a.hp/Math.max(a.alive,1e-8),boosts:{},volatiles:{},active:false});bench[a.side]=bench[a.side].filter(p=>!same(p,next));Object.assign(a,actor({...next,active:true,boosts:{},volatiles:{},...(actionSpeed?{unburdenActive:false}:{})},a.side,a.slot));a.acted=true;entry(a);};
  const get=(s,i)=>state[key(s,i)];
@@ -163,11 +165,14 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  const sortEvents=events=>{if(metrics)metrics.queueSorts++;prepareSort();return events.sort(before);};
  const apply=(from,to,d,prob,scale=1)=>{
   if(!to.alive||!prob)return;
+  // DC 1-2 (Damage Calculation ladder): no HP, damage or KO numbers. Our
+  // attacks score by attack quality only, and incoming damage is not estimated.
+  if(perceive.qualitative){const q=(d.rolls?.[0]??d.damage??0)*(d.accuracy??1)*clamp01(prob*(1-to.protect))*to.alive;if(from.side===0&&to.side===1)features.damage+=q;else if(from.side===0)features.friendlyFire+=q;return 0;}
   const targetHP=to.hp/Math.max(to.alive,1e-8);if(metrics){metrics.hitOutcomes++;if(!optimizeSequence)metrics.rollTerms+=d.rolls?.length||1;}
   // The corrected simulator widens by Damage Calculation; legacy baselines keep the quantised path.
   const precision=damageCorrections?1:config.precision,width=damageCorrections?config.damageWidth||0:0;
   const h=optimizeSequence?hitOutcomeOptimized(d,targetHP,precision,scale,outcomes,metrics,width):hitOutcome({...d,...(Array.isArray(d.rolls)?{rolls:d.rolls.map(x=>x*scale)}:{damage:d.damage*scale})},targetHP,precision,width);
-  const chance=clamp01(prob*(1-to.protect)),old=to.alive,item=effectiveItem(to.p),sash=item==='focussash'&&targetHP>=.999&&h.ko>0,sturdy=effectiveAbility(to.p)==='sturdy'&&targetHP>=.999&&h.ko>0&&!['moldbreaker','teravolt','turboblaze'].includes(effectiveAbility(from.p)),ko=Math.min(old,(sash||sturdy?0:h.ko)*chance*old),amount=Math.min(to.hp,Math.max(0,h.damage-(sash||sturdy?h.ko/sequenceMaxHP(to.p):0))*chance*old);if(sash&&chance>0)to.p=removeItem(to.p);
+  const chance=clamp01(prob*(1-to.protect)),old=to.alive,item=effectiveItem(to.p),sash=perceive.survival&&item==='focussash'&&targetHP>=.999&&h.ko>0,sturdy=perceive.survival&&effectiveAbility(to.p)==='sturdy'&&targetHP>=.999&&h.ko>0&&!['moldbreaker','teravolt','turboblaze'].includes(effectiveAbility(from.p)),ko=Math.min(old,(sash||sturdy?0:h.ko)*chance*old),amount=Math.min(to.hp,Math.max(0,h.damage-(sash||sturdy?h.ko/sequenceMaxHP(to.p):0))*chance*old);if(sash&&chance>0)to.p=removeItem(to.p);
   to.hp=Math.max(0,to.hp-amount);to.alive=Math.max(0,old-ko);if(to.hp<1e-8||to.alive<1e-8){to.hp=0;to.alive=0;}
   if(from.side===0&&to.side===1){features.damage+=amount;features.ko+=ko;}
   else if(from.side===0&&to.side===0){features.friendlyFire+=amount+ko*.5;}
@@ -245,7 +250,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   const statChanges=damageCorrections?e.statChanges:null,sheerForce=effectiveAbility(a.p)==='sheerforce';let landed=0;
   for(const target of targets){
    if(!target.alive)continue;
-   const d=damage(updateHP(a),updateHP(target),e,target.side,damageCorrections?{...boardContext(),spreadTargets:damageContext.spreadTargets,helpingHand:damageContext.helpingHand}:boardContext()),scale=d.helpingHandApplied?1:1+.5*a.help,guard=e.spread?1-guards[target.side]:1;
+   const d=damage(updateHP(a),updateHP(target),e,target.side,damageCorrections?{...boardContext(),spreadTargets:damageContext.spreadTargets,helpingHand:damageContext.helpingHand}:boardContext()),scale=d.helpingHandApplied||!perceive.helpingHand?1:1+.5*a.help,guard=e.spread?1-guards[target.side]:1;
    const item=effectiveItem(target.p),amount=apply(a,target,d,chance*guard,scale)||0;dealt+=amount*sequenceMaxHP(target.p);if(amount>0)target.tookHit=true;
    const resist={occa:'Fire',passho:'Water',wacan:'Electric',rindo:'Grass',yache:'Ice',chople:'Fighting',kebia:'Poison',shuca:'Ground',coba:'Flying',payapa:'Psychic',tanga:'Bug',charti:'Rock',kasib:'Ghost',haban:'Dragon',colbur:'Dark',babiri:'Steel',roseli:'Fairy',chilan:'Normal'}[item.replace(/berry$/,'')];
    if(amount>0&&resist===e.type&&(resist==='Normal'||effectiveness(e.type,target.p)>1))target.p=removeItem(target.p);

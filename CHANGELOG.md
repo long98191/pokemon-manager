@@ -1,5 +1,30 @@
 # Changelog
 
+### Alpha.6.5.4.4 (Damage Calculation ladder)
+- The primary `attributes` policy follows the Damage Calculation ladder (`src/ai/doubles-dc-ladder.mjs`, policy option `damageLadder`). DC now decides what goes into the damage estimate, how unsure the trainer is, and how much observed damage they learn from:
+  - DC 1–2: no damage numbers. Attacks rank by power class (weak, medium, strong) × type effectiveness × STAB (from DC 2). The turn simulator predicts no HP loss, KOs or incoming damage.
+  - DC 3–4: base power × type × STAB, then (DC 4) attack over defence base stat, divided by the target's base HP.
+  - DC 5–8: the level-50 calculator with own real stats and the opponent role build. Stat stages (5), burn (6), weather and terrain (7) and screens (8) are recognised in turn.
+  - DC 9–12: the build posterior on the smoothed species prior. Helping Hand and spread reduction (9), items (10) and abilities (11) are recognised. Learns from the latest hit per opponent, tempered 0.4, 0.6, 0.8, 1.
+  - DC 13–15: the prior conditioned on the sheet and team. Focus Sash, Sturdy and berries count in the turn simulation. Learns from the last 2, 4 and 5 hits.
+  - DC 16–20: unchanged: the full posterior reconciled with Speed evidence, every hit, exact rolls.
+- Every DC from 3 to 15 widens each roll by a uniform ±width fitted against the exact calculator (true builds, every modifier) by `npm run fit:dc-ladder` (`scripts/fit-dc-ladder.mjs`, output `data/dc-ladder/spreads.json`). The fit uses 400 states from 64 point-build mirror games (held-out build and Speed priors) and 4,000 move pairs per DC in both directions. Each width minimises the squared gap between perceived and exact P(damage ≥ h) over h = 2–100%, then widths are made non-increasing in DC. Fitted widths: DC 3 ±77%, 4 ±66%, 5 ±41%, 6 ±41%, 7–8 ±34%, 9 ±28%, 10 ±22%, 11 ±9.1%, 12 ±9.0%, 13–15 ±8.2%. The primitive scale is fitted the same way (median ratio). Tuning presets scale the widths as before (`damageWidthScale`).
+- The fit also reports DC 16 for reference: the full posterior would take ±8.2% too, for a 2.5% smaller gap. The ladder keeps DC 16–20 exact, as designed; the widening above DC 11 is mostly the posterior's own residual, not a DC effect.
+- The baseline `attributes-build-point` and the oracle keep the 6.5.4.6.3 interim widths. Observed damage is always read with the exact calculator; only the trainer's estimate is limited. The session can take a held-out build prior per player (`buildConditioning`), which the evaluator diagnostics now use for posterior policies.
+- KO calibration by tier (`benchmark:evaluator-diagnostics`, 64 mirror games per row, open sheets, BK 20, no choice noise, held-out priors; forecasts conditional on the real opponent moves; Brier and ECE, opposing / own). The ladder's accuracy now rises with DC and stays within about 6% ECE at every tier. The point-build baseline, which only has the interim widening, is about as accurate at DC 4 as at DC 20.
+
+  | DC | `attributes` (ladder) | `attributes-build-point` | `attributes-build-oracle` |
+  | --- | --- | --- | --- |
+  | 4 | .083 / .091, 4.4% / 4.5% | .041 / .059, 3.2% / 3.5% | .061 / .057, 4.6% / 3.7% |
+  | 6 | .073 / .076, 5.0% / 6.0% | .044 / .043, 3.3% / 2.9% | .049 / .049, 3.1% / 3.1% |
+  | 10 | .065 / .068, 4.6% / 4.6% | .033 / .039, 2.2% / 2.2% | .046 / .047, 2.5% / 2.1% |
+  | 14 | .044 / .039, 3.2% / 2.5% | .049 / .047, 3.3% / 2.6% | .045 / .051, 3.1% / 3.0% |
+  | 20 | .038 / .031, 4.5% / 2.0% | .045 / .051, 2.9% / 2.6% | .043 / .050, 2.8% / 2.7% |
+
+  DC 1–2 forecast no KOs by design, so they have no row.
+- Win rate against a DC 12 control (`benchmark:attributes`, 6 fixture teams, other attributes neutral, 120 games per DC). Before (develop): DC 1 44%, DC 4 44%, DC 8 51%, DC 16 50%, DC 20 50%. With the ladder: DC 1 23%, DC 4 39%, DC 8 53%, DC 16 42%, DC 20 42% (95% CIs about ±12 points; DC 16 and 20 play identically). 480 more DC 20 games on new seeds won 52.3% (95% CI 48–56%), so the 42% was noise; pooled over 600 games DC 20 wins 50%. Widening DC 20 by the DC 16 reference ±8.2% also won 52.3% (460 of 480 games had the same winner), so DC 16–20 stay exact. The ladder makes the low tiers clearly weaker; above DC 8, better damage estimates do not yet turn into wins, in line with 6.5.4.6.1, where opponent prediction rather than damage drove most forecast error.
+- Not in this step: the critical-hit branch and DC 20 refinement (DC 16–20 are identical for now), Speed-scenario nature coupling, capped exact replica recognition, a role-to-ladder blend inside DC 9–12 (the conditioning model's thin-data fallback is used instead), reading a role from the team at DC 5–8, and the per-matchup misjudgment bias.
+
 ### Alpha.6.5.4.6.3 (Damage Calculation precision fix)
 - Fixes the precision collapse from the damage audit. Below DC 20, the turn simulator replaced the 16 real rolls with 3 points around the mean, narrower than the real roll band, so DC 1–19 saw a near-fixed damage number and were more certain about KOs than DC 20 (for a 44–52% move at 50% HP: 0% KO at DC 1–19, 25% at DC 20).
 - The corrected simulator (`attributes`, `attributes-build-point`, `attributes-build-oracle`) now keeps every real roll at every DC and widens each one by a uniform ±width, so a lower DC is less sure, never more. The mean is unchanged. Interim widths follow the DC ladder anchors: ±35% at DC 1–4, ±10% at DC 9, ±5% at DC 12–13, exact from DC 16, linear in between (`damagePerceptionWidth`, `DAMAGE_WIDTH_ANCHORS` in `doubles-tuning.mjs`). `damagePrecisionFloor` scales the widths, so the gentle and challenging presets keep their direction. The 6.5.4.4 tiers will replace these anchors with widths fitted against the exact calc.

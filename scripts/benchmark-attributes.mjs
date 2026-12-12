@@ -9,6 +9,8 @@ import {doublesBattle} from '../src/battle/doubles-session.mjs';
 import {chooseDoubles} from '../src/ai/doubles-agent.mjs';
 import {hitOutcome} from '../src/ai/doubles-alpha62-sequence.mjs';
 import {alpha5Config,resolveAlpha6Tuning} from '../src/ai/doubles-tuning.mjs';
+import {dcLadder} from '../src/ai/doubles-dc-ladder.mjs';
+import {doublesPolicy} from '../src/ai/doubles-policies.mjs';
 import {publicSheet,attachSheet,speedEstimate} from '../src/ai/doubles-knowledge.mjs';
 import {rankOpponentAwarePreview,chooseOpponentAwarePreview,OPPONENT_PREVIEW_REVISION} from '../src/ai/opponent-aware-preview.mjs';
 import {hash,rng} from '../src/util.mjs';
@@ -40,8 +42,8 @@ function frozenEye(ctx,o,block,game,enemySets){
  for(let i=0;i<2;i++)for(let j=0;j<2;j++){const a=view.activeOwn[i],q=full.activeOpp[j],est=d.speedEstimates?.[1]?.[j];if(!a||a.fainted||!q||q.fainted||!q.sheet?.sp||!est)continue;
  const own=speedEstimate(dex,a,0,sets,0,view.field,view.ownSideConditions),actual=speedEstimate(dex,q,1,sets,0,view.field,view.opponent.sideConditions),comparison=d.actionSpeed?.comparisons?.find(c=>c.ownSlot===i&&c.opponentSlot===j),rating=d.actionSpeed?.config.rating;let p;if(d.actionSpeed){if(rating<3)p=.5;else if(rating<5){const x=dex.species.get(a.species).baseStats.spe,y=dex.species.get(view.activeOpp[j].species).baseStats.spe;p=x===y?.5:x>y?.75:.25;}else if(comparison&&!comparison.unresolved.length&&Number.isFinite(comparison.firstProbability))p=comparison.firstProbability;else continue;}else p=est.reduce((n,v,k)=>n+weights[k]*order(own,v),0);const truth=order(own,actual);pairs.push({own:a.species,opponent:q.species,ownSpeed:own,hypotheses:est,exactSpreadSpeed:actual,p,truth});}
  return pairs.length?{pairs,brier:mean(pairs.map(x=>(x.p-x.truth)**2))}:null;}
- const cases=o.attributes.map(attribute=>({attribute,ratings:ratings.map(rating=>{const profile=attributeProfile(o.group,attribute,rating),d=chooseDoubles({...input,r:rng(seed),profile,tuning}),c=compactDecision(d),width=alpha5Config(profile,tuning).damageWidth;
- // The primary policy's corrected simulator perceives damage with the DC width (Alpha.6.5.4.6.3).
+ const cases=o.attributes.map(attribute=>({attribute,ratings:ratings.map(rating=>{const profile=attributeProfile(o.group,attribute,rating),d=chooseDoubles({...input,r:rng(seed),profile,tuning}),c=compactDecision(d),width=doublesPolicy('attributes').options.damageLadder?dcLadder(profile.battling?.damageCalculation).width:alpha5Config(profile,tuning).damageWidth;
+ // The primary policy perceives damage with its DC ladder width (Alpha.6.5.4.4; interim widths in 6.5.4.6.3).
  const errors=damageSamples.map(s=>{const a=hitOutcome(s.damage,s.remaining,1,width),b=hitOutcome(s.damage,s.remaining,1);return {damage:Math.abs(a.damage-b.damage),ko:Math.abs(a.ko-b.ko)};});
  return {rating,...c,staticSpeed:speedDiagnostic(d,profile),referenceRegret:reference.has(c.actionId)?best-reference.get(c.actionId):null,deterministicRegret:reference.has(c.deterministicBest)?best-reference.get(c.deterministicBest):null,damageError:errors.length?{samples:errors.length,meanAbsoluteDamage:mean(errors.map(e=>e.damage)),meanAbsoluteKO:mean(errors.map(e=>e.ko))}:null};})}));
  const summarize=p=>p?{species:p.species,hp:p.hp,status:p.status,boosts:p.boosts,item:p.item||p.revealedItem,ability:p.ability||p.revealedAbility}:null;

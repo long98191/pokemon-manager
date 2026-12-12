@@ -43,7 +43,7 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
   const comparison={referenceMs,optimizedMs,ingestion:{...ingestion},events:rawView.battleEvents.length,logLines:rawView.log.length,referenceEventsCloned:rawView.battleEvents.length,optimizedEventsCloned:0,logSummary};ingestion={referenceMs:0,optimizedMs:0,lines:0};return {rawView,comparison};
  }
  const profile=battlerProfileFor(player,0),requestedPolicy=agents[player.id]||process.env.POKEMON_DOUBLES_AI||PRIMARY_DOUBLES_POLICY,requestedSpec=isDoublesPolicy(requestedPolicy)?doublesPolicy(requestedPolicy):null,previewSpec=isDoublesPolicy(previewByPlayer[player.id])?doublesPolicy(previewByPlayer[player.id]):null,tuning=requestedSpec?.tuning||previewSpec?.tuning?(requestedSpec?.tuning==='alpha5'?resolveDoublesTuning:resolveAlpha6Tuning)(tuningByPlayer[player.id]??(process.env.POKEMON_AI_TUNING_FILE?JSON.parse(readFileSync(process.env.POKEMON_AI_TUNING_FILE,'utf8')):process.env.POKEMON_AI_TUNING||'standard')):undefined;
- let history={};const evidenceCache=createSpeedEvidenceCache({dex:championsDex}),buildPosterior=posteriorPolicy?createBuildPosteriorTracker():undefined;
+ let history={};const evidenceCache=createSpeedEvidenceCache({dex:championsDex}),buildPosterior=posteriorPolicy?createBuildPosteriorTracker(benchmarkOptionsByPlayer[player.id]?.buildConditioning?{conditioning:benchmarkOptionsByPlayer[player.id].buildConditioning}:{}):undefined;
  let req,rev=0,scheduled=false,rejected=new Set(),confirmedTrapped=new Set(),last=null,error=null,retries=0;
  function schedule(){if(scheduled||done)return;scheduled=true;setImmediate(()=>{scheduled=false;void decide().catch(e=>finish(e));});}
  async function decide(){

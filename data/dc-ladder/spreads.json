@@ -1,0 +1,175 @@
+{
+ "revision": "dc-ladder-fit-1",
+ "ladder": "dc-ladder-1",
+ "generatedBy": "scripts/fit-dc-ladder.mjs",
+ "method": "Width minimises the mean squared gap between perceived and exact P(damage >= h), h = 2%..100%, over damaging moves between active Pokemon in both directions; exact = corrected calculator with true builds and every modifier; non-increasing in DC.",
+ "config": {
+  "teams": 4,
+  "seeds": 2,
+  "seed": 3037,
+  "sampleSeed": 3031,
+  "states": 400,
+  "maxPairs": 4000
+ },
+ "widths": {
+  "3": 0.767,
+  "4": 0.658,
+  "5": 0.412,
+  "6": 0.405,
+  "7": 0.342,
+  "8": 0.342,
+  "9": 0.279,
+  "10": 0.223,
+  "11": 0.091,
+  "12": 0.09,
+  "13": 0.082,
+  "14": 0.082,
+  "15": 0.082
+ },
+ "primitiveScale": {
+  "3": 0.00379538,
+  "4": 0.00242382
+ },
+ "perDC": {
+  "3": {
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.76704,
+   "distance": 0.115838,
+   "exactDistance": 0.158097,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.441927
+  },
+  "4": {
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.657993,
+   "distance": 0.101898,
+   "exactDistance": 0.135544,
+   "medianLogRatio": 2.22045e-16,
+   "meanAbsLogRatio": 0.381694
+  },
+  "5": {
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.412319,
+   "distance": 0.0774911,
+   "exactDistance": 0.0880907,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.262094
+  },
+  "6": {
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.40543,
+   "distance": 0.0766637,
+   "exactDistance": 0.0869994,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.257858
+  },
+  "7": {
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.341805,
+   "distance": 0.0505703,
+   "exactDistance": 0.0592147,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.186005
+  },
+  "8": {
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.341805,
+   "distance": 0.0505703,
+   "exactDistance": 0.0592147,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.186005
+  },
+  "9": {
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.339583,
+   "rawWidth": 0.278951,
+   "distance": 0.0473972,
+   "exactDistance": 0.0513716,
+   "medianLogRatio": -0.0384134,
+   "meanAbsLogRatio": 0.166855
+  },
+  "10": {
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.223128,
+   "distance": 0.0380462,
+   "exactDistance": 0.0404908,
+   "medianLogRatio": -0.0129872,
+   "meanAbsLogRatio": 0.144582
+  },
+  "11": {
+   "samples": 6678,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.0913175,
+   "distance": 0.00806701,
+   "exactDistance": 0.00830845,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.0508535
+  },
+  "12": {
+   "samples": 6678,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.0903899,
+   "distance": 0.00806173,
+   "exactDistance": 0.00830277,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.0508373
+  },
+  "13": {
+   "samples": 6678,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.579167,
+   "rawWidth": 0.0816514,
+   "distance": 0.00698565,
+   "exactDistance": 0.00715618,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.0448261
+  },
+  "14": {
+   "samples": 6678,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.796667,
+   "rawWidth": 0.0816728,
+   "distance": 0.00694226,
+   "exactDistance": 0.00711614,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.0442154
+  },
+  "15": {
+   "samples": 6678,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.83875,
+   "rawWidth": 0.0816728,
+   "distance": 0.00694184,
+   "exactDistance": 0.0071157,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.044206
+  },
+  "16": {
+   "samples": 6678,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.9025,
+   "rawWidth": 0.0823499,
+   "distance": 0.00702413,
+   "exactDistance": 0.00720342,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.0444019
+  }
+ }
+}

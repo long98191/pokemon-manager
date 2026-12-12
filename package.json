@@ -53,6 +53,7 @@
     "benchmark:observation-performance": "node scripts/benchmark-observation-performance.mjs",
     "benchmark:final-performance": "node scripts/benchmark-final-performance.mjs",
     "benchmark:evaluator-diagnostics": "node scripts/benchmark-evaluator-diagnostics.mjs",
+    "fit:dc-ladder": "node scripts/fit-dc-ladder.mjs",
     "test:final-performance": "node --test test/final-performance-gates.test.mjs",
     "benchmark:competitive-damage": "node scripts/benchmark-competitive-damage.mjs",
     "test:damage-evidence": "node --test test/doubles-damage-evidence.test.mjs test/doubles-damage-evidence.integration.mjs",
