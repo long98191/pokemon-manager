@@ -1,8 +1,9 @@
-// Damage Calculation ladder (Alpha.6.5.4.4): what each DC recognises, how
-// unsure it is, and how much observed damage it learns from.
+// Damage Calculation ladder (Alpha.6.5.4.4): how each DC computes damage, how
+// unsure it is, and how much observed damage it learns from. Battle Knowledge
+// decides which battle mechanics the estimate knows (6.5.4.4.1).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {dcLadder,dcEvidence,clampDC,DC_TIERS,DC_RECOGNITION,DC_LADDER_FIT} from '../src/ai/doubles-dc-ladder.mjs';
+import {dcLadder,dcEvidence,clampDC,DC_TIERS,DC_RECOGNITION,BK_RECOGNITION,BK_WIDTH_BANDS,bkWidthBand,DC_LADDER_FIT} from '../src/ai/doubles-dc-ladder.mjs';
 import {attackQuality,primitiveDamage,qualitativeEstimator,primitiveEstimator,perceiveEstimator,typeMultiplier} from '../src/ai/doubles-dc-estimators.mjs';
 import {hitOutcome,simulateSequence} from '../src/ai/doubles-alpha62-sequence.mjs';
 import {alpha5Config,resolveAlpha6Tuning,damageWidthScale} from '../src/ai/doubles-tuning.mjs';
@@ -15,17 +16,24 @@ import {DAMAGE_BENCHMARK_BASELINE,PRIMARY_DOUBLES_POLICY} from '../src/ai/double
 
 const near=(a,b,e=1e-8)=>assert.ok(Math.abs(a-b)<e,a+' != '+b);
 const DC=Array.from({length:20},(_,i)=>i+1);
-const profile=dc=>({battling:{damageCalculation:dc,battleKnowledge:20,tacticalCoordination:20,prediction:20},personality:{}});
+const profile=(dc,bk=20)=>({battling:{damageCalculation:dc,battleKnowledge:bk,tacticalCoordination:20,prediction:20},personality:{}});
 
 test('tiers, recognition and evidence follow the ladder table',()=>{
  assert.deepEqual(DC.map(dc=>dcLadder(dc).tier),[...Array(2).fill('none'),...Array(2).fill('primitive'),...Array(4).fill('basic'),...Array(4).fill('competent'),...Array(3).fill('advanced'),...Array(4).fill('expert'),'elite']);
  assert.deepEqual(DC_TIERS.map(t=>[t.from,t.to]),[[1,2],[3,4],[5,8],[9,12],[13,15],[16,19],[20,20]]);
- assert.deepEqual({...DC_RECOGNITION},{stab:2,baseStats:4,stages:5,burn:6,weather:7,screens:8,helpingHand:9,spread:9,items:10,abilities:11});
- for(const dc of DC){
-  const l=dcLadder(dc);
+ assert.deepEqual({...DC_RECOGNITION},{stab:2,baseStats:4,stages:5,burn:6});
+ assert.deepEqual({...BK_RECOGNITION},{weather:7,screens:8,helpingHand:9,spread:9,items:10,abilities:11,survival:13});
+ assert.deepEqual(DC.map(bkWidthBand),[0,0,0,0,0,0,7,8,9,10,11,11,11,11,11,11,11,11,11,11]);
+ for(const dc of DC)for(const bk of [1,7,9,12,13,20]){
+  const l=dcLadder(dc,{bk});
   assert.ok(Object.isFrozen(l)&&Object.isFrozen(l.modifiers),'DC '+dc+' is immutable');
   for(const [k,from] of Object.entries(DC_RECOGNITION))assert.equal(l.modifiers[k],dc>=from,'DC '+dc+' '+k);
-  assert.equal(l.qualitative,dc<=2);assert.equal(l.survival,dc>=13);assert.equal(l.prior.speed,dc>=16);
+  for(const [k,from] of Object.entries(BK_RECOGNITION))if(k!=='survival')assert.equal(l.modifiers[k],bk>=from,'DC '+dc+' BK '+bk+' '+k);
+  assert.equal(l.survival,bk>=13);assert.equal(l.bk,bk);assert.equal(l.band,bkWidthBand(bk));
+ }
+ for(const dc of DC){
+  const l=dcLadder(dc);
+  assert.equal(l.qualitative,dc<=2);assert.equal(l.prior.speed,dc>=16);
   assert.equal(l.estimate,dc<=2?'qualitative':dc<=4?'primitive':dc<=8?'role':'posterior');
   assert.equal(l.prior.layer,dc<=8?null:dc<=12?'smoothed':dc<=15?'context':'speed-reconciled');
   assert.equal(l.primitiveScale==null,!(dc===3||dc===4));
@@ -36,16 +44,25 @@ test('tiers, recognition and evidence follow the ladder table',()=>{
  assert.equal(clampDC(0),1);assert.equal(clampDC(25),20);assert.equal(clampDC(undefined),10);assert.equal(clampDC(7.6),8);
 });
 
-test('fitted widths are on file for every estimating DC, never rise with DC, and are exact from 16',()=>{
- const widths=DC.map(dc=>dcLadder(dc).width);
- assert.deepEqual(widths.slice(0,2),[0,0]);
- for(let dc=3;dc<=15;dc++){near(widths[dc-1],DC_LADDER_FIT.widths[dc]);assert.ok(widths[dc-1]>=0&&widths[dc-1]<1);}
- for(let i=3;i<widths.length;i++)assert.ok(widths[i]<=widths[i-1]+1e-12,'DC '+(i+1));
- for(const w of widths.slice(15))assert.equal(w,0);
- for(const dc of [3,4])assert.ok(DC_LADDER_FIT.primitiveScale[dc]>0);
+test('fitted widths cover every DC and Battle Knowledge band and never rise with either',()=>{
+ const W=(dc,bk)=>dcLadder(dc,{bk}).width,BK=[1,7,8,9,10,11,20];
+ for(const bk of BK){
+  assert.deepEqual([W(1,bk),W(2,bk)],[0,0]);
+  for(let dc=3;dc<=20;dc++){
+   const w=W(dc,bk),band=bkWidthBand(bk);assert.ok(w>=0&&w<1,'DC '+dc+' BK '+bk);
+   if(dc<=15)near(w,DC_LADDER_FIT.widths[dc][band]);
+   else near(w,band===BK_WIDTH_BANDS.at(-1)?0:DC_LADDER_FIT.widths[16][band]);
+   assert.ok(w<=W(dc-1,bk)+1e-12||dc===3,'DC '+dc+' BK '+bk+' rises with DC');
+  }
+ }
+ for(let dc=3;dc<=20;dc++)for(let i=1;i<BK.length;i++)assert.ok(W(dc,BK[i])<=W(dc,BK[i-1])+1e-12,'DC '+dc+' rises with BK '+BK[i]);
+ // Primitive DCs use no mechanics: one width for every band.
+ for(const dc of [3,4])assert.ok(new Set(BK.map(bk=>W(dc,bk))).size===1&&DC_LADDER_FIT.primitiveScale[dc]>0);
+ // With every mechanic known, DC 16-20 are exact.
+ for(const dc of [16,18,20])for(const bk of [11,15,20])assert.equal(W(dc,bk),0);
  assert.throws(()=>dcLadder(7,{fit:{widths:{},primitiveScale:{}}}),/Missing Damage Calculation width for DC 7/);
  // Tuning presets scale the fitted widths as they scaled the interim anchors.
- for(const preset of ['gentle','challenging']){const k=damageWidthScale(resolveAlpha6Tuning(preset));near(dcLadder(8,{widthScale:k}).width,Math.min(.9,k*widths[7]));assert.equal(dcLadder(16,{widthScale:k}).width,0);}
+ for(const preset of ['gentle','challenging']){const k=damageWidthScale(resolveAlpha6Tuning(preset));near(dcLadder(8,{widthScale:k}).width,Math.min(.9,k*W(8,20)));assert.equal(dcLadder(16,{widthScale:k}).width,0);}
  assert.ok(damageWidthScale('gentle')<1&&damageWidthScale('challenging')>1);
 });
 
@@ -81,7 +98,7 @@ test('the perception wrapper widens KO chances and keeps expected damage',()=>{
  }
 });
 
-test('the estimator leaves out modifiers the DC does not recognise',()=>{
+test('the estimator leaves out modifiers the trainer does not know',()=>{
  const own={name:'Garchomp',species:'Garchomp',hp:100,item:'Choice Band',ability:'Rough Skin',boosts:{atk:2},status:'brn',types:['Dragon','Ground']};
  const foe={name:'Incineroar',species:'Incineroar',hp:100,boosts:{},types:['Fire','Dark'],sheet:{species:'Incineroar',nature:'Careful',item:'assaultvest',ability:'intimidate',moves:['fakeout']}};
  const dnite={name:'Dragonite',species:'Dragonite',hp:100,boosts:{},types:['Dragon','Flying'],sheet:{species:'Dragonite',nature:'Adamant',item:'lumberry',ability:'multiscale',moves:['extremespeed']}};
@@ -115,12 +132,14 @@ test('the simulator at DC 1-2 estimates no HP loss, KOs or incoming damage',()=>
  assert.equal(none.features.ko,0);assert.equal(none.features.incoming,0);assert.equal(none.features.lost,0);near(none.features.damage,.9);
 });
 
-test('survival effects count only from DC 13; Helping Hand only from DC 9',()=>{
+test('survival effects count only from BK 13; Helping Hand only from BK 9',()=>{
+ assert.equal(dcLadder(20,{bk:12}).survival,false);assert.equal(dcLadder(3,{bk:13}).survival,true);
+ assert.equal(dcLadder(20,{bk:8}).modifiers.helpingHand,false);assert.equal(dcLadder(5,{bk:9}).modifiers.helpingHand,true);
  const damage=()=>({rolls:[1.2],accuracy:1,damage:1.2});
  for(const [extra,label] of [[{item:'focussash'},'Sash'],[{ability:'sturdy'},'Sturdy']]){
   const board=[[mon('a',100,200),null],[mon('x',100,100,extra),null]],events=[attack(0,0,{side:1,slot:0})];
-  assert.equal(run({dc:13,perception:{qualitative:false,survival:true,helpingHand:true},board,events,damage}).features.ko,0,label+' at DC 13');
-  assert.equal(run({dc:12,perception:{qualitative:false,survival:false,helpingHand:true},board,events,damage}).features.ko,1,label+' at DC 12');
+  assert.equal(run({dc:13,perception:{qualitative:false,survival:true,helpingHand:true},board,events,damage}).features.ko,0,label+' at BK 13');
+  assert.equal(run({dc:12,perception:{qualitative:false,survival:false,helpingHand:true},board,events,damage}).features.ko,1,label+' at BK 12');
  }
  const half=()=>({rolls:[.6],accuracy:1,damage:.6}),berryBoard=[[mon('a',100,200),null],[mon('x',100,100,{item:'sitrusberry'}),null]];
  const berry=survival=>run({dc:survival?13:12,perception:{survival},board:berryBoard,events:[attack(0,0,{side:1,slot:0})],damage:half}).remaining[2].hp;
@@ -142,11 +161,11 @@ const capture=async()=>{
  return captured=state;
 };
 
-test('the primary policy chooses at every tier',async()=>{
+test('the primary policy chooses at every tier and Battle Knowledge',async()=>{
  const state=await capture(),ids=new Set(state.actions.map(a=>a.id));
- for(const dc of [1,2,4,8,9,12,13,15,16,20]){
-  const out=chooseDoubles({...state,r:()=>.5,policy:PRIMARY_DOUBLES_POLICY,profile:profile(dc)});
-  assert.ok(ids.has(out.actionId),'DC '+dc);
+ for(const [dc,bk] of [[1,20],[2,1],[4,20],[8,20],[8,1],[9,20],[12,8],[13,20],[15,12],[16,20],[20,20],[20,1],[20,10]]){
+  const out=chooseDoubles({...state,r:()=>.5,policy:PRIMARY_DOUBLES_POLICY,profile:profile(dc,bk)});
+  assert.ok(ids.has(out.actionId),'DC '+dc+' BK '+bk);
  }
 });
 

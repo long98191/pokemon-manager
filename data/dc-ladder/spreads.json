@@ -1,37 +1,146 @@
 {
- "revision": "dc-ladder-fit-1",
- "ladder": "dc-ladder-1",
+ "revision": "dc-ladder-fit-2",
+ "ladder": "dc-ladder-2",
  "generatedBy": "scripts/fit-dc-ladder.mjs",
- "method": "Width minimises the mean squared gap between perceived and exact P(damage >= h), h = 2%..100%, over damaging moves between active Pokemon in both directions; exact = corrected calculator with true builds and every modifier; non-increasing in DC.",
+ "method": "Per DC and Battle Knowledge band, the width minimises the mean squared gap between perceived and exact P(damage >= h), h = 2%..100%, over damaging moves between active Pokemon in both directions; exact = corrected calculator with true builds and every modifier; non-increasing in DC and in Battle Knowledge.",
+ "bands": [
+  0,
+  7,
+  8,
+  9,
+  10,
+  11
+ ],
  "config": {
   "teams": 4,
   "seeds": 2,
   "seed": 3037,
   "sampleSeed": 3031,
   "states": 400,
-  "maxPairs": 4000
+  "maxPairs": 4000,
+  "parts": 5
  },
  "widths": {
-  "3": 0.767,
-  "4": 0.658,
-  "5": 0.412,
-  "6": 0.405,
-  "7": 0.342,
-  "8": 0.342,
-  "9": 0.279,
-  "10": 0.223,
-  "11": 0.091,
-  "12": 0.09,
-  "13": 0.082,
-  "14": 0.082,
-  "15": 0.082
+  "3": {
+   "0": 0.767,
+   "7": 0.767,
+   "8": 0.767,
+   "9": 0.767,
+   "10": 0.767,
+   "11": 0.767
+  },
+  "4": {
+   "0": 0.658,
+   "7": 0.658,
+   "8": 0.658,
+   "9": 0.658,
+   "10": 0.658,
+   "11": 0.658
+  },
+  "5": {
+   "0": 0.412,
+   "7": 0.347,
+   "8": 0.347,
+   "9": 0.308,
+   "10": 0.27,
+   "11": 0.151
+  },
+  "6": {
+   "0": 0.405,
+   "7": 0.342,
+   "8": 0.342,
+   "9": 0.303,
+   "10": 0.266,
+   "11": 0.149
+  },
+  "7": {
+   "0": 0.405,
+   "7": 0.342,
+   "8": 0.342,
+   "9": 0.303,
+   "10": 0.266,
+   "11": 0.149
+  },
+  "8": {
+   "0": 0.405,
+   "7": 0.342,
+   "8": 0.342,
+   "9": 0.303,
+   "10": 0.266,
+   "11": 0.149
+  },
+  "9": {
+   "0": 0.386,
+   "7": 0.321,
+   "8": 0.321,
+   "9": 0.279,
+   "10": 0.223,
+   "11": 0.091
+  },
+  "10": {
+   "0": 0.386,
+   "7": 0.321,
+   "8": 0.321,
+   "9": 0.279,
+   "10": 0.223,
+   "11": 0.091
+  },
+  "11": {
+   "0": 0.386,
+   "7": 0.321,
+   "8": 0.321,
+   "9": 0.279,
+   "10": 0.223,
+   "11": 0.091
+  },
+  "12": {
+   "0": 0.386,
+   "7": 0.321,
+   "8": 0.321,
+   "9": 0.279,
+   "10": 0.223,
+   "11": 0.09
+  },
+  "13": {
+   "0": 0.382,
+   "7": 0.316,
+   "8": 0.316,
+   "9": 0.271,
+   "10": 0.213,
+   "11": 0.082
+  },
+  "14": {
+   "0": 0.382,
+   "7": 0.316,
+   "8": 0.316,
+   "9": 0.271,
+   "10": 0.213,
+   "11": 0.082
+  },
+  "15": {
+   "0": 0.382,
+   "7": 0.316,
+   "8": 0.316,
+   "9": 0.271,
+   "10": 0.213,
+   "11": 0.082
+  },
+  "16": {
+   "0": 0.382,
+   "7": 0.316,
+   "8": 0.316,
+   "9": 0.271,
+   "10": 0.213
+  }
  },
  "primitiveScale": {
   "3": 0.00379538,
   "4": 0.00242382
  },
- "perDC": {
-  "3": {
+ "perCell": {
+  "3:0": {
+   "dc": 3,
+   "band": 0,
    "samples": 6783,
    "fitted": 4000,
    "hitsPerOpponent": 0,
@@ -41,7 +150,9 @@
    "medianLogRatio": 0,
    "meanAbsLogRatio": 0.441927
   },
-  "4": {
+  "4:0": {
+   "dc": 4,
+   "band": 0,
    "samples": 6783,
    "fitted": 4000,
    "hitsPerOpponent": 0,
@@ -51,7 +162,9 @@
    "medianLogRatio": 2.22045e-16,
    "meanAbsLogRatio": 0.381694
   },
-  "5": {
+  "5:0": {
+   "dc": 5,
+   "band": 0,
    "samples": 6783,
    "fitted": 4000,
    "hitsPerOpponent": 0,
@@ -61,7 +174,69 @@
    "medianLogRatio": 0,
    "meanAbsLogRatio": 0.262094
   },
-  "6": {
+  "5:7": {
+   "dc": 5,
+   "band": 7,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.347472,
+   "distance": 0.0514561,
+   "exactDistance": 0.060306,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.190209
+  },
+  "5:8": {
+   "dc": 5,
+   "band": 8,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.347472,
+   "distance": 0.0514561,
+   "exactDistance": 0.060306,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.190209
+  },
+  "5:9": {
+   "dc": 5,
+   "band": 9,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.307949,
+   "distance": 0.0492172,
+   "exactDistance": 0.0559233,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.176396
+  },
+  "5:10": {
+   "dc": 5,
+   "band": 10,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.270221,
+   "distance": 0.0404907,
+   "exactDistance": 0.0456904,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.158125
+  },
+  "5:11": {
+   "dc": 5,
+   "band": 11,
+   "samples": 6678,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.150505,
+   "distance": 0.0132584,
+   "exactDistance": 0.0149836,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.0697825
+  },
+  "6:0": {
+   "dc": 6,
+   "band": 0,
    "samples": 6783,
    "fitted": 4000,
    "hitsPerOpponent": 0,
@@ -71,7 +246,9 @@
    "medianLogRatio": 0,
    "meanAbsLogRatio": 0.257858
   },
-  "7": {
+  "6:7": {
+   "dc": 6,
+   "band": 7,
    "samples": 6783,
    "fitted": 4000,
    "hitsPerOpponent": 0,
@@ -81,7 +258,9 @@
    "medianLogRatio": 0,
    "meanAbsLogRatio": 0.186005
   },
-  "8": {
+  "6:8": {
+   "dc": 6,
+   "band": 8,
    "samples": 6783,
    "fitted": 4000,
    "hitsPerOpponent": 0,
@@ -91,17 +270,369 @@
    "medianLogRatio": 0,
    "meanAbsLogRatio": 0.186005
   },
-  "9": {
+  "6:9": {
+   "dc": 6,
+   "band": 9,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.302743,
+   "distance": 0.0482979,
+   "exactDistance": 0.054832,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.172192
+  },
+  "6:10": {
+   "dc": 6,
+   "band": 10,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.266494,
+   "distance": 0.0395412,
+   "exactDistance": 0.0445991,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.153977
+  },
+  "6:11": {
+   "dc": 6,
+   "band": 11,
+   "samples": 6678,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.148818,
+   "distance": 0.0122812,
+   "exactDistance": 0.0139626,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.0656519
+  },
+  "7:0": {
+   "dc": 7,
+   "band": 0,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.40543,
+   "distance": 0.0766637,
+   "exactDistance": 0.0869994,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.257858
+  },
+  "7:7": {
+   "dc": 7,
+   "band": 7,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.341805,
+   "distance": 0.0505703,
+   "exactDistance": 0.0592147,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.186005
+  },
+  "7:8": {
+   "dc": 7,
+   "band": 8,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.341805,
+   "distance": 0.0505703,
+   "exactDistance": 0.0592147,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.186005
+  },
+  "7:9": {
+   "dc": 7,
+   "band": 9,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.302743,
+   "distance": 0.0482979,
+   "exactDistance": 0.054832,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.172192
+  },
+  "7:10": {
+   "dc": 7,
+   "band": 10,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.266494,
+   "distance": 0.0395412,
+   "exactDistance": 0.0445991,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.153977
+  },
+  "7:11": {
+   "dc": 7,
+   "band": 11,
+   "samples": 6678,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.148818,
+   "distance": 0.0122812,
+   "exactDistance": 0.0139626,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.0656519
+  },
+  "8:0": {
+   "dc": 8,
+   "band": 0,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.40543,
+   "distance": 0.0766637,
+   "exactDistance": 0.0869994,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.257858
+  },
+  "8:7": {
+   "dc": 8,
+   "band": 7,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.341805,
+   "distance": 0.0505703,
+   "exactDistance": 0.0592147,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.186005
+  },
+  "8:8": {
+   "dc": 8,
+   "band": 8,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.341805,
+   "distance": 0.0505703,
+   "exactDistance": 0.0592147,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.186005
+  },
+  "8:9": {
+   "dc": 8,
+   "band": 9,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.302743,
+   "distance": 0.0482979,
+   "exactDistance": 0.054832,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.172192
+  },
+  "8:10": {
+   "dc": 8,
+   "band": 10,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.266494,
+   "distance": 0.0395412,
+   "exactDistance": 0.0445991,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.153977
+  },
+  "8:11": {
+   "dc": 8,
+   "band": 11,
+   "samples": 6678,
+   "fitted": 4000,
+   "hitsPerOpponent": 0,
+   "rawWidth": 0.148818,
+   "distance": 0.0122812,
+   "exactDistance": 0.0139626,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.0656519
+  },
+  "16:0": {
+   "dc": 16,
+   "band": 0,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.9025,
+   "rawWidth": 0.382315,
+   "distance": 0.0750519,
+   "exactDistance": 0.0822742,
+   "medianLogRatio": -0.0161548,
+   "meanAbsLogRatio": 0.24765
+  },
+  "16:7": {
+   "dc": 16,
+   "band": 7,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.9025,
+   "rawWidth": 0.316477,
+   "distance": 0.0488098,
+   "exactDistance": 0.0544361,
+   "medianLogRatio": -0.0129872,
+   "meanAbsLogRatio": 0.175013
+  },
+  "16:8": {
+   "dc": 16,
+   "band": 8,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.9025,
+   "rawWidth": 0.316477,
+   "distance": 0.0488098,
+   "exactDistance": 0.0544361,
+   "medianLogRatio": -0.0129872,
+   "meanAbsLogRatio": 0.175013
+  },
+  "16:9": {
+   "dc": 16,
+   "band": 9,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.9025,
+   "rawWidth": 0.271588,
+   "distance": 0.0467578,
+   "exactDistance": 0.0505595,
+   "medianLogRatio": -0.0287519,
+   "meanAbsLogRatio": 0.161166
+  },
+  "16:10": {
+   "dc": 16,
+   "band": 10,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.9025,
+   "rawWidth": 0.213945,
+   "distance": 0.0373923,
+   "exactDistance": 0.0396389,
+   "medianLogRatio": -0.00914214,
+   "meanAbsLogRatio": 0.138778
+  },
+  "9:0": {
+   "dc": 9,
+   "band": 0,
    "samples": 6783,
    "fitted": 4000,
    "hitsPerOpponent": 0.339583,
+   "rawWidth": 0.386111,
+   "distance": 0.0754734,
+   "exactDistance": 0.0828103,
+   "medianLogRatio": -0.0262627,
+   "meanAbsLogRatio": 0.252257
+  },
+  "9:7": {
+   "dc": 9,
+   "band": 7,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.320497,
+   "distance": 0.0493061,
+   "exactDistance": 0.0550485,
+   "medianLogRatio": -0.0222231,
+   "meanAbsLogRatio": 0.179814
+  },
+  "9:8": {
+   "dc": 9,
+   "band": 8,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.320497,
+   "distance": 0.0493061,
+   "exactDistance": 0.0550485,
+   "medianLogRatio": -0.0222231,
+   "meanAbsLogRatio": 0.179814
+  },
+  "9:9": {
+   "dc": 9,
+   "band": 9,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
    "rawWidth": 0.278951,
    "distance": 0.0473972,
    "exactDistance": 0.0513716,
    "medianLogRatio": -0.0384134,
    "meanAbsLogRatio": 0.166855
   },
-  "10": {
+  "9:10": {
+   "dc": 9,
+   "band": 10,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.223024,
+   "distance": 0.038046,
+   "exactDistance": 0.0404875,
+   "medianLogRatio": -0.0129872,
+   "meanAbsLogRatio": 0.144611
+  },
+  "9:11": {
+   "dc": 9,
+   "band": 11,
+   "samples": 6678,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.0903553,
+   "distance": 0.00806823,
+   "exactDistance": 0.00830869,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.0508849
+  },
+  "10:0": {
+   "dc": 10,
+   "band": 0,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.386133,
+   "distance": 0.0754728,
+   "exactDistance": 0.0828147,
+   "medianLogRatio": -0.0262893,
+   "meanAbsLogRatio": 0.252244
+  },
+  "10:7": {
+   "dc": 10,
+   "band": 7,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.32054,
+   "distance": 0.0493079,
+   "exactDistance": 0.0550548,
+   "medianLogRatio": -0.0221759,
+   "meanAbsLogRatio": 0.179802
+  },
+  "10:8": {
+   "dc": 10,
+   "band": 8,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.32054,
+   "distance": 0.0493079,
+   "exactDistance": 0.0550548,
+   "medianLogRatio": -0.0221759,
+   "meanAbsLogRatio": 0.179802
+  },
+  "10:9": {
+   "dc": 10,
+   "band": 9,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.278972,
+   "distance": 0.0473956,
+   "exactDistance": 0.0513721,
+   "medianLogRatio": -0.0384134,
+   "meanAbsLogRatio": 0.166807
+  },
+  "10:10": {
+   "dc": 10,
+   "band": 10,
    "samples": 6783,
    "fitted": 4000,
    "hitsPerOpponent": 0.34125,
@@ -111,7 +642,81 @@
    "medianLogRatio": -0.0129872,
    "meanAbsLogRatio": 0.144582
   },
-  "11": {
+  "10:11": {
+   "dc": 10,
+   "band": 11,
+   "samples": 6678,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.0913175,
+   "distance": 0.00806878,
+   "exactDistance": 0.00830976,
+   "medianLogRatio": 0,
+   "meanAbsLogRatio": 0.0508641
+  },
+  "11:0": {
+   "dc": 11,
+   "band": 0,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.339583,
+   "rawWidth": 0.386202,
+   "distance": 0.0754737,
+   "exactDistance": 0.0828201,
+   "medianLogRatio": -0.0262893,
+   "meanAbsLogRatio": 0.252236
+  },
+  "11:7": {
+   "dc": 11,
+   "band": 7,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.320596,
+   "distance": 0.0493111,
+   "exactDistance": 0.0550618,
+   "medianLogRatio": -0.0221359,
+   "meanAbsLogRatio": 0.179792
+  },
+  "11:8": {
+   "dc": 11,
+   "band": 8,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.320596,
+   "distance": 0.0493111,
+   "exactDistance": 0.0550618,
+   "medianLogRatio": -0.0221359,
+   "meanAbsLogRatio": 0.179792
+  },
+  "11:9": {
+   "dc": 11,
+   "band": 9,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.278986,
+   "distance": 0.0473953,
+   "exactDistance": 0.051374,
+   "medianLogRatio": -0.0381121,
+   "meanAbsLogRatio": 0.166784
+  },
+  "11:10": {
+   "dc": 11,
+   "band": 10,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.22315,
+   "distance": 0.0380461,
+   "exactDistance": 0.0404927,
+   "medianLogRatio": -0.0128587,
+   "meanAbsLogRatio": 0.144566
+  },
+  "11:11": {
+   "dc": 11,
+   "band": 11,
    "samples": 6678,
    "fitted": 4000,
    "hitsPerOpponent": 0.34125,
@@ -121,7 +726,69 @@
    "medianLogRatio": 0,
    "meanAbsLogRatio": 0.0508535
   },
-  "12": {
+  "12:0": {
+   "dc": 12,
+   "band": 0,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.386245,
+   "distance": 0.0754711,
+   "exactDistance": 0.0828185,
+   "medianLogRatio": -0.0262393,
+   "meanAbsLogRatio": 0.252223
+  },
+  "12:7": {
+   "dc": 12,
+   "band": 7,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.320665,
+   "distance": 0.0493138,
+   "exactDistance": 0.0550679,
+   "medianLogRatio": -0.0215945,
+   "meanAbsLogRatio": 0.179786
+  },
+  "12:8": {
+   "dc": 12,
+   "band": 8,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.320665,
+   "distance": 0.0493138,
+   "exactDistance": 0.0550679,
+   "medianLogRatio": -0.0215945,
+   "meanAbsLogRatio": 0.179786
+  },
+  "12:9": {
+   "dc": 12,
+   "band": 9,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.279007,
+   "distance": 0.0473965,
+   "exactDistance": 0.0513778,
+   "medianLogRatio": -0.0379936,
+   "meanAbsLogRatio": 0.16677
+  },
+  "12:10": {
+   "dc": 12,
+   "band": 10,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.34125,
+   "rawWidth": 0.223206,
+   "distance": 0.0380472,
+   "exactDistance": 0.0404964,
+   "medianLogRatio": -0.0129872,
+   "meanAbsLogRatio": 0.144549
+  },
+  "12:11": {
+   "dc": 12,
+   "band": 11,
    "samples": 6678,
    "fitted": 4000,
    "hitsPerOpponent": 0.34125,
@@ -131,17 +798,141 @@
    "medianLogRatio": 0,
    "meanAbsLogRatio": 0.0508373
   },
-  "13": {
-   "samples": 6678,
+  "13:0": {
+   "dc": 13,
+   "band": 0,
+   "samples": 6783,
    "fitted": 4000,
    "hitsPerOpponent": 0.579167,
+   "rawWidth": 0.381897,
+   "distance": 0.0750607,
+   "exactDistance": 0.0822172,
+   "medianLogRatio": -0.0175359,
+   "meanAbsLogRatio": 0.24792
+  },
+  "13:7": {
+   "dc": 13,
+   "band": 7,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.580833,
+   "rawWidth": 0.31608,
+   "distance": 0.0488494,
+   "exactDistance": 0.0544134,
+   "medianLogRatio": -0.0136991,
+   "meanAbsLogRatio": 0.175398
+  },
+  "13:8": {
+   "dc": 13,
+   "band": 8,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.581667,
+   "rawWidth": 0.31608,
+   "distance": 0.0488494,
+   "exactDistance": 0.0544134,
+   "medianLogRatio": -0.0136991,
+   "meanAbsLogRatio": 0.175398
+  },
+  "13:9": {
+   "dc": 13,
+   "band": 9,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.581667,
+   "rawWidth": 0.27089,
+   "distance": 0.0468009,
+   "exactDistance": 0.0505599,
+   "medianLogRatio": -0.0292121,
+   "meanAbsLogRatio": 0.161667
+  },
+  "13:10": {
+   "dc": 13,
+   "band": 10,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.581667,
+   "rawWidth": 0.213121,
+   "distance": 0.0374072,
+   "exactDistance": 0.0396204,
+   "medianLogRatio": -0.0106037,
+   "meanAbsLogRatio": 0.139193
+  },
+  "13:11": {
+   "dc": 13,
+   "band": 11,
+   "samples": 6678,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.581667,
    "rawWidth": 0.0816514,
    "distance": 0.00698565,
    "exactDistance": 0.00715618,
    "medianLogRatio": 0,
    "meanAbsLogRatio": 0.0448261
   },
-  "14": {
+  "14:0": {
+   "dc": 14,
+   "band": 0,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.79625,
+   "rawWidth": 0.381966,
+   "distance": 0.0750613,
+   "exactDistance": 0.0822419,
+   "medianLogRatio": -0.0158381,
+   "meanAbsLogRatio": 0.247513
+  },
+  "14:7": {
+   "dc": 14,
+   "band": 7,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.796667,
+   "rawWidth": 0.316192,
+   "distance": 0.048843,
+   "exactDistance": 0.0544276,
+   "medianLogRatio": -0.0127267,
+   "meanAbsLogRatio": 0.174942
+  },
+  "14:8": {
+   "dc": 14,
+   "band": 8,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.796667,
+   "rawWidth": 0.316192,
+   "distance": 0.048843,
+   "exactDistance": 0.0544276,
+   "medianLogRatio": -0.0127267,
+   "meanAbsLogRatio": 0.174942
+  },
+  "14:9": {
+   "dc": 14,
+   "band": 9,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.796667,
+   "rawWidth": 0.270799,
+   "distance": 0.0467779,
+   "exactDistance": 0.0505432,
+   "medianLogRatio": -0.0278304,
+   "meanAbsLogRatio": 0.161104
+  },
+  "14:10": {
+   "dc": 14,
+   "band": 10,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.796667,
+   "rawWidth": 0.212625,
+   "distance": 0.0373856,
+   "exactDistance": 0.0395988,
+   "medianLogRatio": -0.00914293,
+   "meanAbsLogRatio": 0.138637
+  },
+  "14:11": {
+   "dc": 14,
+   "band": 11,
    "samples": 6678,
    "fitted": 4000,
    "hitsPerOpponent": 0.796667,
@@ -151,7 +942,69 @@
    "medianLogRatio": 0,
    "meanAbsLogRatio": 0.0442154
   },
-  "15": {
+  "15:0": {
+   "dc": 15,
+   "band": 0,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.83875,
+   "rawWidth": 0.381945,
+   "distance": 0.0750609,
+   "exactDistance": 0.0822419,
+   "medianLogRatio": -0.0157954,
+   "meanAbsLogRatio": 0.247496
+  },
+  "15:7": {
+   "dc": 15,
+   "band": 7,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.83875,
+   "rawWidth": 0.316192,
+   "distance": 0.0488443,
+   "exactDistance": 0.0544295,
+   "medianLogRatio": -0.0122846,
+   "meanAbsLogRatio": 0.174933
+  },
+  "15:8": {
+   "dc": 15,
+   "band": 8,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.83875,
+   "rawWidth": 0.316192,
+   "distance": 0.0488443,
+   "exactDistance": 0.0544295,
+   "medianLogRatio": -0.0122846,
+   "meanAbsLogRatio": 0.174933
+  },
+  "15:9": {
+   "dc": 15,
+   "band": 9,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.83875,
+   "rawWidth": 0.27073,
+   "distance": 0.046778,
+   "exactDistance": 0.0505424,
+   "medianLogRatio": -0.0278304,
+   "meanAbsLogRatio": 0.161089
+  },
+  "15:10": {
+   "dc": 15,
+   "band": 10,
+   "samples": 6783,
+   "fitted": 4000,
+   "hitsPerOpponent": 0.83875,
+   "rawWidth": 0.212625,
+   "distance": 0.0373858,
+   "exactDistance": 0.0395984,
+   "medianLogRatio": -0.00908088,
+   "meanAbsLogRatio": 0.138621
+  },
+  "15:11": {
+   "dc": 15,
+   "band": 11,
    "samples": 6678,
    "fitted": 4000,
    "hitsPerOpponent": 0.83875,
@@ -160,16 +1013,6 @@
    "exactDistance": 0.0071157,
    "medianLogRatio": 0,
    "meanAbsLogRatio": 0.044206
-  },
-  "16": {
-   "samples": 6678,
-   "fitted": 4000,
-   "hitsPerOpponent": 0.9025,
-   "rawWidth": 0.0823499,
-   "distance": 0.00702413,
-   "exactDistance": 0.00720342,
-   "medianLogRatio": 0,
-   "meanAbsLogRatio": 0.0444019
   }
  }
 }

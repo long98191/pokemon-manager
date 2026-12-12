@@ -5,6 +5,7 @@ import {chooseChampTeamsStatic} from './champteams/adapter.mjs';
 import {chooseAlpha62} from './doubles-alpha62-agent.mjs';
 import {createPosteriorEstimator} from './doubles-build-posterior.mjs';
 import {dcLadder} from './doubles-dc-ladder.mjs';
+import {battleKnowledgeRating} from './battler-profile.mjs';
 import {resolveAlpha6Tuning,damageWidthScale} from './doubles-tuning.mjs';
 import {qualitativeEstimator,primitiveEstimator,perceiveEstimator} from './doubles-dc-estimators.mjs';
 import {stage} from './doubles-effectiveness.mjs';
@@ -188,8 +189,9 @@ export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,dia
   // The primary policy estimates hidden builds from a posterior (options.buildPosterior);
   // the point-build baseline shares its corrected calculator. Older baselines keep the
   // legacy damage estimator (options.legacyDamage).
-  // The primary policy follows the Damage Calculation ladder (options.damageLadder).
-  const o=spec.options,corrected=!o.legacyDamage&&!benchmarkLegacyDamage,ladder=o.damageLadder&&corrected&&view.phase!=='preview'?dcLadder(profile?.battling?.damageCalculation,{widthScale:damageWidthScale(resolveAlpha6Tuning(tuning))}):null;
+  // The primary policy follows the Damage Calculation ladder (options.damageLadder);
+  // Battle Knowledge sets which battle mechanics it knows.
+  const o=spec.options,corrected=!o.legacyDamage&&!benchmarkLegacyDamage,ladder=o.damageLadder&&corrected&&view.phase!=='preview'?dcLadder(profile?.battling?.damageCalculation,{bk:battleKnowledgeRating(profile?.battling),widthScale:damageWidthScale(resolveAlpha6Tuning(tuning))}):null;
   const est=benchmarkEstimatorFactory&&acceptsBenchmarkEstimator(spec)?benchmarkEstimatorFactory({view,sets,estimator,dex}):ladder?ladderEstimator({ladder,view,sets,priorModel,buildPosterior}):o.buildPosterior&&corrected&&view.phase!=='preview'?posteriorEstimator({view,sets,priorModel,buildPosterior}):estimator(view,sets,3,benchmarkCaptureDamage,!corrected);
   return chooseAlpha62({view,actions,sets,r,profile,dex,est,individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:corrected,legacySpeed:!!o.legacySpeed,speedV42:!!o.speedV42,speedV43:!!o.speedV43,calibration:o.calibration||'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit,benchmarkOutcomeForecast,ladder});
  }
