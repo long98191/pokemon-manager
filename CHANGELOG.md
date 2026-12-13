@@ -1,5 +1,38 @@
 # Changelog
 
+### Alpha.6.5.5.2 (Pokémon response model, trained on replays)
+- New name-free response features (`src/ai/doubles-response-features.mjs`, revision `response-features-2`). For each option an opposing Pokémon has (its legal sheet moves, and switches), they describe:
+  - What the move does, in 14 kinds: attack, Protect, redirection, Fake Out, speed control, setup, pivot, heal, Helping Hand, Wide/Quick Guard, field, disruption, status, switch.
+  - The situation, in 49 features: damage and KO estimates from the project's estimator, the threat to the Pokémon and its partner, speed order and priority, history (Protect streak, Fake Out eligibility, repeats), turn and HP.
+  - No species, move or player names, so the model carries over to new regulations.
+- New scripts:
+  - `replays:download` lists and downloads public Showdown replays, keeps non-bot open-sheet games, strips account names and chat, and resumes where it stopped.
+  - `replays:decisions` turns each game into one decision per active Pokémon per turn, seen from the opponent's public view. With `--rules` it also records the current AI's probabilities for each option.
+  - A Pokémon that fainted or flinched before acting is now a partial label: it chose a move no faster than the move that hit it, so not Protect, Fake Out or a switch. Dropping those turns, as before, over-counts Protect.
+  - `fit:response-model` fits a conditional logit (one weight per feature) by Newton's method. Options: a small neural variant, a learning curve, feature ablation, and a split by Pokémon seen or new in training.
+- Data: every non-bot Bo1 replay of Reg M-A to M-D on replay.pokemonshowdown.com (611,609 checked). Open-sheet games: 7,296 M-A, 5,883 M-B, 17,616 M-C, 2,094 M-D.
+  - Training, M-A to M-C: 30,657 games, 759,773 decisions plus 90,541 partial.
+  - Test, M-D only, a regulation the model never saw: 2,090 games, 53,948 decisions plus 5,639 partial.
+- The model is saved in `data/response-model/response-model.json` (linear) and `response-model-mlp.json` (32 hidden units). Report: `reports/alpha6552-response-model.json`. The AI does not use it yet.
+- Results on M-D:
+
+  | | Uniform | Move kind only | Current rules (P12) | Fitted model | Small neural |
+  |---|---|---|---|---|---|
+  | Log loss per decision | 1.621 | 1.582 | 2.444 (1.504 mixed 60% with uniform) | **1.356** | 1.339 |
+  | Log loss with fainted-first turns | 1.518 | 1.463 | 2.225 (1.393 mixed) | **1.260** | 1.247 |
+  | Top-1 accuracy | 26.9% | 28.5% | 38.7% | **43.4%** | 44.5% |
+  | Chosen option given 0% | | | 21.1% | none | none |
+  | Protect forecast (19.4% realised on fully observed turns) | | | 10.2% | **17.2%** | 17.3% |
+
+- What this shows:
+  - It holds on a new regulation: M-D loss is 1.356, against 1.353 on the training regulations. The 24 species new in M-D, restricted legendaries among them, score 1.387 and 41.9% top-1, against 1.353 and 43.5% for species seen in training.
+  - More replays no longer help this model: 300 games give 1.362, 1,000 give 1.359, all 30,657 give 1.356. The neural variant gains 0.016. Further gains need better features, not more data.
+  - What it leans on (log loss lost when removed): damage and KO estimates +0.114, history and turn +0.083, Fake Out eligibility +0.036, speed order +0.017, Protect situation +0.016.
+  - Protect: 19.4% on fully observed turns overstates the real rate, because a Pokémon that Protects is never KO'd before acting. With fainted-first turns counted, about 17% is right. The current rules forecast 10%.
+  - Weakest kinds: Wide/Quick Guard (12% forecast, 26% used), Helping Hand (13%, 21%), setup (19%, 25%). Disruption is over-forecast (18%, 13%).
+  - Accuracy is flat across ratings: top-1 43.7% below 1200, 43.4% at 1200 to 1399, 42.0% at 1400 to 1599. Turn 1 is hardest (40.2%), turn 7 onward easiest (46.2%).
+- Caveats: the brought set is read with hindsight (switch options are the Pokémon that appeared at some point in the game). Moves are predicted, not targets. Bots are filtered by account name only.
+
 ### Alpha.6.5.5.1 (coverage scenario budget)
 - The production `attributes` AI now chooses which opponent responses to simulate by coverage (`predictionCoverage` policy option):
   - It keeps opponent response pairs in order of probability until they cover a share of the response model's probability. The share rises with Prediction: 80% at P1, about 88% at P12, 95% at P20 (`coverageFloor`, `coverageCeiling`).

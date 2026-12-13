@@ -123,6 +123,9 @@ function oracleResponses(view,dex,c,last,sets,action){
   return [{...eventFor(view,dex,1,i,{kind:'move',move:m.id,target:m.target,targetLoc:part.targetLoc,mega:!!part.mega},m,c,last[1][i],sets),source:'oracle',weight:1}];
  });
 }
+// Benchmark access to the hand-set response model (Alpha.6.5.5.2 compares it
+// with the fitted Pokémon response model on replay decisions).
+export function benchmarkPredictResponses({view,dex,est,c,last,sets=[]}){return predict(view,dex,est,c,last,sets,false,new Map());}
 export function jointScenarios(responses,c,full=false){
  const pairs=[];for(const a of responses[0])for(const b of responses[1]){if(a.kind==='switch'&&b.kind==='switch'&&a.replacement?.id===b.replacement?.id)continue;if(a.megaMon&&b.megaMon)continue;pairs.push({events:[a,b],weight:a.weight*b.weight});}
  const center=.4+.2*c.speed,count=c.t.scenarioCap,variants=count>=4&&!full?[{variant:0,tieOrder:0,w:center/2},{variant:0,tieOrder:1,w:center/2},{variant:-1,tieOrder:0,w:(1-center)/2},{variant:1,tieOrder:1,w:(1-center)/2}]:count>=2?[{variant:0,tieOrder:0,w:.5},{variant:0,tieOrder:1,w:.5}]:[{variant:0,tieOrder:0,w:1}];
