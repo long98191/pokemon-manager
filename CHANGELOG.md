@@ -1,5 +1,46 @@
 # Changelog
 
+### Alpha.6.5.5.4 (Prediction reads)
+- Each move turn, a trainer may read the opposing trainer: it learns the opponent's first instinct, the choice the opponent makes before any read of its own, and decides again knowing it. The chance rises by the same step at every Prediction point, from 0% at P1 to 25% at P20 (`readChance` in `src/ai/doubles-prediction-ladder.mjs`), so every point counts.
+  - Every AI side publishes its first instinct before anyone reads (`src/battle/doubles-session.mjs`), so two readers never wait on each other. A read can be wrong when the opponent reads too and changes its mind.
+  - No reads of a person's choice or of a prediction oracle. The roll comes from its own random stream, so a turn without a read plays exactly as before.
+- The primary `attributes` policy reads (`predictionReads`). New baseline `attributes-ladder-prediction`: the 6.5.5.3 primary, without reads. Prediction cycles now use it as the control (CLAUDE.md).
+- Win-rate ladder (`benchmark:attributes --attribute prediction`, both sides reading, ratings against Prediction 12, other attributes at 12, 420 games per rating, 2,520 games, no errors; report `reports/alpha6554-prediction-reads.json`):
+
+  | Prediction | 1 | 4 | 8 | 12 | 16 | 20 |
+  |---|---|---|---|---|---|---|
+  | Win rate against P12, with reads | **44.0%** | **42.1%** | 51.4% | 50% | 52.4% | **53.8%** |
+  | 95% CI | 38.4–49.7 | 36.4–47.9 | 45.5–57.4 | | 46.3–58.4 | 47.9–59.7 |
+  | Without reads (6.5.5.3) | 48.3% | 47.1% | 56.9% | 50% | 47.9% | 49.3% |
+
+  P20 minus P1: +9.8 points (95% CI +1.8 to +17.7), against +1.0 without reads. That is about the spread of Battle Knowledge (BK 1 39%, BK 20 54% against BK 12).
+- Diagnostics (DC 12, BK 12, open sheets, against `attributes-ladder-prediction` at P12, which never reads; 576 games per column over seeds 2027 and 9091):
+
+  | | P12 | P20 |
+  |---|---|---|
+  | Win rate | 55.4% (51.3–59.4) | 61.1% (57.1–65.1) |
+  | Opponent prediction log loss (6.5.5.3: 1.18 / 1.15) | 1.08 | 0.84 |
+  | Top-1 | 55.5% | 63.5% |
+  | Decision time mean, with the second decision on read turns | 110 ms (control 104 ms) | 118 ms (control 105 ms) |
+
+- Simulation time: reads add about 6% to decision time at P12 and 12% at P20. The 2,520-game ladder took 38.5 minutes on four workers, against 38.8 without reads, so game time is unchanged within run-to-run noise.
+
+### Alpha.6.5.5.3.1 (partly correct read test, benchmarks only)
+- New benchmark-only policies `attributes-predict-blend-10`, `-25` and `-50`: the primary AI with the opponent's submitted action mixed into its own prediction at 10%, 25% or 50% (`oracleBlend`). They measure how much a more accurate prediction would be worth.
+- Results (DC 12, BK 12, Prediction 12, against `attributes-fitted-prediction` at P12, 576 games per column, seed 2027, no errors):
+
+  | Real action mixed in | 0% (primary) | 10% | 25% | 50% | 100% (oracle) |
+  |---|---|---|---|---|---|
+  | Opponent prediction log loss | 1.239 | 0.926 | 0.678 | 0.386 | 0 |
+  | Top-1 | 48.9% | 60.5% | 85.4% | 100% | 100% |
+  | Win rate | 51.0% | 56.8% | 62.2% | 71.5% | 78.5% |
+  | 95% CI | 46.9–55.1 | 52.8–60.8 | 58.2–66.2 | 67.8–75.2 | 75.1–81.9 |
+
+- What this shows:
+  - The action selector uses better predictions well: win rate rises smoothly with accuracy.
+  - The accuracy needed is out of reach from public information. All the replay work gained 0.27 in log loss over a uniform guess (M-D), and the last step (neural) 0.016; the 10% column is another 0.31 better than the primary.
+  - So the Prediction ladder (6.5.5.3) changes how well a trainer reads the board, but hardly what it wins.
+
 ### Alpha.6.5.5.3 (Prediction ladder)
 - Prediction now decides which fitted response model a trainer reads opponents with (`src/ai/doubles-prediction-ladder.mjs`, revision `prediction-ladder-1`). Each tier's model was fitted on the same replays (Reg M-A to M-C) with only the evidence that tier knows (`fit:response-model --tiers`, `data/response-model/prediction-tiers.json`):
 

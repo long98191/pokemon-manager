@@ -16,6 +16,7 @@
 // probability the trainer considers (share, .75 at P1 to .97 at P20, at most
 // 8 responses), and, as before, how much of the joint response probability
 // the turn simulator covers (coverageFloor to coverageCeiling).
+// readChance: the chance per move turn of a read (PREDICTION_READS).
 // The features read the trainer's own damage estimate, so Damage Calculation
 // and Battle Knowledge also limit how well threats are read.
 export const PREDICTION_LADDER_REVISION='prediction-ladder-1';
@@ -28,8 +29,13 @@ export const PREDICTION_TIERS=Object.freeze([
  {tier:'expert',from:16,to:20,model:'neural'},
 ].map(t=>Object.freeze(t)));
 export const PREDICTION_SHARE=Object.freeze({from:.75,to:.97,maxResponses:8});
+// Reads (Alpha.6.5.5.4): each move turn a trainer may sense the opposing
+// trainer's first instinct, the choice it makes before any read of its own.
+// The chance rises by the same step at every rating, from 0 at P1 to `max`
+// at P20, so each point of Prediction counts.
+export const PREDICTION_READS=Object.freeze({max:.25});
 export const clampPrediction=rating=>Math.max(1,Math.min(20,Math.round(Number.isFinite(rating)?rating:10)));
 export function predictionLadder(rating){
  const p=clampPrediction(rating),t=PREDICTION_TIERS.find(x=>p>=x.from&&p<=x.to);
- return {...t,rating:p,share:Math.round((PREDICTION_SHARE.from+(PREDICTION_SHARE.to-PREDICTION_SHARE.from)*(p-1)/19)*1e4)/1e4,maxResponses:PREDICTION_SHARE.maxResponses};
+ return {...t,rating:p,share:Math.round((PREDICTION_SHARE.from+(PREDICTION_SHARE.to-PREDICTION_SHARE.from)*(p-1)/19)*1e4)/1e4,maxResponses:PREDICTION_SHARE.maxResponses,readChance:Math.round(PREDICTION_READS.max*(p-1)/19*1e4)/1e4};
 }

@@ -33,6 +33,11 @@
 //              Calculation follow the ladder in doubles-dc-ladder.mjs.
 //              predictionOracle makes the session hand the agent the
 //              opponent's submitted action for the turn (benchmarks only).
+//              oracleBlend (0 to 1) mixes that action into the agent's own
+//              prediction at that weight: a partly correct read.
+//              predictionReads: each move turn, with the Prediction
+//              ladder's readChance, the agent decides again knowing the
+//              opponent's first instinct (doubles-session.mjs, Alpha.6.5.5.4).
 //              predictionCoverage simulates opponent response pairs until
 //              they cover a Prediction-dependent share of the response
 //              model, and discounts the beam's quick score on targets likely
@@ -62,7 +67,10 @@ const alpha62 = (name, role, summary, options = {}, preview = 'opponent-aware') 
 
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
-    'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays.',
+    'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct.',
+    {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'ladder', predictionReads: true}),
+  alpha62('attributes-ladder-prediction', 'baseline',
+    'Previous primary (Alpha 6.5.5.3): the Prediction ladder without reads.',
     {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'ladder'}),
   alpha62('attributes-fitted-prediction', 'baseline',
     'Previous primary (Alpha 6.5.5.2.1): the full fitted response model at every Prediction, a count cap on responses.',
@@ -81,6 +89,15 @@ const DEFINITIONS = [
   alpha62(PREDICTION_BENCHMARK_ORACLE, 'oracle',
     'Ceiling for opponent prediction: the primary AI told the opponent\'s submitted action every turn. Needs a non-oracle opponent. Benchmarks only.',
     {buildPosterior: true, damageLadder: true, predictionCoverage: true, predictionOracle: true}),
+  alpha62('attributes-predict-blend-10', 'oracle',
+    'Experiment: the primary AI with a partly correct read, the submitted action at 0.1 weight and the Prediction ladder at the rest. Benchmarks only.',
+    {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'ladder', predictionOracle: true, oracleBlend: 0.1}),
+  alpha62('attributes-predict-blend-25', 'oracle',
+    'Experiment: the primary AI with a partly correct read, the submitted action at 0.25 weight and the Prediction ladder at the rest. Benchmarks only.',
+    {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'ladder', predictionOracle: true, oracleBlend: 0.25}),
+  alpha62('attributes-predict-blend-50', 'oracle',
+    'Experiment: the primary AI with a partly correct read, the submitted action at 0.5 weight and the Prediction ladder at the rest. Benchmarks only.',
+    {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'ladder', predictionOracle: true, oracleBlend: 0.5}),
   alpha62('attributes-damage-legacy', 'baseline',
     'Primary AI with the legacy (uncorrected) damage estimator.',
     {legacyDamage: true}),
