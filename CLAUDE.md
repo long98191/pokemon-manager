@@ -11,3 +11,10 @@
 - Score opponent prediction against a fixed control opponent, not a mirror: `benchmark:evaluator-diagnostics --control-policy attributes --prediction 1,12,20` scores only the test player, so every rating is graded on the same opponent behaviour. Win-rate ladders use `benchmark:attributes --attribute prediction` (control at 12, other attributes at 12).
 - Compare against the previous primary, `attributes-fixed-scenarios` (6.5.5.0: fixed scenario split, top-pair bonus), as the control opponent: `--control-policy attributes-fixed-scenarios`.
 - The ceiling is the prediction oracle (`attributes-predict-oracle`, `PREDICTION_BENCHMARK_ORACLE`): the primary agent told the opponent's submitted action each turn. It needs a non-oracle opponent; two oracles are refused.
+
+## Pokémon response model (Alpha 6.5.5.2)
+
+- The response model predicts what an opposing Pokémon does from name-free features (`src/ai/doubles-response-features.mjs`: move function, damage and KO estimates, speed order, history, HP). No species, move or player names are features, so it carries over to new regulations.
+- Pipeline: `npm run replays:download -- list|fetch <format> <dir>` (non-bot open-sheet games, account names stripped), then `npm run replays:decisions -- <ots.jsonl> <out.jsonl> --rules`, then `npm run fit:response-model -- --train … --test … --partial 1`.
+- Train on earlier regulations and test on one the model has not seen (M-A to M-C, then M-D). Turns where a Pokémon fainted or flinched before acting are partial labels; score fully observed decisions and the all-observed loss.
+- Bump `RESPONSE_FEATURE_REVISION` whenever features change: decision files from another revision are not comparable. Don't commit replay logs or decision files.
