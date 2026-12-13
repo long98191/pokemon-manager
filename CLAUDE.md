@@ -20,3 +20,9 @@
 - Train on earlier regulations and test on one the model has not seen (M-A to M-C, then M-D). Turns where a Pokémon fainted or flinched before acting are partial labels; score fully observed decisions and the all-observed loss.
 - The primary `attributes` policy predicts opponents with the fitted models (`src/ai/doubles-response-model.mjs`); the hand-set rules only split a move's probability between its targets. Prediction picks the model through the Prediction ladder (`responseModel: 'ladder'`, `src/ai/doubles-prediction-ladder.mjs`), whose tier models come from `fit:response-model --tiers`. Refit the tiers whenever the main model is refit.
 - Bump `RESPONSE_FEATURE_REVISION` whenever features change: decision files from another revision are not comparable. Don't commit replay logs or decision files.
+
+## Benchmark speed
+
+- Game-playing benchmarks run on worker threads, one per core by default (`scripts/parallel-games.mjs`); results do not depend on the worker count. `benchmark:attributes`, `benchmark:preview-competition` and `benchmark:evaluator-diagnostics` support it so far.
+- A new benchmark that plays games should export `createJobRunner(setup)`, guard its main code with `isEntryModule(import.meta.url)` and hand its job list to `runJobs` (example: `scripts/benchmark-evaluator-diagnostics.mjs`). Keep jobs plain data and seed each game from its job, so any worker can play it.
+- When reporting game time, give the worker count and core count: 4 workers on 4 cores play about 2.2 times as many games per minute as 1, not 4 times.

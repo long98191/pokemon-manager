@@ -2,11 +2,12 @@
 import {BATTLING_ATTRIBUTES,PERSONALITY_ATTRIBUTES,normalizeBattlerProfile} from '../src/ai/battler-profile.mjs';
 import {makeBlocks,mean,stats,canonicalAction} from './preview-competition-core.mjs';
 import {hash,rng} from '../src/util.mjs';
+import {parseWorkers} from './parallel-games.mjs';
 export const ATTRIBUTE_BENCHMARK_REVISION='independent-attributes-2';
 export const BATTLE_ATTRIBUTES=Object.freeze(BATTLING_ATTRIBUTES.filter(k=>k!=='teamSelection'));
 export const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 export function parseAttributeArgs(args){
- const o={group:'battling','seeds-per-pair':10,seed:2027,workers:1,'frozen-per-pair':2},seen=new Set(),keys=new Set(['group','attribute','ratings','seeds-per-pair','seed','workers','frozen-per-pair','out','sheet']);
+ const o={group:'battling','seeds-per-pair':10,seed:2027,workers:'auto','frozen-per-pair':2},seen=new Set(),keys=new Set(['group','attribute','ratings','seeds-per-pair','seed','workers','frozen-per-pair','out','sheet']);
  for(let i=0;i<args.length;i++){const k=args[i].slice(2);if(!args[i].startsWith('--')||seen.has(k))throw Error('Unknown or duplicate option '+args[i]);seen.add(k);
   if(['resume','validate-only'].includes(k)){o[k]=true;continue;}if(!keys.has(k))throw Error('Unknown option --'+k);const v=args[++i];if(!v||v.startsWith('--'))throw Error('Missing --'+k);o[k]=v;}
  if(!['battling','personality'].includes(o.group))throw Error('Invalid group');
@@ -15,7 +16,7 @@ export function parseAttributeArgs(args){
  o.control=o.group==='battling'?12:10;
  o.ratings=o.ratings===undefined?(o.group==='battling'?[1,5,10,15,20]:[1,10,20]):String(o.ratings).split(',').map(x=>/^\d+$/.test(x)?Number(x):NaN);
  if(!o.ratings.length||new Set(o.ratings).size!==o.ratings.length||o.ratings.some(n=>!Number.isInteger(n)||n<1||n>20))throw Error('Invalid ratings');
- o.ratings.sort((a,b)=>a-b);for(const [k,min,max] of [['seeds-per-pair',1,5000],['seed',0,4294967295],['workers',1,32],['frozen-per-pair',0,100]]){if(!/^\d+$/.test(String(o[k]))||+o[k]<min||+o[k]>max)throw Error('Invalid --'+k);o[k]=+o[k];}
+ o.ratings.sort((a,b)=>a-b);for(const [k,min,max] of [['seeds-per-pair',1,5000],['seed',0,4294967295],['frozen-per-pair',0,100]]){if(!/^\d+$/.test(String(o[k]))||+o[k]<min||+o[k]>max)throw Error('Invalid --'+k);o[k]=+o[k];}o.workers=parseWorkers(o.workers,32);
  o.sheet??='open';if(!['open','closed','full'].includes(o.sheet))throw Error('Invalid sheet');
  o.out??=o.group==='battling'?'reports/alpha652-attributes.json':'reports/alpha652-personality.json';
  return o;
