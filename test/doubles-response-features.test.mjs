@@ -100,7 +100,7 @@ test('stored replays keep battle lines and drop account names and chat',()=>{
 
 test('fitted models load, give a distribution, and read Protect streaks',async()=>{
  const {RESPONSE_MODELS,fittedResponseProbabilities}=await import('../src/ai/doubles-response-model.mjs');
- assert.deepEqual(Object.keys(RESPONSE_MODELS),['linear','neural']);
+ assert.deepEqual(Object.keys(RESPONSE_MODELS),['linear','neural','attacks','habits','threats','turn','full']);
  const r=gameDecisions(LOG),options=d=>d.x.map((x,j)=>({x:Float64Array.from(x),key:d.keys[j]}));
  const floette=turn=>r.decisions.find(d=>d.turn===turn&&d.side==='p1'&&d.species==='floetteeternal');
  for(const model of ['linear','neural']){
@@ -114,4 +114,19 @@ test('fitted models load, give a distribution, and read Protect streaks',async()
  const d=floette(1),j=d.keys.findIndex(k=>k.startsWith('switch:')),offsets=d.keys.map((k,i)=>i===j?Math.log(.5):0);
  const plain=fittedResponseProbabilities(options(d)),offset=fittedResponseProbabilities(options(d),{offsets});
  assert.ok(offset[j]<plain[j]);
+});
+
+test('Prediction ladder: contiguous tiers, rising share, and what each tier expects',async()=>{
+ const {PREDICTION_TIERS,predictionLadder}=await import('../src/ai/doubles-prediction-ladder.mjs');
+ const {RESPONSE_MODELS,fittedResponseProbabilities}=await import('../src/ai/doubles-response-model.mjs');
+ for(let p=1;p<=20;p++)assert.equal(PREDICTION_TIERS.filter(t=>p>=t.from&&p<=t.to).length,1,'P'+p);
+ for(const t of PREDICTION_TIERS)assert.ok(RESPONSE_MODELS[t.model],t.model);
+ const shares=Array.from({length:20},(_,i)=>predictionLadder(i+1).share);
+ assert.ok(shares.every((s,i)=>!i||s>shares[i-1]));assert.equal(shares[0],.75);assert.equal(shares[19],.97);
+ assert.equal(predictionLadder(undefined).tier,'turn');
+ const r=gameDecisions(LOG),d=r.decisions.find(x=>x.turn===1&&x.side==='p1'&&x.species==='floetteeternal'),options=d.x.map(x=>({x:Float64Array.from(x)}));
+ const protect=model=>fittedResponseProbabilities(options,{model})[d.keys.indexOf('move:protect')];
+ // The novice expects attacks only; from the habits tier up, Protect is a real option.
+ assert.ok(protect('attacks')<1e-3);
+ for(const model of ['habits','threats','turn','full','neural'])assert.ok(protect(model)>.05,model);
 });

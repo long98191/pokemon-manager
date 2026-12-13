@@ -7,7 +7,8 @@
 //   neural  the same plus one hidden layer of 32 tanh units
 // Both were fitted with partial labels (fainted or flinched turns), so their
 // Protect and switch rates are the real ones, not the rates on fully observed
-// turns.
+// turns. prediction-tiers.json adds the Prediction ladder's linear tiers
+// (attacks, habits, threats, turn, full), each fitted on fewer feature groups.
 import {readFileSync} from 'node:fs';
 import {RESPONSE_FEATURES,RESPONSE_FEATURE_REVISION} from './doubles-response-features.mjs';
 
@@ -17,9 +18,11 @@ function check(name,model){
  if(model.features.join()!==RESPONSE_FEATURES.join())throw new Error(`${name} response model lists different features`);
  return Object.freeze(model);
 }
+const tiers=read('prediction-tiers.json');
 export const RESPONSE_MODELS=Object.freeze({
  linear:check('linear',read('response-model.json')),
  neural:check('neural',read('response-model-mlp.json')),
+ ...Object.fromEntries(tiers.tiers.filter(t=>t.weights).map(t=>[t.tier,check(t.tier,{revision:tiers.revision,features:tiers.features,weights:t.weights,trainedOn:tiers.trainedOn,test:t.test})])),
 });
 export const RESPONSE_MODEL_NAMES=Object.freeze(Object.keys(RESPONSE_MODELS));
 

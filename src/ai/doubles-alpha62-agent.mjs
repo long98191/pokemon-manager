@@ -8,6 +8,7 @@ import {alpha5Config,alpha5Weights,resolveAlpha6Tuning} from './doubles-tuning.m
 import {clamp01,isLive,monHP,moveID,protection,spreadMove,attackStatChanges,simulateSequence,createSequenceMetrics} from './doubles-alpha62-sequence.mjs';
 import {responseOptions} from './doubles-response-features.mjs';
 import {fittedResponseProbabilities} from './doubles-response-model.mjs';
+import {predictionLadder} from './doubles-prediction-ladder.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
 const boosting=new Set(['swordsdance','dragondance','nastyplot','calmmind','bulkup','quiverdance','agility','shellsmash']);
@@ -132,7 +133,14 @@ function fittedResponses({view,dex,est,c,last,sets,slot,rows,known,continuing,fi
   const mine=rows.filter(r=>r.move===o.move),total=mine.reduce((n,r)=>n+r.weight,0);
   for(const r of mine)out.push({...r,option:o.key,weight:p*(total>0?r.weight/total:1/mine.length)});
  });
- const selected=normalize(out,c.responseCap);return selected.length?selected:[{kind:'pass',side:1,slot,source:'unknown',weight:1}];
+ const selected=fitted.share?keepShare(out,fitted.share,fitted.maxResponses):normalize(out,c.responseCap);return selected.length?selected:[{kind:'pass',side:1,slot,source:'unknown',weight:1}];
+}
+// Prediction ladder: the likeliest responses until they cover `share` of the
+// Pokémon's response probability (at most `max`), renormalised.
+function keepShare(rows,share,max){
+ const x=rows.filter(r=>Number.isFinite(r.weight)&&r.weight>0).sort((a,b)=>b.weight-a.weight),total=x.reduce((n,r)=>n+r.weight,0),kept=[];let mass=0;
+ for(const r of x){if(kept.length>=max||(kept.length&&mass>=share*total))break;kept.push(r);mass+=r.weight;}
+ return mass?kept.map(r=>({...r,weight:r.weight/mass})):[];
 }
 // Each opposing slot's last own move and the turn it was used, for the
 // response features (Protect streaks). Falls back to the last move per slot.
@@ -258,7 +266,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  const speedContext=!legacySpeed&&!view.forced?(speedV42?buildV42:buildActionSpeedContext)({dex,view,sets,profile,priorModel,evidenceCache,profileRuntime:diagnostics,optimizeCompletion:v44,optimizeModifiers:benchmarkSequenceOptimization,sequenceMetrics}):null;timings.speedContextMs=mark()-t;
  if(speedContext)est.observeSpeed?.(speedContext);
  est.setPhase?.('preliminary');
- const last=observedLastMoves(view,sequenceMetrics),fitted=responseModel?{model:responseModel,lastActions:lastOpponentActions(view,observedLastMoves(view))}:null,prepared=executionRefined?observedChargePreparations(view,sequenceMetrics):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
+ const tier=responseModel==='ladder'?predictionLadder(profile?.battling?.prediction):null,last=observedLastMoves(view,sequenceMetrics),fitted=responseModel?{model:tier?tier.model:responseModel,...(tier?{share:tier.share,maxResponses:tier.maxResponses}:{}),lastActions:lastOpponentActions(view,observedLastMoves(view))}:null,prepared=executionRefined?observedChargePreparations(view,sequenceMetrics):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
  if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&effectiveAbility(p)!==effectiveAbility(view.activeOwn[e.slot])&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&effectiveAbility(partner.megaMon)!==effectiveAbility(view.activeOwn[partner.slot])&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});

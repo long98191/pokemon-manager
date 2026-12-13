@@ -39,7 +39,9 @@
 //              to Protect or switch (Alpha.6.5.5.1). responseModel names the
 //              fitted Pokémon response model ('linear' | 'neural', in
 //              doubles-response-model.mjs) that predicts opponent responses
-//              instead of the hand-set rules (Alpha.6.5.5.2.1).
+//              instead of the hand-set rules (Alpha.6.5.5.2.1); 'ladder'
+//              picks the model by Prediction (doubles-prediction-ladder.mjs,
+//              Alpha.6.5.5.3).
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -60,7 +62,10 @@ const alpha62 = (name, role, summary, options = {}, preview = 'opponent-aware') 
 
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
-    'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, opponent responses from the response model fitted on replays.',
+    'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays.',
+    {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'ladder'}),
+  alpha62('attributes-fitted-prediction', 'baseline',
+    'Previous primary (Alpha 6.5.5.2.1): the full fitted response model at every Prediction, a count cap on responses.',
     {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'linear'}),
   alpha62('attributes-rules-prediction', 'baseline',
     'Previous primary (Alpha 6.5.5.1): coverage-based opponent scenarios with hand-set opponent response rules.',
