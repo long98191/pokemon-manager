@@ -155,6 +155,13 @@ function lastOpponentActions(view,last){
 // Prediction oracle (benchmarks only): the opponent's submitted action as a
 // certain response per slot. Parts come from the opponent's own legal actions:
 // targetLoc 1/2 are our slots, a switch names its replacement by species.
+// Benchmark only: a partly correct read. The submitted action gets weight q and
+// the model's prediction 1 - q (rows for the same response merge).
+function blendOracle(oracle,model,q){
+ if(!model||q>=1)return oracle;
+ const key=r=>[r.kind,r.move,r.part?.targetLoc??'',r.replacement?.species??''].join('|');
+ return oracle.map((rows,i)=>{const out=new Map();for(const [w,list] of [[q,rows],[1-q,model[i]||[]]])for(const r of list){const k=key(r),prev=out.get(k);if(prev)prev.weight+=w*r.weight;else out.set(k,{...r,weight:w*r.weight});}return [...out.values()].filter(r=>r.weight>0);});
+}
 function oracleResponses(view,dex,c,last,sets,action){
  return view.activeOpp.map((p,i)=>{
   const part=action.parts.find(x=>x.slot===i),pass=[{kind:'pass',side:1,slot:i,source:'oracle',weight:1}];
@@ -250,7 +257,7 @@ function forecastScenario(s,result,board){
  }));
  return {weight:s.weight,events:s.events.map(e=>({side:e.side,slot:e.slot,kind:e.kind,move:e.move,targetLoc:e.part?.targetLoc,replacement:e.replacement?.name})),mons};
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,predictionCoverage=false,responseModel=null}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null}){
  // The Damage Calculation ladder replaces the interim perception width and
  // tells the turn simulator what the trainer recognises.
  const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{})},weights=alpha5Weights(c);
@@ -278,12 +285,12 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  // Alpha.6.5.5.1: predict before the beam so the beam's quick score can
  // discount damage on targets likely to Protect or switch out.
  let pred=null;
- if(predictionCoverage){est.setPhase?.('prediction');pred=view.forced?[[],[]]:opponentAction?oracleResponses(view,dex,c,last,sets,opponentAction):predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted);timings.predictionMs=mark()-t;t=mark();
+ if(predictionCoverage){est.setPhase?.('prediction');pred=view.forced?[[],[]]:opponentAction?blendOracle(oracleResponses(view,dex,c,last,sets,opponentAction),oracleBlend<1?predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted):null,oracleBlend):predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted);timings.predictionMs=mark()-t;t=mark();
   const avoided=pred.map(rows=>Math.min(1,rows.reduce((n,r)=>n+(r.kind==='protect'?r.weight*(r.success??1):r.kind==='switch'?.5*r.weight:0),0)));
   if(avoided.some(x=>x>0))for(const row of rows)for(const {x} of row.a.parts.map(get))for(const target of x.targets||[])row.cheap-=avoided[target.i]*(Math.min(monHP(view.activeOpp[target.i]),target.damage)+.4*(target.ko||0));
   timings.predictionMs+=mark()-t;t=mark();}
  const beam=(legacySpeed||speedV42?selectBeam:beamRefined?selectRefinedBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(c.beam,rows.length));timings.beamMs=mark()-t;t=mark();
- if(!pred){est.setPhase?.('prediction');pred=view.forced?[[],[]]:opponentAction?oracleResponses(view,dex,c,last,sets,opponentAction):predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted);timings.predictionMs=mark()-t;t=mark();}
+ if(!pred){est.setPhase?.('prediction');pred=view.forced?[[],[]]:opponentAction?blendOracle(oracleResponses(view,dex,c,last,sets,opponentAction),oracleBlend<1?predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted):null,oracleBlend):predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted);timings.predictionMs=mark()-t;t=mark();}
  est.setPhase?.('setup');t=mark();
  // Coverage target rises with Prediction: the share of the response model's
  // probability the turn simulator must see (Alpha.6.5.5.1).

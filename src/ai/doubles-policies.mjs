@@ -33,6 +33,8 @@
 //              Calculation follow the ladder in doubles-dc-ladder.mjs.
 //              predictionOracle makes the session hand the agent the
 //              opponent's submitted action for the turn (benchmarks only).
+//              oracleBlend (0 to 1) mixes that action into the agent's own
+//              prediction at that weight: a partly correct read.
 //              predictionCoverage simulates opponent response pairs until
 //              they cover a Prediction-dependent share of the response
 //              model, and discounts the beam's quick score on targets likely
@@ -81,6 +83,15 @@ const DEFINITIONS = [
   alpha62(PREDICTION_BENCHMARK_ORACLE, 'oracle',
     'Ceiling for opponent prediction: the primary AI told the opponent\'s submitted action every turn. Needs a non-oracle opponent. Benchmarks only.',
     {buildPosterior: true, damageLadder: true, predictionCoverage: true, predictionOracle: true}),
+  alpha62('attributes-predict-blend-10', 'oracle',
+    'Experiment: the primary AI with a partly correct read, the submitted action at 0.1 weight and the Prediction ladder at the rest. Benchmarks only.',
+    {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'ladder', predictionOracle: true, oracleBlend: 0.1}),
+  alpha62('attributes-predict-blend-25', 'oracle',
+    'Experiment: the primary AI with a partly correct read, the submitted action at 0.25 weight and the Prediction ladder at the rest. Benchmarks only.',
+    {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'ladder', predictionOracle: true, oracleBlend: 0.25}),
+  alpha62('attributes-predict-blend-50', 'oracle',
+    'Experiment: the primary AI with a partly correct read, the submitted action at 0.5 weight and the Prediction ladder at the rest. Benchmarks only.',
+    {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'ladder', predictionOracle: true, oracleBlend: 0.5}),
   alpha62('attributes-damage-legacy', 'baseline',
     'Primary AI with the legacy (uncorrected) damage estimator.',
     {legacyDamage: true}),

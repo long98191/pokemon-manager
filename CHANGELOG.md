@@ -1,5 +1,21 @@
 # Changelog
 
+### Alpha.6.5.5.3.1 (partly correct read test, benchmarks only)
+- New benchmark-only policies `attributes-predict-blend-10`, `-25` and `-50`: the primary AI with the opponent's submitted action mixed into its own prediction at 10%, 25% or 50% (`oracleBlend`). They measure how much a more accurate prediction would be worth.
+- Results (DC 12, BK 12, Prediction 12, against `attributes-fitted-prediction` at P12, 576 games per column, seed 2027, no errors):
+
+  | Real action mixed in | 0% (primary) | 10% | 25% | 50% | 100% (oracle) |
+  |---|---|---|---|---|---|
+  | Opponent prediction log loss | 1.239 | 0.926 | 0.678 | 0.386 | 0 |
+  | Top-1 | 48.9% | 60.5% | 85.4% | 100% | 100% |
+  | Win rate | 51.0% | 56.8% | 62.2% | 71.5% | 78.5% |
+  | 95% CI | 46.9–55.1 | 52.8–60.8 | 58.2–66.2 | 67.8–75.2 | 75.1–81.9 |
+
+- What this shows:
+  - The action selector uses better predictions well: win rate rises smoothly with accuracy.
+  - The accuracy needed is out of reach from public information. All the replay work gained 0.27 in log loss over a uniform guess (M-D), and the last step (neural) 0.016; the 10% column is another 0.31 better than the primary.
+  - So the Prediction ladder (6.5.5.3) changes how well a trainer reads the board, but hardly what it wins.
+
 ### Alpha.6.5.5.3 (Prediction ladder)
 - Prediction now decides which fitted response model a trainer reads opponents with (`src/ai/doubles-prediction-ladder.mjs`, revision `prediction-ladder-1`). Each tier's model was fitted on the same replays (Reg M-A to M-C) with only the evidence that tier knows (`fit:response-model --tiers`, `data/response-model/prediction-tiers.json`):
 
