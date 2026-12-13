@@ -1,4 +1,5 @@
 // Pure scheduling, scoring and reporting helpers for the cross-roster benchmark.
+import {parseWorkers} from './parallel-games.mjs';
 export const BENCHMARK_REVISION='preview-competition-5';
 export const WEIGHT_PROFILES=Object.freeze(Object.fromEntries(Object.entries({
  current:{lead:.40,offense:.25,defense:.25,speed:.10},
@@ -9,14 +10,14 @@ export const WEIGHT_PROFILES=Object.freeze(Object.fromEntries(Object.entries({
 }).map(([k,v])=>[k,Object.freeze(v)])));
 
 export function parseCompetitionArgs(args){
- const defaults={'games-per-matchup':100,'selection-test':20,'selection-control':1,'battle-attributes':12,personality:10,'prediction-tendency':null,'opponent-selection':10,seed:2027,workers:1,'weights-test':'current','weights-control':'current',out:'reports/alpha64212-preview-competition.json'};
+ const defaults={'games-per-matchup':100,'selection-test':20,'selection-control':1,'battle-attributes':12,personality:10,'prediction-tendency':null,'opponent-selection':10,seed:2027,workers:'auto','weights-test':'current','weights-control':'current',out:'reports/alpha64212-preview-competition.json'};
  const flags=new Set(['resume','repair-fixtures','validate-only']),seen=new Set(),o={...defaults};
  for(let i=0;i<args.length;i++){
   const k=args[i].startsWith('--')?args[i].slice(2):'';if(!k||(!Object.hasOwn(defaults,k)&&!flags.has(k)))throw Error('Unknown option '+args[i]);
   if(seen.has(k))throw Error('Duplicate option --'+k);seen.add(k);
   if(flags.has(k)){o[k]=true;continue;}
   const v=args[++i];if(!v||v.startsWith('--'))throw Error('Missing value --'+k);
-  if(k==='out'||k==='weights-test'||k==='weights-control'){o[k]=v;continue;}
+  if(k==='out'||k==='weights-test'||k==='weights-control'||k==='workers'){o[k]=v;continue;}
   if(!/^\d+$/.test(v))throw Error('Invalid integer --'+k);o[k]=Number(v);
  }
  o['prediction-tendency']??=o.personality;
@@ -24,7 +25,8 @@ export function parseCompetitionArgs(args){
  for(const k of ['weights-test','weights-control'])if(!Object.hasOwn(WEIGHT_PROFILES,o[k]))throw Error('Unknown weight profile --'+k+': '+o[k]);
  if(o['selection-test']<o['selection-control']||(o['selection-test']===o['selection-control']&&o['weights-test']===o['weights-control']))throw Error('Testing skill must exceed control skill, or equal skills must use different weight profiles');
  if(o['games-per-matchup']<2||o['games-per-matchup']>10000||o['games-per-matchup']%2)throw Error('Games per directional matchup must be even (2..10000)');
- if(o.seed>0xffffffff||o.workers<1||o.workers>32)throw Error('Seed or worker count out of range');
+ o.workers=parseWorkers(o.workers,32);
+ if(o.seed>0xffffffff)throw Error('Seed out of range');
  return o;
 }
 export function makeBlocks(n,games,seed,hash){
