@@ -44,7 +44,7 @@ import {runJobs,parseWorkers,isEntryModule} from './parallel-games.mjs';
 
 const statusMoves=new Set(dex.moves.all().filter(m=>m.category==='Status').map(m=>m.id)),moveKind=m=>protection.has(m)?'protect':statusMoves.has(m)?'status':'attack';
 
-// Options. --workers N (default: one per core, 'auto') plays games in parallel;
+// Options. --workers N (default 'auto', see parallel-games.mjs) plays games in parallel;
 // results are merged in the same order as a one-worker run.
 const DEFAULTS={teams:3,seeds:2,seed:2027,sampleSeed:2029,bk:20,dc:'20',policies:DAMAGE_BENCHMARK_BASELINE+','+DAMAGE_BENCHMARK_ORACLE,maxGames:0,prediction:'12',controlPolicy:'',controlPrediction:0,scenarioBudget:0,out:'reports/alpha6546-evaluator-diagnostics.json',workers:'auto'};
 const NAMES={'teams-per-side':'teams',seeds:'seeds',seed:'seed','sample-seed':'sampleSeed',bk:'bk',dc:'dc',policies:'policies','max-games':'maxGames',prediction:'prediction','control-policy':'controlPolicy','control-prediction':'controlPrediction','scenario-budget':'scenarioBudget',out:'out',workers:'workers'};

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {availableParallelism} from 'node:os';
-import {runJobs, parseWorkers, defaultWorkers, isEntryModule} from '../scripts/parallel-games.mjs';
+import {runJobs, parseWorkers, defaultWorkers, defaultWorkersFor, isEntryModule} from '../scripts/parallel-games.mjs';
 import {createJobRunner} from './fixtures/parallel-jobs.mjs';
 
 const module = new URL('./fixtures/parallel-jobs.mjs', import.meta.url);
@@ -36,6 +36,10 @@ test('a failing job or setup rejects the run', async () => {
 
 test('worker counts', () => {
   assert.ok(defaultWorkers() >= 1 && defaultWorkers() <= availableParallelism());
+  const GiB = 2 ** 30;
+  // Half the threads, at least 4 where there are 4, capped by memory.
+  for (const [threads, memory, expected] of [[1, 8, 1], [2, 8, 2], [4, 16, 4], [8, 16, 4], [12, 32, 6], [16, 32, 8], [16, 8, 6], [32, 128, 16], [4, 1, 1]])
+    assert.equal(defaultWorkersFor(threads, memory * GiB), expected, `${threads} threads, ${memory} GiB`);
   assert.equal(parseWorkers('auto'), defaultWorkers());
   assert.equal(parseWorkers(undefined, 1), 1);
   assert.equal(parseWorkers('3'), 3);
