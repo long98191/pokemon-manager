@@ -181,7 +181,7 @@ function ladderEstimator({ladder,view,sets,priorModel,buildPosterior}){
  const est=posteriorEstimator({view,sets,priorModel,buildPosterior,ladder});
  return perceiveEstimator(ladder.crit?critEstimator(est,{modifiers:ladder.modifiers,view}):est,ladder.width);
 }
-export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,benchmarkLegacyDamage=false,priorModel,evidenceCache,buildPosterior,benchmarkEstimatorFactory,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false}){
+export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,benchmarkLegacyDamage=false,priorModel,evidenceCache,buildPosterior,benchmarkEstimatorFactory,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,benchmarkOpponentAction=null}){
  if(!actions.length)throw Error('No joint actions');
  // Policy behaviour comes from the registry in doubles-policies.mjs, never from inline name lists.
  const spec=doublesPolicy(policy);
@@ -200,7 +200,7 @@ export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,dia
   const factory=benchmarkEstimatorFactory&&acceptsBenchmarkEstimator(spec),crit=corrected&&view.phase!=='preview'&&clampDC(profile?.battling?.damageCalculation)>=CRIT_DC;
   let est=factory?benchmarkEstimatorFactory({view,sets,estimator,dex}):ladder?ladderEstimator({ladder,view,sets,priorModel,buildPosterior}):o.buildPosterior&&corrected&&view.phase!=='preview'?posteriorEstimator({view,sets,priorModel,buildPosterior}):estimator(view,sets,3,benchmarkCaptureDamage,!corrected);
   if(crit&&(factory||!ladder))est=critEstimator(est,{view});
-  return chooseAlpha62({view,actions,sets,r,profile,dex,est,individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:corrected,legacySpeed:!!o.legacySpeed,speedV42:!!o.speedV42,speedV43:!!o.speedV43,calibration:o.calibration||'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit,benchmarkOutcomeForecast,ladder});
+  return chooseAlpha62({view,actions,sets,r,profile,dex,est,individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:corrected,legacySpeed:!!o.legacySpeed,speedV42:!!o.speedV42,speedV43:!!o.speedV43,calibration:o.calibration||'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit,benchmarkOutcomeForecast,ladder,opponentAction:o.predictionOracle?benchmarkOpponentAction:null});
  }
  if(spec.agent==='alpha6')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
  if(spec.agent==='alpha5')return chooseAlpha5({view,actions,sets,r,profile,dex,est:estimator(view,sets,true),individual,diagnostics,tuning,history});

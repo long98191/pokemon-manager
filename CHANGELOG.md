@@ -1,5 +1,36 @@
 # Changelog
 
+### Alpha.6.5.5.0 (Prediction measurement)
+- No change to the production `attributes` AI. Decisions with these changes match develop: the new code only runs for the new oracle policy or in benchmarks.
+- New oracle policy `attributes-predict-oracle` (`PREDICTION_BENCHMARK_ORACLE`): the primary AI told the opponent's submitted action each turn, as a certain response per slot. It is the ceiling for opponent prediction. The session waits for the opponent's move-phase choice before the oracle decides (outside its decision time). It refuses two oracles in one battle and counts a wait that times out as `oracleMisses`.
+- `benchmark:evaluator-diagnostics`:
+  - `--prediction 1,12,20` runs each Prediction rating.
+  - `--control-policy` / `--control-prediction` play the test player against a fixed opponent and score only the test player, each roster taking the test role on both sides.
+  - Reports now include the test player's win rate.
+  - Prediction scores add per-kind reliability (attack, Protect, switch, status: forecast against realised frequency, ECE, miss rate and log-loss when that kind happened), top-action confidence calibration, and target accuracy.
+  - They also add our KO forecasts split by what the opposing Pokémon really did, and scenario-budget coverage: the model's probability of the response pairs actually simulated, and how often the real pair was in the model against how often it reached the simulation.
+- Findings (DC 12, BK 12, open sheets, no choice noise, test player against an `attributes` Prediction 12 control, 72 games per rating, 216 for the oracle):
+
+  | | P1 | P12 | P20 | Oracle |
+  |---|---|---|---|---|
+  | Log-loss of real action | 2.68 | 1.50 | 1.29 | 0 |
+  | Top-1 | 49% | 51% | 52% | 100% |
+  | Real action missing from model | 33% | 7.3% | 1.4% | 0 |
+  | Options per slot | 2.0 | 3.9 | 5.3 | 1 |
+  | Real pair in model / in simulated scenarios | 52% / 35% | 88% / 37% | 98% / 38% | 100% / 98% |
+  | Model probability of simulated pairs | 0.90 | 0.49 | 0.41 | 1 |
+  | Opposing KO forecast / realised (ECE) | 45% / 22% (.25) | 44% / 21% (.26) | 44% / 21% (.26) | 33% / 30% (.05) |
+  | Win rate vs control | 53% | 50% | 50% | 84% |
+
+  - Higher Prediction keeps more options, so the real action is rarely missing at P20. But the simulator still sees about 2.3 response pairs per decision, so the real pair reaches it only 35–38% of the time at every rating. Unconditional KO forecasts do not improve at all with rating.
+  - Protect is under-forecast at every rating: forecast 8.5%, realised 18%. When an opponent Protects, the model gave it 16% and ranked it first 11% of the time. Forecast KOs on Pokémon that Protected (about 100, 12 fainted) or switched (about 47, none fainted) are close to half of all forecast KOs, which is most of the 44% vs 21% gap. Status moves are over-forecast (9% vs 5%), attacks slightly (76% vs 70%).
+  - Low ratings are overconfident: the top action gets 80% at P1 and happens 49% of the time (61% vs 51% at P12, 56% vs 52% at P20). This is the renormalisation over a 2-option cut.
+  - Top-1 accuracy is about 50% at every rating: the rating adds options, not better ranking.
+  - When the model has the right move, it has the right target about 80% of the time.
+  - Knowing the opponent's action is worth a lot: the oracle wins 84% against the same control, and its KO forecasts become calibrated without conditioning (ECE .05).
+- Win-rate ladder (`benchmark:attributes --attribute prediction`, 6 fixture teams, other attributes 12, 420 seed-paired, side-swapped games per rating): P1 48.3%, P4 48.3%, P8 49.5%, P16 49.5%, P20 50.0% against P12. P20 minus P1 is +1.7 points (95% CI −2.2 to +5.6). P1 and P4 are identical (both keep 2 options). Above 12 the rating barely changes play: 404 of 420 P20 games are move-for-move the same as the P12 mirror, against 295 of 420 at P1. In the frozen states, P16–20 change the chosen action in 7% of cases.
+- Conclusions for 6.5.5.1: the scenario budget, not the response model, is what stops Prediction from mattering, so it comes first. Protect and switch probability is the largest model error and comes next (6.5.5.2).
+
 ### Alpha.6.5.4.4.2 (HP distributions and critical hits)
 - The corrected turn simulator (`attributes`, `attributes-build-point`, `attributes-build-oracle`) now carries each Pokémon's HP as a histogram instead of two numbers (chance to be up, expected HP). Before, a second hit landed on the average HP, so two hits that each leave a target up on average could never KO it together: the audit case (80% to deal 42.5–50%, then a sure 49–58%) forecast 0% against a real 38.1%. The histogram (`src/ai/doubles-hp-distribution.mjs`) keeps exact HP points while there are at most 34 of them, otherwise 16 bins of max HP plus an exact full-HP slot, each with its probability and mean. A KO is the probability that leaves the histogram. Expected HP and the chance to be up are read back from it, so a single hit on an unhit Pokémon gives the same damage and KO chance as before.
 - Focus Sash and Sturdy save only the full-HP branches; the sash leaves the Pokémon once it has most likely triggered. A berry heals each branch once, when that branch reaches its threshold, and leaves once most branches have eaten it. Recoil, Life Orb, Rough Skin, Rocky Helmet and residual damage KO only the branches they reach.

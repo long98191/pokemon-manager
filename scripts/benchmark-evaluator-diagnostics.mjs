@@ -14,6 +14,16 @@
 // Policies default to the Damage Calculation benchmark baseline and the oracle
 // (same agent, true opponent builds): the gap between them is the part of the
 // error that build uncertainty explains.
+//
+// Alpha 6.5.5.0 (Prediction measurement):
+// - --prediction 1,12,20 runs each Prediction rating (default 12, the neutral profile).
+// - --control-policy / --control-prediction replace the mirror with a fixed
+//   opponent; only the test player's forecasts are scored, so every rating is
+//   graded against the same opponent behaviour. Prediction oracles
+//   (attributes-predict-oracle) need a control opponent.
+// - Prediction scores now include per-kind reliability (attack, Protect,
+//   switch, status), confidence calibration, target accuracy, and our KO
+//   forecasts split by what the opposing Pokemon really did.
 import {writeFileSync,renameSync,mkdirSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {cpus,totalmem} from 'node:os';
@@ -28,54 +38,66 @@ import {prepareSpeedBenchmarkTeam} from './speed-benchmark-import.mjs';
 import {sampleSpeedTeams,crossSpeedBlocks} from './speed-benchmark-schedule.mjs';
 import {attributeProfile} from './attribute-benchmark-core.mjs';
 import {resolveAlpha6Tuning} from '../src/ai/doubles-tuning.mjs';
+import {protection} from '../src/ai/doubles-alpha62-sequence.mjs';
 import {turnOutcomes,evaluateForecast,summarizeDiagnostics} from './evaluator-diagnostics-core.mjs';
 
-const opts={teams:3,seeds:2,seed:2027,sampleSeed:2029,bk:20,dc:'20',policies:DAMAGE_BENCHMARK_BASELINE+','+DAMAGE_BENCHMARK_ORACLE,maxGames:0,out:'reports/alpha6546-evaluator-diagnostics.json'};
-const names={'teams-per-side':'teams',seeds:'seeds',seed:'seed','sample-seed':'sampleSeed',bk:'bk',dc:'dc',policies:'policies','max-games':'maxGames',out:'out'};
+const opts={teams:3,seeds:2,seed:2027,sampleSeed:2029,bk:20,dc:'20',policies:DAMAGE_BENCHMARK_BASELINE+','+DAMAGE_BENCHMARK_ORACLE,maxGames:0,prediction:'12',controlPolicy:'',controlPrediction:0,out:'reports/alpha6546-evaluator-diagnostics.json'};
+const names={'teams-per-side':'teams',seeds:'seeds',seed:'seed','sample-seed':'sampleSeed',bk:'bk',dc:'dc',policies:'policies','max-games':'maxGames',prediction:'prediction','control-policy':'controlPolicy','control-prediction':'controlPrediction',out:'out'};
 for(let i=2;i<process.argv.length;i+=2){const k=names[process.argv[i].slice(2)],v=process.argv[i+1];if(!k||v==null)throw Error('Invalid option '+process.argv[i]);opts[k]=typeof opts[k]==='number'?Number(v):v;}
 for(const k of ['teams','seeds','seed','sampleSeed','bk','maxGames'])if(!Number.isInteger(opts[k])||opts[k]<(['teams','seeds'].includes(k)?1:0))throw Error('Invalid '+k);
-const levels=String(opts.dc).split(',').map(Number),policies=String(opts.policies).split(',').map(s=>s.trim()).filter(Boolean);
+const levels=String(opts.dc).split(',').map(Number),predictions=String(opts.prediction).split(',').map(Number),policies=String(opts.policies).split(',').map(s=>s.trim()).filter(Boolean);
 if(!levels.length||levels.some(x=>!Number.isInteger(x)||x<1||x>20)||opts.bk<1||opts.bk>20)throw Error('Invalid --dc or --bk (1..20)');
+if(!predictions.length||predictions.some(x=>!Number.isInteger(x)||x<1||x>20))throw Error('Invalid --prediction (1..20)');
 for(const p of policies)if(doublesPolicy(p).agent!=='alpha62')throw Error('Outcome forecasts need an alpha 6.2 policy: '+p);
+// A control opponent: given by --control-policy or --control-prediction. The
+// control keeps the test DC and BK; its Prediction defaults to 12.
+const controlled=!!(opts.controlPolicy||opts.controlPrediction),controlPrediction=opts.controlPrediction||12;
+if(controlled){doublesPolicy(opts.controlPolicy||'attributes');if(!Number.isInteger(controlPrediction)||controlPrediction<1||controlPrediction>20)throw Error('Invalid --control-prediction');}
+for(const p of policies)if(doublesPolicy(p).options.predictionOracle&&!controlled)throw Error('A prediction oracle needs a control opponent (--control-policy)');
+if(controlled&&doublesPolicy(opts.controlPolicy||'attributes').options.predictionOracle)throw Error('The control cannot be a prediction oracle');
+const statusMoves=new Set(dex.moves.all().filter(m=>m.category==='Status').map(m=>m.id)),moveKind=m=>protection.has(m)?'protect':statusMoves.has(m)?'status':'attack';
 
 const neutral=attributeProfile(),tuning={...resolveAlpha6Tuning(),noviceNoise:0,eliteNoise:0};
-const profileFor=dc=>({...neutral,battling:{...neutral.battling,battleKnowledge:opts.bk,damageCalculation:dc}});
+const profileFor=(dc,prediction=12)=>({...neutral,battling:{...neutral.battling,battleKnowledge:opts.bk,damageCalculation:dc,prediction}});
 const eligible=[],excluded=[];for(const t of audit.accepted){try{if(t.sets.some(s=>{const f=dex.species.get(s.species);return f.isMega||f.battleOnly||/-mega(?:-|$)/i.test(f.name||'');}))throw Error('battle-only form');eligible.push(prepareSpeedBenchmarkTeam(t));}catch(e){excluded.push({title:t.title,reason:String(e.message||e)});}}
 const {groupA,groupB}=sampleSpeedTeams(eligible,opts.teams,opts.sampleSeed),teams=[...groupA,...groupB],titles=new Set(teams.map(t=>t.title)),split=excludeEvaluationTeams(audit.accepted,audit.accepted.filter(t=>titles.has(t.title)),dex);
 const db=databaseFor(split.teams),blocks=crossSpeedBlocks(opts.teams,opts.seeds,opts.seed);
 // Posterior policies (the primary) read a build prior without the sampled teams, like the Speed prior.
-const conditioning=policies.some(p=>doublesPolicy(p).options.buildPosterior)?createBuildConditioningModel({dex,database:buildJointPriorDatabase({dex,teams:split.teams,legalSpecies,archive:ladderArchive,ladder}),config:{cacheLimit:256}}):null;
+const conditioning=[...policies,...(controlled?[opts.controlPolicy||'attributes']:[])].some(p=>doublesPolicy(p).options.buildPosterior)?createBuildConditioningModel({dex,database:buildJointPriorDatabase({dex,teams:split.teams,legalSpecies,archive:ladderArchive,ladder}),config:{cacheLimit:256}}):null;
 const games=[],errors=[],rows=[],evaluations=new Map(),started=performance.now();
-const group=(policy,dc)=>{const k=policy+'@'+dc;if(!evaluations.has(k))evaluations.set(k,[]);return evaluations.get(k);};
+const group=(policy,dc,pr)=>{const k=policy+'@'+dc+'@'+pr;if(!evaluations.has(k))evaluations.set(k,[]);return evaluations.get(k);};
 
 function save(){
- const summary={};for(const policy of policies){summary[policy]={};for(const dc of levels)summary[policy][dc]=summarizeDiagnostics(group(policy,dc));}
- const planned=policies.length*levels.length*blocks.length*2,played=games.length,unresolved=games.reduce((n,g)=>n+g.unresolved,0);
- const report={version:'alpha.6.5.4.6.1',revision:'evaluator-diagnostics-1',config:{...opts,levels,policies},hardware:{node:process.version,platform:process.platform,arch:process.arch,cpu:cpus()[0]?.model,logicalCPUs:cpus().length,totalMemoryBytes:totalmem()},
-  notes:'Mirror games per policy and DC (BK fixed), open sheets, no choice noise. Forecasts are for the chosen action. Unconditional averages all scenarios; conditional keeps scenarios matching the realised opponent actions. HP is a fraction of max HP from the spectator log (whole percent). Speed and build priors exclude the sampled teams.',
+ const summary={};for(const policy of policies){summary[policy]={};for(const dc of levels)for(const pr of predictions){const gs=games.filter(g=>g.policy===policy&&g.dc===dc&&g.prediction===pr&&g.testWon!=null);summary[policy][predictions.length>1||pr!==12?dc+'/P'+pr:dc]={...summarizeDiagnostics(group(policy,dc,pr)),...(controlled?{testWinRate:gs.length?gs.filter(g=>g.testWon).length/gs.length:null,testGames:gs.length,oracleMisses:gs.reduce((n,g)=>n+g.oracleMisses,0)}:{})};}}
+ const planned=policies.length*levels.length*predictions.length*blocks.length*2*(controlled?2:1),played=games.length,unresolved=games.reduce((n,g)=>n+g.unresolved,0);
+ const report={version:'alpha.6.5.5.0',revision:'evaluator-diagnostics-2',config:{...opts,levels,predictions,policies,control:controlled?{policy:opts.controlPolicy||'attributes',prediction:controlPrediction}:null},hardware:{node:process.version,platform:process.platform,arch:process.arch,cpu:cpus()[0]?.model,logicalCPUs:cpus().length,totalMemoryBytes:totalmem()},
+  notes:(controlled?'Test player against a fixed control opponent (same DC and BK); only the test player is scored. ':'Mirror games per policy and DC (BK fixed). ')+'Open sheets, no choice noise. Forecasts are for the chosen action. Unconditional averages all scenarios; conditional keeps scenarios matching the realised opponent actions. HP is a fraction of max HP from the spectator log (whole percent). Speed and build priors exclude the sampled teams.',
   teams:teams.map(t=>t.title),training:{teams:split.teams.length,excludedTeams:split.excludedTeams,excludedSets:split.excludedSets},planned,played,complete:played===planned,errors,unresolvedDecisions:unresolved,passed:!errors.length&&played>0,elapsedMs:performance.now()-started,summary,games,rows};
  mkdirSync(dirname(opts.out),{recursive:true});writeFileSync(opts.out+'.tmp',JSON.stringify(report)+'\n');renameSync(opts.out+'.tmp',opts.out);return report;
 }
 
-outer:for(const policy of policies)for(const dc of levels)for(const block of blocks)for(const swap of [false,true]){
+outer:for(const policy of policies)for(const dc of levels)for(const pr of predictions)for(const block of blocks)for(const role of controlled?['a','b']:['a'])for(const swap of [false,true]){
  if(opts.maxGames&&games.length>=opts.maxGames)break outer;
- const profile=profileFor(dc),player=k=>({id:'R'+k,name:teams[k].title,team:teams[k].team,battlerProfile:profile}),ids=['R'+block.a,'R'+block.b],decisions=new Map();
+ // With a control, each roster of the block takes the test role once per side.
+ const test='R'+block[role],policyOf=k=>controlled&&k!==test?opts.controlPolicy||'attributes':policy;
+ const profileOf=k=>controlled&&k!==test?profileFor(dc,controlPrediction):profileFor(dc,pr);
+ const player=k=>({id:'R'+k,name:teams[k].title,team:teams[k].team,battlerProfile:profileOf('R'+k)}),ids=['R'+block.a,'R'+block.b],decisions=new Map();
  try{
   const result=await doublesBattle({a:player(swap?block.b:block.a),b:player(swap?block.a:block.b),seed:block.seed,sheetMode:'open',priorModel:createSpeedPriorModel({dex,database:db}),
-   agents:Object.fromEntries(ids.map(id=>[id,policy])),tuningByPlayer:Object.fromEntries(ids.map(id=>[id,tuning])),benchmarkOptionsByPlayer:Object.fromEntries(ids.map(id=>[id,{outcomeForecast:true,...(doublesPolicy(policy).options.buildPosterior?{buildConditioning:conditioning}:{})}])),benchmarkDecisionDiagnostics:false,timeoutMs:300000,
-   onBenchmarkDecision:ctx=>{if(ctx.view.phase!=='move'||ctx.view.forced)return;if(!ctx.decision.forecast)throw Error('Missing outcome forecast');decisions.set(ctx.playerId+':'+ctx.view.turn,{player:ctx.playerId,side:ctx.side,turn:ctx.view.turn,forecast:ctx.decision.forecast});}});
+   agents:Object.fromEntries(ids.map(id=>[id,policyOf(id)])),tuningByPlayer:Object.fromEntries(ids.map(id=>[id,tuning])),benchmarkOptionsByPlayer:Object.fromEntries(ids.map(id=>[id,{outcomeForecast:true,...(doublesPolicy(policyOf(id)).options.buildPosterior?{buildConditioning:conditioning}:{})}])),benchmarkDecisionDiagnostics:false,timeoutMs:300000,
+   onBenchmarkDecision:ctx=>{if(ctx.view.phase!=='move'||ctx.view.forced||controlled&&ctx.playerId!==test)return;if(!ctx.decision.forecast)throw Error('Missing outcome forecast');decisions.set(ctx.playerId+':'+ctx.view.turn,{player:ctx.playerId,side:ctx.side,turn:ctx.view.turn,forecast:ctx.decision.forecast});}});
   if(result.aiStats.errors)throw Error('Battle AI errors: '+result.aiStats.errors);
   const outcomes=turnOutcomes(result.log);let unresolved=0;
   for(const d of decisions.values()){
-   const e=evaluateForecast({forecast:d.forecast,side:d.side,outcome:outcomes.get(d.turn)});
+   const e=evaluateForecast({forecast:d.forecast,side:d.side,outcome:outcomes.get(d.turn),moveKind});
    if(!e){unresolved++;continue;}
-   group(policy,dc).push(e);
-   for(const m of e.mons)rows.push({policy,dc,block:block.id,swap,player:d.player,turn:d.turn,...m});
+   group(policy,dc,pr).push(e);
+   for(const m of e.mons)rows.push({policy,dc,prediction:pr,block:block.id,role,swap,player:d.player,turn:d.turn,...m});
   }
-  games.push({policy,dc,block:block.id,swap,turns:result.turns,winner:result.winner,decisions:decisions.size,unresolved});
- }catch(e){errors.push({policy,dc,block:block.id,swap,error:String(e.stack||e)});}
+  games.push({policy,dc,prediction:pr,block:block.id,role,swap,turns:result.turns,winner:result.winner,testWon:controlled?result.winner===test:null,decisions:decisions.size,unresolved,oracleMisses:result.aiStats.byPlayer[test]?.oracleMisses||0});
+ }catch(e){errors.push({policy,dc,prediction:pr,block:block.id,swap,error:String(e.stack||e)});}
  if(games.length%8===0)save();
 }
 const report=save();
-console.log(JSON.stringify({passed:report.passed,played:report.played,planned:report.planned,errors:report.errors.length,unresolvedDecisions:report.unresolvedDecisions,summary:Object.fromEntries(Object.entries(report.summary).map(([p,x])=>[p,Object.fromEntries(Object.entries(x).map(([dc,s])=>[dc,{decisions:s.decisions,coverage:s.conditionalCoverage,koOpp:{n:s.opponent.ko.n,predicted:s.opponent.ko.predictedRate,realized:s.opponent.ko.realizedRate,ece:s.opponent.ko.ece,brier:s.opponent.ko.brier},koOwn:{predicted:s.own.ko.predictedRate,realized:s.own.ko.realizedRate,ece:s.own.ko.ece},damageOpp:s.opponent.damage,damageOwn:s.own.damage,prediction:s.prediction}]))]))},null,1));
+console.log(JSON.stringify({passed:report.passed,played:report.played,planned:report.planned,errors:report.errors.length,unresolvedDecisions:report.unresolvedDecisions,summary:Object.fromEntries(Object.entries(report.summary).map(([p,x])=>[p,Object.fromEntries(Object.entries(x).map(([dc,s])=>[dc,{decisions:s.decisions,testWinRate:s.testWinRate,testGames:s.testGames,coverage:s.conditionalCoverage,modelCoverage:s.modelCoverage,scenarioMass:s.scenarioMass,responsePairs:s.responsePairs,koOpp:{n:s.opponent.ko.n,predicted:s.opponent.ko.predictedRate,realized:s.opponent.ko.realizedRate,ece:s.opponent.ko.ece,brier:s.opponent.ko.brier},koOwn:{predicted:s.own.ko.predictedRate,realized:s.own.ko.realizedRate,ece:s.own.ko.ece},damageOpp:s.opponent.damage,damageOwn:s.own.damage,prediction:{n:s.prediction.n,logLoss:s.prediction.logLoss,meanProbability:s.prediction.meanProbability,topAccuracy:s.prediction.topAccuracy,missRate:s.prediction.missRate,confidenceECE:s.prediction.confidence?.ece,target:s.prediction.target,byKind:Object.fromEntries(Object.entries(s.prediction.byKind||{}).map(([k,v])=>[k,{forecast:v.reliability.predictedRate,realized:v.reliability.realizedRate,ece:v.reliability.ece,missRate:v.whenRealized.missRate,meanProbability:v.whenRealized.meanProbability}]))},koByOpponentAction:s.koByOpponentAction}]))]))},null,1));
 if(!report.passed)process.exitCode=1;

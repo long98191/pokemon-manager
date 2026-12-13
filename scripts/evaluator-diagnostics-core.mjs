@@ -59,7 +59,17 @@ const observed=a=>!!a&&a!=='cant';
 const matches=(e,action)=>action==='switch'?e?.kind==='switch':!!e&&e.kind!=='switch'&&e.move===action;
 const matchesTarget=(e,r,side)=>!r.target||r.spread||r.target.side!==side||e?.targetLoc==null||e.targetLoc===(r.target.pos==='a'?1:2);
 
-export function evaluateForecast({forecast,side,outcome}){
+// Prediction kinds (Alpha.6.5.5.0): every forecast row and every realised
+// action falls in one class, so reliability can be read per class.
+export const PREDICTION_KINDS=Object.freeze(['attack','protect','switch','status']);
+const PROTECT_MOVES=new Set(['protect','detect','kingsshield','spikyshield','banefulbunker','silktrap','burningbulwark','obstruct','maxguard']);
+export const forecastKind=e=>e?.kind==='switch'?'switch':e?.kind==='protect'?'protect':e?.kind==='attack'?'attack':'status';
+// Default realised-move classifier without a dex: Protect moves, else attack.
+// The benchmark passes a dex-backed one so status moves are told apart.
+export const defaultMoveKind=move=>PROTECT_MOVES.has(move)?'protect':'attack';
+export const realizedKind=(action,moveKind=defaultMoveKind)=>action==='switch'?'switch':moveKind(action);
+
+export function evaluateForecast({forecast,side,outcome,moveKind=defaultMoveKind}){
  if(!forecast?.scenarios?.length||!outcome)return null;
  const opp=other(side),scenarios=forecast.scenarios.filter(s=>s.weight>0);
  const realized=[0,1].map(slot=>{const m=[...outcome.mons.values()].find(x=>x.side===opp&&x.pos===posOf(slot));return m?{name:m.name,action:m.action,target:m.target||null,spread:!!m.spread}:null;});
@@ -72,16 +82,31 @@ export function evaluateForecast({forecast,side,outcome}){
   return {side:m.side===0?'own':'opponent',species:m.species,name:m.name,
    ko:mean(scenarios,s=>pick(s).ko),koConditional:matched.length?mean(matched,s=>pick(s).ko):null,
    lost:mean(scenarios,s=>pick(s).hpLost),lostConditional:matched.length?mean(matched,s=>pick(s).hpLost):null,
-   fainted:real.fainted?1:0,realLost:real.startHP-real.endHP,hits:real.hits,action:real.action};
+   fainted:real.fainted?1:0,realLost:real.startHP-real.endHP,hits:real.hits,action:real.action,actionKind:observed(real.action)?realizedKind(real.action,moveKind):null};
  }).filter(Boolean);
  const predictions=(forecast.predictions||[]).map((rows,slot)=>{
   const r=realized[slot];if(!r||!observed(r.action)||!rows?.length||rows.every(x=>x.kind==='pass'))return null;
   const total=rows.reduce((n,x)=>n+(x.weight||0),0)||1,probability=rows.filter(x=>matches(x,r.action)).reduce((n,x)=>n+(x.weight||0),0)/total;
   const byAction=new Map();for(const x of rows){const k=x.kind==='switch'?'switch':x.move;byAction.set(k,(byAction.get(k)||0)+(x.weight||0)/total);}
-  const top=[...byAction].sort((a,b)=>b[1]-a[1])[0]?.[0];
-  return {slot,action:r.action,probability,top,topHit:top===r.action};
+  const ranked=[...byAction].sort((a,b)=>b[1]-a[1]),top=ranked[0]?.[0];
+  const kinds=Object.fromEntries(PREDICTION_KINDS.map(k=>[k,0]));for(const x of rows)kinds[forecastKind(x)]+=(x.weight||0)/total;
+  // Target: among rows with the right move, the share aimed at the slot it hit.
+  // Only for single-target moves into our side (switches and spreads have none).
+  const aimed=r.action!=='switch'&&r.target&&!r.spread&&r.target.side===side?rows.filter(x=>matches(x,r.action)&&x.targetLoc!=null):[];
+  const targetProbability=aimed.length&&probability>0?aimed.filter(x=>x.targetLoc===(r.target.pos==='a'?1:2)).reduce((n,x)=>n+(x.weight||0),0)/aimed.reduce((n,x)=>n+(x.weight||0),0):null;
+  return {slot,action:r.action,kind:realizedKind(r.action,moveKind),probability,top,topHit:top===r.action,topProbability:ranked[0]?.[1]??0,kinds,targetProbability,options:rows.length};
  }).filter(Boolean);
- return {mons,predictions,matchedScenarios:matched.length,scenarios:scenarios.length,constrained:constrained.length};
+ // Scenario budget: the response model's probability of the opponent pairs the
+ // chooser actually simulated, and whether the realised pair was in the model
+ // at all (every observed slot given a positive probability).
+ const rows=forecast.predictions||[],rowTotal=rows.map(r=>(r||[]).reduce((n,x)=>n+(x.weight||0),0)||1);
+ const key=e=>e?[e.kind,e.move||'',e.targetLoc??'',e.replacement||''].join(':'):'none';
+ const pairs=new Map();for(const s of scenarios){const k=[0,1].map(slot=>key(s.events.find(e=>e.side===1&&e.slot===slot))).join('|');if(!pairs.has(k))pairs.set(k,[0,1].map(slot=>s.events.find(e=>e.side===1&&e.slot===slot)));}
+ const rowMass=(slot,e)=>{const rs=rows[slot]||[];if(!rs.length||!e)return 1;return rs.filter(x=>key(x)===key(e)).reduce((n,x)=>n+(x.weight||0),0)/rowTotal[slot];};
+ const scenarioMass=rows.length?[...pairs.values()].reduce((n,[a,b])=>n+rowMass(0,a)*rowMass(1,b),0):null;
+ const byPredictionSlot=new Map(predictions.map(p=>[p.slot,p]));
+ const realizedInModel=constrained.every(slot=>(byPredictionSlot.get(slot)?.probability??1)>0);
+ return {mons,predictions,matchedScenarios:matched.length,scenarios:scenarios.length,constrained:constrained.length,responsePairs:pairs.size,scenarioMass,realizedInModel};
 }
 
 export const KO_BINS=Object.freeze([0,.02,.1,.25,.5,.75,.9,.98,1]);
@@ -106,12 +131,30 @@ export function damageError(rows,key='lost'){
  return {n,bias:mean,mae:xs.reduce((s,x)=>s+Math.abs(x),0)/n,rmse:Math.sqrt(xs.reduce((s,x)=>s+x*x,0)/n)};
 }
 
+// Reliability of probability forecasts p for binary outcomes y, in the KO bins.
+export function reliability(xs){
+ if(!xs.length)return {n:0};
+ const bins=KO_BINS.slice(0,-1).map((lo,i)=>({lo,hi:KO_BINS[i+1],n:0,predicted:0,realized:0}));
+ for(const {p,y} of xs){const b=bins.find((b,i)=>p>=b.lo&&(p<b.hi||i===bins.length-1));b.n++;b.predicted+=p;b.realized+=y;}
+ for(const b of bins)if(b.n){b.predicted/=b.n;b.realized/=b.n;}
+ const n=xs.length,mean=f=>xs.reduce((s,x)=>s+f(x),0)/n;
+ return {n,predictedRate:mean(x=>x.p),realizedRate:mean(x=>x.y),brier:mean(x=>(x.p-x.y)**2),ece:bins.reduce((s,b)=>s+(b.n?b.n/n*Math.abs(b.predicted-b.realized):0),0),bins:bins.filter(b=>b.n)};
+}
+
 export function predictionScore(rows){
  if(!rows.length)return {n:0};
- const n=rows.length;
- return {n,logLoss:rows.reduce((s,r)=>s-Math.log(Math.max(1e-3,r.probability)),0)/n,meanProbability:rows.reduce((s,r)=>s+r.probability,0)/n,
-  topAccuracy:rows.filter(r=>r.topHit).length/n,missRate:rows.filter(r=>r.probability===0).length/n,
-  switchRate:rows.filter(r=>r.action==='switch').length/n};
+ const n=rows.length,mean=(xs,f)=>xs.length?xs.reduce((s,r)=>s+f(r),0)/xs.length:null;
+ const score=xs=>({n:xs.length,logLoss:mean(xs,r=>-Math.log(Math.max(1e-3,r.probability))),meanProbability:mean(xs,r=>r.probability),topAccuracy:mean(xs,r=>Number(r.topHit)),missRate:mean(xs,r=>Number(r.probability===0))});
+ const withKinds=rows.filter(r=>r.kinds),targeted=rows.filter(r=>r.targetProbability!=null);
+ return {...score(rows),
+  switchRate:rows.filter(r=>r.action==='switch').length/n,
+  // Per class: how often the class was forecast against how often it happened
+  // (reliability over every observed slot), and the action-level score when it happened.
+  byKind:Object.fromEntries(PREDICTION_KINDS.map(k=>[k,{reliability:reliability(withKinds.map(r=>({p:Math.min(1,Math.max(0,r.kinds[k])),y:Number(r.kind===k)}))),whenRealized:score(rows.filter(r=>r.kind===k))}])),
+  // Confidence calibration: probability of the top-ranked action against whether it happened.
+  confidence:reliability(rows.filter(r=>Number.isFinite(r.topProbability)).map(r=>({p:r.topProbability,y:Number(r.topHit)}))),
+  target:targeted.length?{n:targeted.length,meanProbability:mean(targeted,r=>r.targetProbability),accuracy:mean(targeted,r=>Number(r.targetProbability>.5))}:{n:0},
+  meanOptions:mean(rows,r=>r.options||0)};
 }
 
 // Summaries for one group of decisions: KO calibration and damage error per
@@ -123,6 +166,13 @@ export function summarizeDiagnostics(evaluations){
   const hits=h=>rs.filter(m=>h===2?m.hits>=2:m.hits===h);
   return {ko:koCalibration(rs),koConditional:koCalibration(cond,'koConditional'),damage:damageError(rs),damageConditional:damageError(cond,'lostConditional'),
    byHits:Object.fromEntries([0,1,2].map(h=>[h===2?'2+':String(h),{ko:koCalibration(hits(h).filter(m=>m.koConditional!=null),'koConditional'),damage:damageError(hits(h).filter(m=>m.lostConditional!=null),'lostConditional')}]))};};
+ const avg=f=>{const xs=evaluations.map(f).filter(Number.isFinite);return xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:null;};
  return {decisions:evaluations.length,conditionalCoverage:evaluations.length?evaluations.filter(e=>e.matchedScenarios>0).length/evaluations.length:null,
-  opponent:bySide('opponent'),own:bySide('own'),prediction:predictionScore(preds)};
+  // Realised pair given positive probability by the model, against the share
+  // where it also survived into the simulated scenarios (conditionalCoverage).
+  modelCoverage:avg(e=>e.realizedInModel==null?null:Number(e.realizedInModel)),scenarioMass:avg(e=>e.scenarioMass),responsePairs:avg(e=>e.responsePairs),
+  opponent:bySide('opponent'),own:bySide('own'),prediction:predictionScore(preds),
+  // Our KO forecasts on opposing Pokemon, split by what that Pokemon really did:
+  // forecast KOs into a Protect or a switch are opponent-prediction error.
+  koByOpponentAction:Object.fromEntries(PREDICTION_KINDS.map(k=>{const rs=mons.filter(m=>m.side==='opponent'&&m.actionKind===k);return [k,{n:rs.length,predicted:rs.length?rs.reduce((s,m)=>s+m.ko,0)/rs.length:null,realized:rs.length?rs.reduce((s,m)=>s+m.fainted,0)/rs.length:null,forecastKOs:rs.reduce((s,m)=>s+m.ko,0),fainted:rs.reduce((s,m)=>s+m.fainted,0)}];}))};
 }

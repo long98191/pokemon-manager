@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {turnOutcomes,evaluateForecast,koCalibration,damageError,predictionScore,parseHP} from '../scripts/evaluator-diagnostics-core.mjs';
+import {turnOutcomes,evaluateForecast,koCalibration,damageError,predictionScore,parseHP,summarizeDiagnostics} from '../scripts/evaluator-diagnostics-core.mjs';
 import {doublesBattle} from '../src/battle/doubles-session.mjs';
 import {championsPreset} from '../src/teams/champions-presets.mjs';
 import {DAMAGE_BENCHMARK_BASELINE} from '../src/ai/doubles-policies.mjs';
@@ -70,6 +70,25 @@ test('calibration, damage error and prediction scores',()=>{
  const d=damageError([{lost:.5,realLost:.4},{lost:.2,realLost:.4}]);assert.ok(Math.abs(d.bias+.05)<1e-12&&Math.abs(d.mae-.15)<1e-12);
  const p=predictionScore([{probability:.5,topHit:true,action:'x'},{probability:0,topHit:false,action:'switch'}]);
  assert.equal(p.missRate,.5);assert.equal(p.topAccuracy,.5);assert.ok(Math.abs(p.logLoss-(Math.log(2)+Math.log(1000))/2)<1e-12);
+});
+
+test('prediction scores per kind, target and confidence (Alpha.6.5.5.0)',()=>{
+ const forecast={scenarios:[{weight:1,events:[],mons:[{side:1,slot:0,name:'Pelipper',species:'Pelipper',startHP:1,ko:.4,hpLost:.5,switched:false}]}],
+  predictions:[[{kind:'attack',move:'weatherball',targetLoc:1,weight:.3},{kind:'attack',move:'weatherball',targetLoc:2,weight:.1},{kind:'protect',move:'protect',weight:.5},{kind:'switch',weight:.1}],[]]};
+ const one=turnOutcomes(LOG).get(1),outcome={...one,mons:new Map([...one.mons].filter(([k])=>k!=='p2:Milotic'))};
+ const e=evaluateForecast({forecast,side:'p1',outcome});
+ const p=e.predictions[0];
+ assert.equal(p.kind,'attack');assert.ok(Math.abs(p.probability-.4)<1e-12);assert.equal(p.top,'protect');assert.equal(p.topHit,false);
+ assert.ok(Math.abs(p.kinds.attack-.4)<1e-12&&Math.abs(p.kinds.protect-.5)<1e-12&&Math.abs(p.kinds.switch-.1)<1e-12&&p.kinds.status===0);
+ assert.ok(Math.abs(p.targetProbability-.25)<1e-12,'Weather Ball hit our slot b: .1 of its .4');
+ assert.equal(e.mons[0].actionKind,'attack');
+ const s=predictionScore(e.predictions);
+ assert.equal(s.byKind.attack.reliability.n,1);assert.ok(Math.abs(s.byKind.protect.reliability.predictedRate-.5)<1e-12);assert.equal(s.byKind.protect.reliability.realizedRate,0);
+ assert.equal(s.byKind.attack.whenRealized.n,1);assert.equal(s.byKind.protect.whenRealized.n,0);
+ assert.equal(s.target.n,1);assert.equal(s.target.accuracy,0);assert.ok(Math.abs(s.confidence.predictedRate-.5)<1e-12);assert.equal(s.confidence.realizedRate,0);
+ const t=evaluateForecast({forecast,side:'p1',outcome:turnOutcomes(LOG).get(2),moveKind:m=>m==='protect'?'protect':'attack'});
+ assert.equal(t.predictions[0].kind,'protect');assert.equal(t.mons[0].actionKind,'protect');
+ const sum=summarizeDiagnostics([t]);assert.equal(sum.koByOpponentAction.protect.n,1);assert.ok(Math.abs(sum.koByOpponentAction.protect.forecastKOs-.4)<1e-12);assert.equal(sum.koByOpponentAction.protect.fainted,0);
 });
 
 test('outcome forecasts do not change decisions',async()=>{
