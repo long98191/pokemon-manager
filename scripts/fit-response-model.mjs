@@ -9,12 +9,13 @@
 //
 // Usage: node scripts/fit-response-model.mjs --train a.jsonl,b.jsonl --test d.jsonl
 //        [--l2 1] [--partial 1] [--curve 300,1000,3000] [--mlp 32 --epochs 12] [--ablate 1]
+//        [--tiers 1 [--tiers-out data/response-model/prediction-tiers.json]]
 //        [--out data/ai/response-model.json]
 //        [--report reports/x.json]
 import {createReadStream,writeFileSync,mkdirSync} from 'node:fs';
 import {createInterface} from 'node:readline';
 import {dirname} from 'node:path';
-import {RESPONSE_FEATURES,RESPONSE_KINDS,RESPONSE_FEATURE_REVISION} from '../src/ai/doubles-response-features.mjs';
+import {RESPONSE_FEATURES,RESPONSE_KINDS,RESPONSE_FEATURE_REVISION,RESPONSE_FEATURE_GROUPS} from '../src/ai/doubles-response-features.mjs';
 
 const args=Object.fromEntries(process.argv.slice(2).reduce((a,x,i,all)=>x.startsWith('--')?[...a,[x.slice(2),all[i+1]]]:a,[]));
 const F=RESPONSE_FEATURES.length,l2=Number(args.l2??1),KIND=new Map(RESPONSE_KINDS.map((k,i)=>[k,i]));
@@ -60,8 +61,8 @@ function label(D,i,p=scratch,q=qScratch){const y=D.y[i],a=D.dStart[i],n=D.dStart
 
 // Newton's method with a step-halving line search over decisions `rows`;
 // `active` restricts which weights are free (the rest stay 0).
-function fit(D,rows,active=RESPONSE_FEATURES.map(()=>true),iterations=40){
- const w=new Float64Array(F),on=Uint8Array.from(active,Boolean),idx=[...active.keys()].filter(k=>active[k]),A=idx.length;
+function fit(D,rows,active=RESPONSE_FEATURES.map(()=>true),iterations=40,init=null){
+ const w=init?Float64Array.from(init):new Float64Array(F),on=Uint8Array.from(active,Boolean),idx=[...active.keys()].filter(k=>active[k]),A=idx.length;
  const objective=w=>{let ll=0;for(const i of rows){probs(D,i,w);ll+=logLik(D,i);}let pen=0;for(const k of idx)pen+=w[k]*w[k];return ll-.5*l2*pen;};
  let current=objective(w),iters=0;
  const m=new Float64Array(F),touched=new Uint8Array(F),list=[];
@@ -178,6 +179,29 @@ if(args.ablate){const has=(k,...words)=>words.some(w=>k.split('.')[1]?.toLowerCa
  for(const [group,drop] of Object.entries(groups)){const removed=RESPONSE_FEATURES.filter(drop);if(!removed.length)continue;
   const w=fit(train,fitRowsAll,RESPONSE_FEATURES.map(k=>!drop(k))).w,ll=evaluate(test,test.full,model(w)).logLoss;
   ablation.push({group,removed,testLogLoss:+ll.toFixed(4),delta:+(ll-base).toFixed(4)});console.error(JSON.stringify(ablation.at(-1)));}}
+// Candidate Prediction ladder (--tiers): each band's model is fitted on only
+// what that band knows. 'attacks' expects an attack (other kinds held near 0)
+// chosen by what it would do; 'habits' knows how often each kind is used;
+// then what moves would do and who is in danger; then turn and history; then
+// speed order, HP and boosts (the full model); then the neural variant.
+const tiers=[];
+if(args.tiers){const G=RESPONSE_FEATURE_GROUPS,kinds=k=>k.startsWith('kind.'),inGroups=(k,gs)=>gs.some(g=>G[g].includes(k));
+ const defs=[
+  {tier:'attacks',from:1,to:2,features:k=>k==='kind.fakeout'||inGroups(k,['damage']),attacksOnly:true},
+  {tier:'habits',from:3,to:4,features:kinds},
+  {tier:'threats',from:5,to:8,features:k=>kinds(k)||inGroups(k,['damage','threat'])},
+  {tier:'turn',from:9,to:12,features:k=>kinds(k)||inGroups(k,['damage','threat','history'])},
+  {tier:'full',from:13,to:15,features:()=>true}];
+ const summary=(t,source,w)=>{const ev=evaluate(test,test.full,source);return {tier:t.tier,from:t.from,to:t.to,test:brief(ev),allObserved:observedLoss(test,source),protect:{forecast:+ev.byKind.protect.forecast.toFixed(4),realized:+ev.byKind.protect.realized.toFixed(4)},switch:{forecast:+ev.byKind.switch.forecast.toFixed(4),realized:+ev.byKind.switch.realized.toFixed(4)},...(w?{weights:Array.from(w,v=>+v.toFixed(5))}:{})};};
+ for(const t of defs){const active=RESPONSE_FEATURES.map(t.features);let init=null,rows=fitRowsAll;
+  if(t.attacksOnly){init=new Float64Array(F);for(const k of RESPONSE_KINDS)if(!['attack','fakeout'].includes(k))init[RESPONSE_FEATURES.indexOf('kind.'+k)]=-12;
+   rows=train.full.filter(i=>['attack','fakeout'].includes(RESPONSE_KINDS[train.kind[train.dStart[i]+train.y[i]]]));}
+  const w=fit(train,rows,active,40,init).w,m=model(w);
+  // Scored like the rules: options it rules out are floored at 1e-3.
+  const source=t.attacksOnly?(D,i)=>{const n=m(D,i);let u=0;for(let j=0;j<n;j++){scratch[j]=Math.max(1e-3,scratch[j]);u+=scratch[j];}for(let j=0;j<n;j++)scratch[j]/=u;return n;}:m;
+  tiers.push(summary(t,source,w));console.error(JSON.stringify({...tiers.at(-1),weights:undefined}));}
+ if(mlp){tiers.push(summary({tier:'neural',from:16,to:20},mlp.source,null));console.error(JSON.stringify(tiers.at(-1)));}
+ if(args['tiers-out']){mkdirSync(dirname(args['tiers-out']),{recursive:true});writeFileSync(args['tiers-out'],JSON.stringify({revision:RESPONSE_FEATURE_REVISION,features:RESPONSE_FEATURES,trainedOn:train.formats,testedOn:test.formats,tiers},null,1)+'\n');}}
 // The hand-set rules (current AI at Prediction 12): options they leave out get
 // probability 0, floored at 1e-3 as in the evaluator diagnostics; and a fairer
 // version mixed with uniform, the mixing share tuned on the training decisions.
@@ -203,7 +227,7 @@ const report={revision:RESPONSE_FEATURE_REVISION,l2,iterations:fullFit.iteration
  testByTurn:turns.map(([lo,hi])=>({turns:lo===hi?String(lo):hi===255?lo+'+':lo+'-'+hi,...slice(test,where(test,test.full,i=>test.turn[i]>=lo&&test.turn[i]<=hi))})),
  testByNovelty:test.species.size?[['species seen in training, all moves seen',i=>!test.newSpecies[i]&&!test.newMove[i]],['species new to the model',i=>test.newSpecies[i]],['species seen, a move option new',i=>!test.newSpecies[i]&&test.newMove[i]]].map(([group,f])=>({group,...slice(test,where(test,test.full,f))})):[],
  newInTest:{species:[...test.species].filter(x=>!train.species.has(x)),moves:[...test.moves].filter(x=>!train.moves.has(x)).map(k=>k.slice(5))},
- learningCurve:curve,ablation,seconds:0};
+ learningCurve:curve,ablation,ladderTiers:tiers.map(t=>({...t,weights:undefined})),seconds:0};
 report.seconds=seconds();
 if(args.out){mkdirSync(dirname(args.out),{recursive:true});writeFileSync(args.out,JSON.stringify({revision:RESPONSE_FEATURE_REVISION,features:RESPONSE_FEATURES,weights:Array.from(full,v=>+v.toFixed(5)),l2,trainedOn:train.formats,trainGames:train.games,trainDecisions:train.full.length,trainPartialDecisions:train.part.length,partialLabels:!!args.partial,testedOn:test.formats,test:brief(report.models.full.test)},null,1)+'\n');}
 if(args.out&&mlp)writeFileSync(args.out.replace(/\.json$/,'')+'-mlp.json',JSON.stringify({revision:RESPONSE_FEATURE_REVISION,features:RESPONSE_FEATURES,hidden:mlp.P.H,linear:Array.from(mlp.P.v,v=>+v.toFixed(5)),W:Array.from(mlp.P.W,v=>+v.toFixed(5)),b:Array.from(mlp.P.b,v=>+v.toFixed(5)),a:Array.from(mlp.P.a,v=>+v.toFixed(5)),trainedOn:train.formats,test:brief(report.models.mlp.test)})+'\n');

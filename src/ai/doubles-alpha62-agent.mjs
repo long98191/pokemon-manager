@@ -6,6 +6,8 @@ import {targetOf,reserveCandidates,fakeOutEligible,estimatedPP,supportEffect,can
 import {effectiveItem,effectiveAbility,megaForm,speedEstimate,opponentSequenceStats,weatherForAbility} from './doubles-knowledge.mjs';
 import {alpha5Config,alpha5Weights,resolveAlpha6Tuning} from './doubles-tuning.mjs';
 import {clamp01,isLive,monHP,moveID,protection,spreadMove,attackStatChanges,simulateSequence,createSequenceMetrics} from './doubles-alpha62-sequence.mjs';
+import {responseOptions} from './doubles-response-features.mjs';
+import {fittedResponseProbabilities} from './doubles-response-model.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
 const boosting=new Set(['swordsdance','dragondance','nastyplot','calmmind','bulkup','quiverdance','agility','shellsmash']);
@@ -70,7 +72,7 @@ function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
  if(['allAdjacent','all'].includes(m.target||part.target))e.targets.push({side,slot:1-slot});
  e.flinch=m.id==='fakeout'&&fakeOutEligible(p,view.turn,last);e.invalid=m.id==='fakeout'&&!fakeOutEligible(p,view.turn,last);e.conditional=m.id==='suckerpunch';e.speedDrop=['icywind','electroweb','bulldoze'].includes(m.id);e.statChanges=attackStatChanges(m);return e;
 }
-function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Map()){
+function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Map(),fitted=null){
  return view.activeOpp.map((p,i)=>{
   if(!isLive(p))return [{kind:'pass',side:1,slot:i,weight:1}];
   const rows=[],known=!!p.sheet?.moves,prev=id(last[1][i]),locked=['choicescarf','choiceband','choicespecs'].includes(effectiveItem(p))&&prev;
@@ -85,7 +87,7 @@ function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Ma
      const e=eventFor(view,dex,1,i,{...part,targetLoc},m,c,last[1][i],sets);
      const value=m.id==='tailwind'?(view.opponent.sideConditions.Tailwind?0:.36):m.id==='trickroom'?.22:protection.has(m.id)?(protection.has(prev)?.03:.10+.25*(1-monHP(p))):['partingshot','willowisp','thunderwave','taunt','followme','ragepowder','helpinghand','wideguard'].includes(m.id)?.18:boosting.has(m.id)?.16:0;
      const partner=view.activeOpp[1-i],partnerMoves=(partner?.sheet?.moves||partner?.revealedMoves||[]).map(id),chargeWeather=executionRefined&&e.kind==='weather'&&e.weather!==view.field.weather&&(e.weather==='RainDance'?partnerMoves.includes('electroshot'):e.weather==='SunnyDay'&&partnerMoves.some(x=>['solarbeam','solarblade'].includes(x))),v=chargeWeather?Math.max(value,.10):value;
-     const factor=e.kind==='support'?Math.max(0,e.effect||0):1;if(v*factor>0)rows.push({...e,source,weight:v*factor*(.7+.6*c.anticipation)});
+     const factor=e.kind==='support'?Math.max(0,e.effect||0):1;if(v*factor>0||fitted)rows.push({...e,source,weight:Math.max(0,v*factor)*(.7+.6*c.anticipation)});
     }continue;
    }
    const initialAttacker=canMega?sequenceMega(dex,p,part,sets,1)||p:p,weather=executionRefined&&isChargingMove(m)?weatherActive((canMega&&effectiveAbility(initialAttacker)!==effectiveAbility(p)&&weatherForAbility(initialAttacker))||view.field.weather,[...view.activeOwn,...view.activeOpp.map((q,j)=>j===i?initialAttacker:q)]):canMega&&effectiveAbility(initialAttacker)==='drought'?'SunnyDay':view.field.weather;
@@ -100,6 +102,7 @@ function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Ma
     rows.push({...e,source,weight:(source==='learnset hypothesis'?.3:1)*(.02+Math.max(0,value))**2});
    }
   }
+  if(fitted)return fittedResponses({view,dex,est,c,last,sets,slot:i,rows,known,continuing,fitted});
   const attackMax=Math.max(.03,...rows.map(x=>x.weight)),seen=view.opponent.pokemon.filter(q=>q.seen).length;
   const reserves=continuing?[]:view.opponent.pokemon.filter(q=>isLive(q)&&!q.active&&!view.activeOpp.some(x=>x?.id===q.id)&&(q.seen||(known&&seen<4)));
   const threat=q=>Math.max(0,...view.activeOwn.filter(isLive).flatMap(a=>(a.moves||[]).map(n=>dex.moves.get(n)).filter(m=>m.category!=='Status').map(m=>typeMult(dex,m.type,q))));
@@ -110,6 +113,36 @@ function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Ma
   for(let j=0;j<extras.length;j++)if(!chosen.includes(extras[j])&&chosen.length>j+1)chosen[chosen.length-1-j]=extras[j];
   const selected=normalize([...new Set(chosen)],c.responseCap);return selected.length?selected:[{kind:'pass',side:1,slot:i,source:'unknown',weight:1}];
  });
+}
+// Alpha.6.5.5.2.1: the fitted Pokémon response model gives each option (a move
+// or a switch) its probability from name-free features; the hand-set values
+// above only split a move's probability between its targets. Every brought
+// reserve can switch in; one not seen yet counts with the chance it was
+// brought, a guessed move (closed sheets) with the rules' .3. The trainer's
+// predictionTendency still tilts non-attacking responses, as before.
+function fittedResponses({view,dex,est,c,last,sets,slot,rows,known,continuing,fitted}){
+ const seen=view.opponent.pokemon.filter(q=>q.seen).length,brought=Math.max(0,4-seen)/Math.max(1,6-seen);
+ const reserves=continuing?[]:view.opponent.pokemon.filter(q=>isLive(q)&&!q.active&&!view.activeOpp.some(x=>x?.id===q.id)&&(q.seen||(known&&seen<4)));
+ const options=responseOptions({view,dex,est,slot,reserves,lastAction:fitted.lastActions?.[slot]||null,moves:[...new Set(rows.map(r=>r.move))]});
+ const guessed=new Set(rows.filter(r=>r.source==='learnset hypothesis').map(r=>r.move));
+ const offsets=options.map(o=>o.kind==='switch'?(o.replacement.seen?0:Math.log(Math.max(1e-3,brought))):guessed.has(o.move)?Math.log(.3):0);
+ const probability=fittedResponseProbabilities(options,{model:fitted.model,offsets}),tilt=.7+.6*c.anticipation,out=[];
+ options.forEach((o,j)=>{const p=probability[j]*(['attack','fakeout'].includes(o.kind)?1:tilt);
+  if(o.kind==='switch'){out.push({...eventFor(view,dex,1,slot,{kind:'switch',replacement:o.replacement},null,c,last[1][slot],sets),source:o.replacement.seen?'seen reserve':'possible sheet reserve',option:o.key,weight:p});return;}
+  const mine=rows.filter(r=>r.move===o.move),total=mine.reduce((n,r)=>n+r.weight,0);
+  for(const r of mine)out.push({...r,option:o.key,weight:p*(total>0?r.weight/total:1/mine.length)});
+ });
+ const selected=normalize(out,c.responseCap);return selected.length?selected:[{kind:'pass',side:1,slot,source:'unknown',weight:1}];
+}
+// Each opposing slot's last own move and the turn it was used, for the
+// response features (Protect streaks). Falls back to the last move per slot.
+function lastOpponentActions(view,last){
+ if(!Array.isArray(view.log))return last[1].map(m=>m?{turn:(view.turn||1)-1,move:id(m)}:null);
+ const out=[null,null];let turn=0;
+ for(const line of view.log){const [,tag,who,move]=String(line).split('|');if(tag==='turn'){turn=Number(who)||turn;continue;}
+  if(!/^p[12][ab]: /.test(who||'')||who.slice(0,2)===view.perspective)continue;const i=who[2]==='b'?1:0;
+  if(['switch','drag','replace'].includes(tag))out[i]=null;else if(tag==='move'&&!String(line).includes('[from]'))out[i]={turn,move:id(move)};}
+ return out;
 }
 // Prediction oracle (benchmarks only): the opponent's submitted action as a
 // certain response per slot. Parts come from the opponent's own legal actions:
@@ -125,7 +158,7 @@ function oracleResponses(view,dex,c,last,sets,action){
 }
 // Benchmark access to the hand-set response model (Alpha.6.5.5.2 compares it
 // with the fitted Pokémon response model on replay decisions).
-export function benchmarkPredictResponses({view,dex,est,c,last,sets=[]}){return predict(view,dex,est,c,last,sets,false,new Map());}
+export function benchmarkPredictResponses({view,dex,est,c,last,sets=[],responseModel=null}){return predict(view,dex,est,c,last,sets,false,new Map(),responseModel?{model:responseModel,lastActions:lastOpponentActions(view,last)}:null);}
 export function jointScenarios(responses,c,full=false){
  const pairs=[];for(const a of responses[0])for(const b of responses[1]){if(a.kind==='switch'&&b.kind==='switch'&&a.replacement?.id===b.replacement?.id)continue;if(a.megaMon&&b.megaMon)continue;pairs.push({events:[a,b],weight:a.weight*b.weight});}
  const center=.4+.2*c.speed,count=c.t.scenarioCap,variants=count>=4&&!full?[{variant:0,tieOrder:0,w:center/2},{variant:0,tieOrder:1,w:center/2},{variant:-1,tieOrder:0,w:(1-center)/2},{variant:1,tieOrder:1,w:(1-center)/2}]:count>=2?[{variant:0,tieOrder:0,w:.5},{variant:0,tieOrder:1,w:.5}]:[{variant:0,tieOrder:0,w:1}];
@@ -209,7 +242,7 @@ function forecastScenario(s,result,board){
  }));
  return {weight:s.weight,events:s.events.map(e=>({side:e.side,slot:e.slot,kind:e.kind,move:e.move,targetLoc:e.part?.targetLoc,replacement:e.replacement?.name})),mons};
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,predictionCoverage=false}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,predictionCoverage=false,responseModel=null}){
  // The Damage Calculation ladder replaces the interim perception width and
  // tells the turn simulator what the trainer recognises.
  const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{})},weights=alpha5Weights(c);
@@ -225,7 +258,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  const speedContext=!legacySpeed&&!view.forced?(speedV42?buildV42:buildActionSpeedContext)({dex,view,sets,profile,priorModel,evidenceCache,profileRuntime:diagnostics,optimizeCompletion:v44,optimizeModifiers:benchmarkSequenceOptimization,sequenceMetrics}):null;timings.speedContextMs=mark()-t;
  if(speedContext)est.observeSpeed?.(speedContext);
  est.setPhase?.('preliminary');
- const last=observedLastMoves(view,sequenceMetrics),prepared=executionRefined?observedChargePreparations(view,sequenceMetrics):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
+ const last=observedLastMoves(view,sequenceMetrics),fitted=responseModel?{model:responseModel,lastActions:lastOpponentActions(view,observedLastMoves(view))}:null,prepared=executionRefined?observedChargePreparations(view,sequenceMetrics):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
  if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&effectiveAbility(p)!==effectiveAbility(view.activeOwn[e.slot])&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&effectiveAbility(partner.megaMon)!==effectiveAbility(view.activeOwn[partner.slot])&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});
@@ -237,12 +270,12 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  // Alpha.6.5.5.1: predict before the beam so the beam's quick score can
  // discount damage on targets likely to Protect or switch out.
  let pred=null;
- if(predictionCoverage){est.setPhase?.('prediction');pred=view.forced?[[],[]]:opponentAction?oracleResponses(view,dex,c,last,sets,opponentAction):predict(view,dex,est,c,last,sets,executionRefined,prepared);timings.predictionMs=mark()-t;t=mark();
+ if(predictionCoverage){est.setPhase?.('prediction');pred=view.forced?[[],[]]:opponentAction?oracleResponses(view,dex,c,last,sets,opponentAction):predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted);timings.predictionMs=mark()-t;t=mark();
   const avoided=pred.map(rows=>Math.min(1,rows.reduce((n,r)=>n+(r.kind==='protect'?r.weight*(r.success??1):r.kind==='switch'?.5*r.weight:0),0)));
   if(avoided.some(x=>x>0))for(const row of rows)for(const {x} of row.a.parts.map(get))for(const target of x.targets||[])row.cheap-=avoided[target.i]*(Math.min(monHP(view.activeOpp[target.i]),target.damage)+.4*(target.ko||0));
   timings.predictionMs+=mark()-t;t=mark();}
  const beam=(legacySpeed||speedV42?selectBeam:beamRefined?selectRefinedBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(c.beam,rows.length));timings.beamMs=mark()-t;t=mark();
- if(!pred){est.setPhase?.('prediction');pred=view.forced?[[],[]]:opponentAction?oracleResponses(view,dex,c,last,sets,opponentAction):predict(view,dex,est,c,last,sets,executionRefined,prepared);timings.predictionMs=mark()-t;t=mark();}
+ if(!pred){est.setPhase?.('prediction');pred=view.forced?[[],[]]:opponentAction?oracleResponses(view,dex,c,last,sets,opponentAction):predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted);timings.predictionMs=mark()-t;t=mark();}
  est.setPhase?.('setup');t=mark();
  // Coverage target rises with Prediction: the share of the response model's
  // probability the turn simulator must see (Alpha.6.5.5.1).

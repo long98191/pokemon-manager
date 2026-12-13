@@ -97,3 +97,21 @@ test('stored replays keep battle lines and drop account names and chat',()=>{
  assert.ok(!out.includes('Alice')&&!out.includes('Bob Smith'));
  assert.deepEqual(gameDecisions(stripNames(LOG)).decisions,gameDecisions(LOG).decisions);
 });
+
+test('fitted models load, give a distribution, and read Protect streaks',async()=>{
+ const {RESPONSE_MODELS,fittedResponseProbabilities}=await import('../src/ai/doubles-response-model.mjs');
+ assert.deepEqual(Object.keys(RESPONSE_MODELS),['linear','neural']);
+ const r=gameDecisions(LOG),options=d=>d.x.map((x,j)=>({x:Float64Array.from(x),key:d.keys[j]}));
+ const floette=turn=>r.decisions.find(d=>d.turn===turn&&d.side==='p1'&&d.species==='floetteeternal');
+ for(const model of ['linear','neural']){
+  const p1=fittedResponseProbabilities(options(floette(1)),{model}),p2=fittedResponseProbabilities(options(floette(2)),{model});
+  assert.ok(Math.abs(p1.reduce((a,b)=>a+b,0)-1)<1e-12);
+  // Floette Protected on turn 1: a second Protect on turn 2 is much less likely.
+  const protect=(d,p)=>p[d.keys.indexOf('move:protect')];
+  assert.ok(protect(floette(2),p2)<protect(floette(1),p1)/2,model);
+ }
+ // An unseen reserve that may not have been brought counts with its chance.
+ const d=floette(1),j=d.keys.findIndex(k=>k.startsWith('switch:')),offsets=d.keys.map((k,i)=>i===j?Math.log(.5):0);
+ const plain=fittedResponseProbabilities(options(d)),offset=fittedResponseProbabilities(options(d),{offsets});
+ assert.ok(offset[j]<plain[j]);
+});

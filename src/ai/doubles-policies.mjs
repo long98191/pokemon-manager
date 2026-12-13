@@ -36,7 +36,10 @@
 //              predictionCoverage simulates opponent response pairs until
 //              they cover a Prediction-dependent share of the response
 //              model, and discounts the beam's quick score on targets likely
-//              to Protect or switch (Alpha.6.5.5.1).
+//              to Protect or switch (Alpha.6.5.5.1). responseModel names the
+//              fitted Pokémon response model ('linear' | 'neural', in
+//              doubles-response-model.mjs) that predicts opponent responses
+//              instead of the hand-set rules (Alpha.6.5.5.2.1).
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -57,7 +60,10 @@ const alpha62 = (name, role, summary, options = {}, preview = 'opponent-aware') 
 
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
-    'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios.',
+    'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, opponent responses from the response model fitted on replays.',
+    {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'linear'}),
+  alpha62('attributes-rules-prediction', 'baseline',
+    'Previous primary (Alpha 6.5.5.1): coverage-based opponent scenarios with hand-set opponent response rules.',
     {buildPosterior: true, damageLadder: true, predictionCoverage: true}),
   alpha62('attributes-fixed-scenarios', 'baseline',
     'Previous primary (Alpha 6.5.5.0): fixed split of the scenario budget between opponent responses and Speed hypotheses, top-pair bonus, prediction-blind beam.',

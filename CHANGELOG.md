@@ -1,5 +1,33 @@
 # Changelog
 
+### Alpha.6.5.5.2.1 (fitted response model in the AI)
+- The primary `attributes` policy now predicts opposing responses with the fitted Pokémon response model (`responseModel: 'linear'`, `src/ai/doubles-response-model.mjs`):
+  - For each opposing Pokémon it builds the same name-free features as the replay pipeline, from the trainer's own view and damage estimator, and gives every option (a move or a switch) its probability. The hand-set rules now only split a move's probability between its targets.
+  - Every brought reserve can switch in. One not seen yet counts with the chance it was brought, (4 − seen) / (6 − seen). Guessed moves (closed sheets) keep the rules' .3. Protect streaks read the turn of each slot's last move from the log.
+  - predictionTendency still tilts non-attacking responses (×.7 to ×1.3). Prediction still sets how many responses per Pokémon are kept (2 to 6) and the coverage target (80% to 95%).
+  - The neural model is available as `responseModel: 'neural'`.
+- New baseline `attributes-rules-prediction`: the 6.5.5.1 primary, with the hand-set rules. Prediction cycles now use it as the control (CLAUDE.md).
+- `fit:response-model --tiers` fits candidate Prediction ladder tiers, each on only the feature groups that tier knows (`RESPONSE_FEATURE_GROUPS`: damage, threat, history, speed, condition).
+- Diagnostics (DC 12, BK 12, open sheets, no choice noise, against the 6.5.5.1 AI at Prediction 12, 144 games per column, seed 2027):
+
+  | | 6.5.5.1 AI, P12 | New P1 | New P12 | New P20 | Prediction oracle |
+  |---|---|---|---|---|---|
+  | Opponent prediction log loss | 1.461 | 2.220 | **1.294** | 1.150 | 0 |
+  | Top-1 | 50.9% | 51.8% | 51.2% | 53.2% | 100% |
+  | Real choice given 0% | 6.2% | 26.5% | 4.8% | 1.1% | 0% |
+  | Protect forecast / realised (ECE) | 7.4% / 16.6% (.103) | 13.0% / 16.0% (.090) | **14.2% / 16.4% (.029)** | 13.4% / 17.1% (.037) | |
+  | Switch forecast / realised | 6.4% / 6.2% | 0.5% / 6.0% | 1.9% / 6.0% | 4.5% / 5.4% | |
+  | Real response pair reached the simulation | 70.7% | 49.9% | **84.4%** | 90.8% | 99.6% |
+  | Opposing KO forecast / realised (ECE) | 41.0% / 22.5% (.198) | 36.8% / 20.1% (.178) | 37.1% / 22.7% (.154) | 36.8% / 22.5% (.154) | 34.6% / 32.1% (.039) |
+  | Win rate against the 6.5.5.1 AI | 50.0% | 45.8% | 54.2% | 54.2% | 87.5% |
+  | Decision time mean / p95 | 102 / 242 ms | 88 / 215 ms | 106 / 259 ms | 117 / 279 ms | 67 / 166 ms |
+
+  432 more P12 games on three new seeds: 50.0%, 46.5%, 52.1%. Pooled over 576 games, P12 wins 50.7% (95% CI 46.6–54.8%).
+- What this shows:
+  - The model predicts the opponent better in battle: Protect is now forecast at about its real rate, the real response pair reaches the simulation 84% of the time instead of 71%, and the KO over-forecast shrinks (41% to 37% against 23% realised).
+  - It does not win more yet. The benchmark opponent is the AI, not a human, so the model's human habits only partly apply (the AI switches 6% of the time; humans 15%). Knowing the exact response is worth a lot (the oracle wins 87.5%), but a better probability over responses does not yet change choices.
+  - Switches are under-forecast (1.9% against 6%) because the count cap on kept responses cuts low-probability options. The Prediction ladder (6.5.5.3) should cap by probability share instead.
+
 ### Alpha.6.5.5.2 (Pokémon response model, trained on replays)
 - New name-free response features (`src/ai/doubles-response-features.mjs`, revision `response-features-2`). For each option an opposing Pokémon has (its legal sheet moves, and switches), they describe:
   - What the move does, in 14 kinds: attack, Protect, redirection, Fake Out, speed control, setup, pivot, heal, Helping Hand, Wide/Quick Guard, field, disruption, status, switch.
