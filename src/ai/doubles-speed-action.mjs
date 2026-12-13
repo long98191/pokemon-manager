@@ -168,11 +168,27 @@ export function buildActionSpeedContext({dex,view,sets,profile,priorModel,eviden
  const speedDomains=(result?.domains||[]).filter(d=>d?.id?.startsWith(enemy+':')).map(d=>({identity:d.id.slice(enemy.length+1),registeredSpecies:d.registeredSpecies,candidates:d.candidates}));
  return {revision:ACTION_SPEED_REVISION,config,mode,speedDomains,comparisons:result?.comparisons||[],recognized:result?.recognized||[],contradictions:result?.contradictions||[],applicationErrors:result?.applicationErrors||[],hypotheses,speed,fallbacks,rawMoment,runtime,constructionMs:performance.now()-start};
 }
-export function actionSpeedScenarios(responses,c,ctx){
+// Coverage scenario budget (Alpha.6.5.5.1). Opponent response pairs are kept
+// in order of probability until they cover `target` of the model's mass or the
+// budget runs out, at their own weights (no top-pair bonus, no forced
+// alternative). Every kept pair gets one Speed hypothesis; the rest of the
+// budget buys more hypotheses for the likeliest pairs, up to what the Speed
+// context offers.
+export function coverageSpeedScenarios(pairs,ctx,{target,budget,desired=4}){
+ const ranked=[...pairs].sort((a,b)=>b.weight-a.weight),total=ranked.reduce((n,r)=>n+r.weight,0),chosen=[];let mass=0;
+ for(const p of ranked){if(chosen.length>=budget)break;chosen.push(p);mass+=p.weight;if(total>0&&mass>=target*total-1e-12)break;}
+ const rs=normalize(chosen.length?chosen:[{events:[],weight:1}]),available=Math.max(1,ctx.hypotheses(desired).length),counts=rs.map(()=>1);
+ let left=Math.max(0,budget-rs.length);for(let i=0;i<rs.length&&left>0;i++){const add=Math.min(available-1,left);counts[i]+=add;left-=add;}
+ const out=[];for(const [i,r] of rs.entries())for(const h of ctx.hypotheses(counts[i]))out.push({events:r.events,weight:r.weight*h.weight,hypothesis:h,tieOrder:h.tieOrder,pair:i});
+ ctx.coverage={target,mass:total>0?mass/total:1,pairs:rs.length,candidates:ranked.length,scenarios:out.length};
+ return {rs,out};
+}
+export function actionSpeedScenarios(responses,c,ctx,{coverage=null}={}){
  const started=performance.now(),pairs=[];for(const a of responses[0])for(const b of responses[1]){
   if(a.kind==='switch'&&b.kind==='switch'&&a.replacement?.id===b.replacement?.id||a.megaMon&&b.megaMon)continue;
   pairs.push({events:[a,b],weight:a.weight*b.weight});
  }
+ if(coverage){const {rs,out}=coverageSpeedScenarios(pairs,ctx,coverage);return finishScenarios(out,rs,ctx,started);}
  const cap=c.t.scenarioCap,desired=cap>=4?4:cap>=2?2:1,actual=Math.max(1,ctx.hypotheses(desired).length),n=Math.max(1,Math.floor(cap/actual));
  const ranked=pairs.sort((a,b)=>b.weight-a.weight),chosen=ranked.slice(0,n);
  if(n>1){const alt=ranked.find(x=>x.events.some(e=>e.kind==='switch'||e.kind==='tailwind'||e.move==='fakeout'));if(alt&&!chosen.includes(alt))chosen[chosen.length-1]=alt;}
@@ -182,6 +198,9 @@ export function actionSpeedScenarios(responses,c,ctx){
   const hs=ctx.hypotheses(limit),weight=r.weight*c.t.predictionConfidence+(i===0?1-c.t.predictionConfidence:0);
   for(const h of hs)out.push({events:r.events,weight:weight*h.weight,hypothesis:h,tieOrder:h.tieOrder,pair:i});
  }
+ return finishScenarios(out,rs,ctx,started);
+}
+function finishScenarios(out,rs,ctx,started){
  const final=normalize(out);
  if(ctx.rawMoment&&final.length&&final.every(s=>s.hypothesis.vector)){
   const n=ctx.comparisons.length,m=orderMoment(final.map(s=>({...s.hypothesis,weight:s.weight})),ctx.rawMoment.length);

@@ -1,5 +1,32 @@
 # Changelog
 
+### Alpha.6.5.5.1 (coverage scenario budget)
+- The production `attributes` AI now chooses which opponent responses to simulate by coverage (`predictionCoverage` policy option):
+  - It keeps opponent response pairs in order of probability until they cover a share of the response model's probability. The share rises with Prediction: 80% at P1, about 88% at P12, 95% at P20 (`coverageFloor`, `coverageCeiling`).
+  - The budget is 12 scenarios (`coverageScenarioCap`). Every kept pair gets one Speed hypothesis, and the spare budget buys more hypotheses for the likeliest pairs.
+  - The constant 28% bonus to the top pair (`predictionConfidence`) and the forced switch/Tailwind/Fake Out alternative no longer apply here. Pairs keep their own weights.
+  - Before, a fixed split gave about 2.3 pairs and up to 4 Speed hypotheses each.
+- Prediction now runs before the beam. The beam's quick score discounts damage on each target by its chance to Protect (times Protect's success chance) plus half its chance to switch out.
+- New baseline `attributes-fixed-scenarios`: the 6.5.5.0 primary, kept for comparison. Older baselines are unchanged. The prediction oracle uses the coverage budget too.
+- `benchmark:evaluator-diagnostics` reports decision times for the test and control players, and takes `--scenario-budget` to override `coverageScenarioCap`.
+- Diagnostics (DC 12, BK 12, open sheets, no choice noise, new AI against the 6.5.5.0 AI at Prediction 12, 144 games per row, rosters in both roles and on both sides):
+
+  | | P1 | P12 | P20 | P12 (6.5.5.0) |
+  |---|---|---|---|---|
+  | Response pairs simulated | 1.8 | 6.1 | 9.4 | 2.3 |
+  | Model probability simulated | 0.91 | 0.91 | 0.88 | 0.49 |
+  | Real pair reached the simulation | 37% | 67% | 82% | 37% |
+  | Opposing KO forecast / realised (ECE) | 43% / 22% (.22) | 42% / 24% (.20) | 42% / 24% (.20) | 44% / 21% (.26) |
+  | Win rate vs 6.5.5.0 at P12 | 54% | **62.5%** | 58% | 50% |
+  | Decision time mean / p95 (control in the same games) | 83 / 201 ms (87 / 208) | 101 / 237 ms (76 / 180) | 116 / 269 ms (85 / 195) | |
+
+  With a budget of 8 instead of 12, P12 also wins 62.5% (144 games) at 97 / 226 ms (control 86 / 210).
+- Win-rate ladder (`benchmark:attributes --attribute prediction`, new AI on both sides, 420 paired games per rating): P1 51.4%, P4 51.9%, P8 51.7%, P16 48.3%, P20 50.7% against P12. P20 minus P1 is −0.7 points (95% CI −7.6 to +6.2). Prediction now changes play: 154 of 420 P20 games differ from the P12 mirror, against 16 before. But it does not change results yet.
+- What this shows:
+  - Simulating the opponent's likely responses is worth about 12 points of win rate at every rating.
+  - Prediction still has no slope, because the response model itself barely improves with rating. Top-1 accuracy is about 50% from P1 to P20, and Protect is still forecast at 8% against 18% realised. Most of the remaining KO over-forecast is KOs forecast on targets that Protected (about 210 per 290 Protects, about 40 fainted) or switched (about 80, none fainted).
+  - That is the job of 6.5.5.2 (fitted response model) and 6.5.5.3 (Prediction ladder).
+
 ### Alpha.6.5.5.0 (Prediction measurement)
 - No change to the production `attributes` AI. Decisions with these changes match develop: the new code only runs for the new oracle policy or in benchmarks.
 - New oracle policy `attributes-predict-oracle` (`PREDICTION_BENCHMARK_ORACLE`): the primary AI told the opponent's submitted action each turn, as a certain response per slot. It is the ceiling for opponent prediction. The session waits for the opponent's move-phase choice before the oracle decides (outside its decision time). It refuses two oracles in one battle and counts a wait that times out as `oracleMisses`.

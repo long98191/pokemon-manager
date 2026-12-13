@@ -80,3 +80,24 @@ test('compact modifier signature distinguishes relevant state and ignores histor
  for(const patch of [{field:{weather:'RainDance',conditions:{}}},{field:{conditions:{'Electric Terrain':1}}},{field:{conditions:{'Magic Room':1}}},{conditions:{Tailwind:1}},{board:[{pokemon:p,side:'own'}]}])assert.notEqual(key({...args,...patch}),base);
  const clone={...args,pokemon:{...p,moveUses:{tackle:5}}};assert.deepEqual(speedModifierContext(clone),speedModifierContext(args));
 });
+
+test('coverage scenarios keep pairs until the target mass and spend the rest on Speed hypotheses (Alpha.6.5.5.1)',async()=>{
+ const {coverageSpeedScenarios}=await import('../src/ai/doubles-speed-action.mjs');
+ const ctx={hypotheses:k=>Array.from({length:Math.min(k,3)},(_,i)=>({weight:1/Math.min(k,3),tieOrder:i%2,id:i}))};
+ const pair=(w,name)=>({events:[{kind:'attack',move:name},{kind:'pass'}],weight:w});
+ const pairs=[pair(.1,'d'),pair(.5,'a'),pair(.25,'b'),pair(.15,'c')];
+ // 80% target: a (.5) + b (.25) = .75 < .8, so c joins: three pairs.
+ let {rs,out}=coverageSpeedScenarios(pairs,ctx,{target:.8,budget:12});
+ assert.deepEqual(rs.map(r=>r.events[0].move),['a','b','c']);
+ assert.ok(Math.abs(ctx.coverage.mass-.9)<1e-12);
+ // Budget 12: one hypothesis each, the remaining nine fill the likeliest pairs up to the three available.
+ assert.deepEqual(rs.map((_,i)=>out.filter(s=>s.pair===i).length),[3,3,3]);
+ assert.ok(Math.abs(out.reduce((n,s)=>n+s.weight,0)-1)<1e-12,'weights are the renormalised pair weights, no top-pair bonus');
+ assert.ok(Math.abs(out.filter(s=>s.pair===0).reduce((n,s)=>n+s.weight,0)-.5/.9)<1e-12);
+ // A tight budget caps the pairs and leaves one hypothesis each.
+ ({rs,out}=coverageSpeedScenarios(pairs,ctx,{target:.99,budget:2}));
+ assert.equal(rs.length,2);assert.equal(out.length,2);
+ // Budget 4 with two pairs: the top pair gets the spare hypotheses first.
+ ({rs,out}=coverageSpeedScenarios(pairs,ctx,{target:.7,budget:4}));
+ assert.deepEqual(rs.map((_,i)=>out.filter(s=>s.pair===i).length),[3,1]);
+});

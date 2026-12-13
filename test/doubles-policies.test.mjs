@@ -9,10 +9,11 @@ import {championsPreset} from '../src/teams/champions-presets.mjs';
 // Pinned behaviour of every policy. Changing a row changes what a policy does
 // in battles and benchmarks, so it should be a deliberate, reviewed edit.
 const PINNED={
-  'attributes':               ['primary','alpha62','opponent-aware','alpha6',true,{buildPosterior:true,damageLadder:true}],
+  'attributes':               ['primary','alpha62','opponent-aware','alpha6',true,{buildPosterior:true,damageLadder:true,predictionCoverage:true}],
+  'attributes-fixed-scenarios':['baseline','alpha62','opponent-aware','alpha6',true,{buildPosterior:true,damageLadder:true}],
   'attributes-build-point':   ['baseline','alpha62','opponent-aware','alpha6',true,{}],
   'attributes-build-oracle':  ['oracle','alpha62','opponent-aware','alpha6','full',{}],
-  'attributes-predict-oracle':['oracle','alpha62','opponent-aware','alpha6',true,{buildPosterior:true,damageLadder:true,predictionOracle:true}],
+  'attributes-predict-oracle':['oracle','alpha62','opponent-aware','alpha6',true,{buildPosterior:true,damageLadder:true,predictionCoverage:true,predictionOracle:true}],
   'attributes-damage-legacy': ['baseline','alpha62','opponent-aware','alpha6',true,{legacyDamage:true}],
   'attributes-speed-legacy':  ['baseline','alpha62','opponent-aware','alpha6',true,{legacyDamage:true,legacySpeed:true}],
   'attributes-speed-v42':     ['baseline','alpha62','opponent-aware','alpha6',true,{legacyDamage:true,speedV42:true}],
@@ -44,17 +45,17 @@ test('exactly one primary policy, and it is the default',()=>{
   const primaries=DOUBLES_POLICIES.filter(n=>doublesPolicy(n).role==='primary');
   assert.deepEqual(primaries,[PRIMARY_DOUBLES_POLICY]);
   assert.ok(!DOUBLES_BASELINE_POLICIES.includes(PRIMARY_DOUBLES_POLICY));
-  assert.equal(DOUBLES_BASELINE_POLICIES.length,12);
+  assert.equal(DOUBLES_BASELINE_POLICIES.length,13);
 });
 
 test('derived session behaviour matches the former inline lists',()=>{
-  const tuned=['attributes','attributes-build-point','attributes-build-oracle','attributes-predict-oracle','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam','attributes-v61','attributes-v5','attributes-preview-legacy','attributes-own-only'];
-  const previewRng=['attributes','attributes-build-point','attributes-build-oracle','attributes-predict-oracle','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam','attributes-own-only'];
+  const tuned=['attributes','attributes-fixed-scenarios','attributes-build-point','attributes-build-oracle','attributes-predict-oracle','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam','attributes-v61','attributes-v5','attributes-preview-legacy','attributes-own-only'];
+  const previewRng=['attributes','attributes-fixed-scenarios','attributes-build-point','attributes-build-oracle','attributes-predict-oracle','attributes-damage-legacy','attributes-speed-legacy','attributes-speed-v42','attributes-speed-v43','attributes-v44-execution','attributes-v44-beam','attributes-own-only'];
   assert.deepEqual(DOUBLES_POLICIES.filter(n=>tracksHistory(doublesPolicy(n))).sort(),tuned.sort());
   assert.deepEqual(DOUBLES_POLICIES.filter(n=>usesPreviewRng(doublesPolicy(n))).sort(),previewRng.sort());
   assert.deepEqual(DOUBLES_POLICIES.filter(n=>!doublesPolicy(n).teamSheet),['attributes-v5']);
   assert.deepEqual(DOUBLES_POLICIES.filter(n=>doublesPolicy(n).teamSheet==='full'),['attributes-build-oracle']);
-  assert.deepEqual(DOUBLES_POLICIES.filter(n=>doublesPolicy(n).options.buildPosterior),['attributes','attributes-predict-oracle']);
+  assert.deepEqual(DOUBLES_POLICIES.filter(n=>doublesPolicy(n).options.buildPosterior),['attributes','attributes-fixed-scenarios','attributes-predict-oracle']);
 });
 
 test('unknown policies are rejected everywhere',async()=>{
