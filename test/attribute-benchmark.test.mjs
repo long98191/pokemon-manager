@@ -12,3 +12,24 @@ test('seed-block inference uses paired units and handles unestimable strata',()=
 
 test('observed switch entry damage counts HP losses and censors later pivot entries',()=>{const q=observedActions(['|turn|1','|switch|p2a: B|B|90/100','|-damage|p2a: B|60/100','|-heal|p2a: B|80/100','|move|p1a: A|Tackle|p2a: B','|-damage|p2a: B|0 fnt','|faint|p2a: B','|switch|p2a: C|C|100/100','|turn|2']);assert.equal(q.sides.p2.switchEntries.length,1);assert.ok(Math.abs(q.sides.p2.switchEntries[0].damage-1.1)<1e-9);assert.equal(q.sides.p2.switchEntries[0].ko,true);});
 test('frozen summary compares the same state to its neutral rating',()=>{const o=parseAttributeArgs(['--attribute','prediction','--ratings','1,20']);const r=(rating,actionId)=>({rating,actionId,deterministicBest:actionId,referenceRegret:.1,metrics:{retained:12}});const out=summarizeFrozen([{cases:[{attribute:'prediction',ratings:[r(1,'a'),r(12,'b'),r(20,'b')]}]}],o)[0];assert.equal(out.states,1);assert.equal(out.ratings[0].actionChangeRate,1);assert.equal(out.ratings[2].actionChangeRate,0);});
+test('early stopping: option, round order and the interval rule', async () => {
+  const {parseAttributeArgs, seedRounds, roundOrder, stoppingCheck, experimentSchedule, baseSchedule} = await import('../scripts/attribute-benchmark-core.mjs');
+  assert.equal(parseAttributeArgs(['--stop-ci', '0.05'])['stop-ci'], 0.05);
+  assert.equal(parseAttributeArgs([])['stop-ci'], undefined);
+  for (const bad of ['0', '0.6', 'x', '-0.1', '1e-2']) assert.throws(() => parseAttributeArgs(['--stop-ci', bad]), /stop-ci/);
+  const o = parseAttributeArgs(['--attribute', 'prediction', '--ratings', '1,20', '--seeds-per-pair', '3']);
+  const blocks = experimentSchedule(o, baseSchedule(o).map(b => ({...b, picks: {}})));
+  assert.deepEqual(seedRounds(blocks), [0, 1, 2]);
+  const ordered = roundOrder(blocks);
+  assert.equal(ordered.length, blocks.length);
+  assert.ok(ordered.every((b, i) => i === 0 || ordered[i - 1].index <= b.index), 'seed rounds are played in order');
+  assert.deepEqual(ordered.filter(b => b.index === 0).map(b => b.id), blocks.filter(b => b.index === 0).map(b => b.id), 'schedule order within a round');
+  // Every test game won except one per pair: narrow enough at 0.2, not at 0.01.
+  const played = blocks.filter(b => b.index <= 1).map(b => ({...b, records: b.games.map((g, k) => ({winner: b.index === 1 && k === 0 ? 'control' : 'test'}))}));
+  const check = stoppingCheck(played, o, .2);
+  assert.deepEqual(Object.keys(check.halfWidths).sort(), ['prediction-1', 'prediction-20']);
+  assert.ok(check.stop);
+  assert.equal(stoppingCheck(played, o, .01).stop, false);
+  // One block per pair has no variance estimate, so it never stops.
+  assert.equal(stoppingCheck(played.filter(b => b.index === 0), o, .5).stop, false);
+});

@@ -7,7 +7,7 @@ export const ATTRIBUTE_BENCHMARK_REVISION='independent-attributes-2';
 export const BATTLE_ATTRIBUTES=Object.freeze(BATTLING_ATTRIBUTES.filter(k=>k!=='teamSelection'));
 export const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 export function parseAttributeArgs(args){
- const o={group:'battling','seeds-per-pair':10,seed:2027,workers:'auto','frozen-per-pair':2},seen=new Set(),keys=new Set(['group','attribute','ratings','seeds-per-pair','seed','workers','frozen-per-pair','out','sheet']);
+ const o={group:'battling','seeds-per-pair':10,seed:2027,workers:'auto','frozen-per-pair':2},seen=new Set(),keys=new Set(['group','attribute','ratings','seeds-per-pair','seed','workers','frozen-per-pair','out','sheet','stop-ci']);
  for(let i=0;i<args.length;i++){const k=args[i].slice(2);if(!args[i].startsWith('--')||seen.has(k))throw Error('Unknown or duplicate option '+args[i]);seen.add(k);
   if(['resume','validate-only'].includes(k)){o[k]=true;continue;}if(!keys.has(k))throw Error('Unknown option --'+k);const v=args[++i];if(!v||v.startsWith('--'))throw Error('Missing --'+k);o[k]=v;}
  if(!['battling','personality'].includes(o.group))throw Error('Invalid group');
@@ -17,6 +17,7 @@ export function parseAttributeArgs(args){
  o.ratings=o.ratings===undefined?(o.group==='battling'?[1,5,10,15,20]:[1,10,20]):String(o.ratings).split(',').map(x=>/^\d+$/.test(x)?Number(x):NaN);
  if(!o.ratings.length||new Set(o.ratings).size!==o.ratings.length||o.ratings.some(n=>!Number.isInteger(n)||n<1||n>20))throw Error('Invalid ratings');
  o.ratings.sort((a,b)=>a-b);for(const [k,min,max] of [['seeds-per-pair',1,5000],['seed',0,4294967295],['frozen-per-pair',0,100]]){if(!/^\d+$/.test(String(o[k]))||+o[k]<min||+o[k]>max)throw Error('Invalid --'+k);o[k]=+o[k];}o.workers=parseWorkers(o.workers,32);
+ if(o['stop-ci']!==undefined){const x=/^(?:0?\.\d+|0|1)$/.test(String(o['stop-ci']))?Number(o['stop-ci']):NaN;if(!(x>0&&x<=.5))throw Error('Invalid --stop-ci (a 95% half-width in win-rate points, 0 < x <= 0.5)');o['stop-ci']=x;}
  o.sheet??='open';if(!['open','closed','full'].includes(o.sheet))throw Error('Invalid sheet');
  o.out??=o.group==='battling'?'reports/alpha652-attributes.json':'reports/alpha652-personality.json';
  return o;
@@ -102,6 +103,23 @@ function aggregateBehavior(sides){
  const sums={},features={},moves={};for(const s of sides){for(const [k,v] of Object.entries(s.behavior)){if(typeof v==='number')sums[k]=(sums[k]||0)+v;}for(const [k,v] of Object.entries(s.behavior.featureSums))features[k]=(features[k]||0)+v;for(const [k,v] of Object.entries(s.behavior.executedMoves))moves[k]=(moves[k]||0)+v;}
  const ratio=(a,b)=>sums[b]?sums[a]/sums[b]:null;
  return {games:sides.length,counts:sums,executedMoves:moves,meanFeatures:Object.fromEntries(Object.entries(features).map(([k,v])=>[k,v/sums.featureDecisions])),rates:{switchPerEligibleSlot:ratio('voluntarySwitches','eligibleSwitchSlots'),setupPerMoveSlot:ratio('setupChoices','moveSlots'),supportPerMoveSlot:ratio('supportChoices','moveSlots'),protectPerMoveSlot:ratio('protectChoices','moveSlots'),offensePerMoveSlot:ratio('offensiveChoices','moveSlots'),noiseChanged:ratio('noiseChanged','decisions'),responseRecall:ratio('responseHits','predictionSlots'),meanActualActionMass:ratio('actualActionProbabilitySum','predictionSlots'),predictionBrier:ratio('predictionBrierSum','predictionSlots'),switchEntryMeanDamage:ratio('switchEntryDamage','observedSwitchEntries'),switchEntryKORate:ratio('switchEntryKOs','observedSwitchEntries'),jointRecall:ratio('jointHits','jointObserved'),meanActualJointMass:ratio('jointProbabilitySum','jointObserved')},decisionMs:stats(sides.flatMap(s=>s.metrics.decisionTimes||[])),meanRetained:mean(sides.map(s=>s.metrics.retained/Math.max(1,s.metrics.decisions))),meanScenarios:mean(sides.map(s=>s.metrics.scenarios/Math.max(1,s.metrics.decisions)))};
+}
+// Early stopping (--stop-ci): the ladder is played one seed round at a time
+// (every cell and roster pair at seed index 0, then 1, ...). After each
+// complete round from the second on, it stops once every rated cell's 95%
+// win-rate interval (the stratified seed-block CI the report uses) has a
+// half-width of at most the target. The rule looks at interval width only,
+// never at the estimate, and it is checked on whole rounds in schedule order,
+// so the stopping point does not depend on the worker count.
+export function seedRounds(blocks){return [...new Set(blocks.map(b=>b.index))].sort((a,b)=>a-b);}
+export function roundOrder(blocks){return blocks.map((b,i)=>[b,i]).sort((x,y)=>x[0].index-y[0].index||x[1]-y[1]).map(x=>x[0]);}
+export function stoppingCheck(blocks,o,target){
+ const halfWidths={};
+ for(const e of experiments(o)){if(e.id==='neutral')continue;
+  const values=blocks.filter(b=>b.experiment.id===e.id).map(b=>({pair:b.a+'-'+b.b,value:mean(b.records.map(point))-.5}));
+  const se=blockInference(values,0,0)?.standardError;halfWidths[e.id]=Number.isFinite(se)?1.96*se:null;}
+ const widths=Object.values(halfWidths);
+ return {halfWidths,stop:widths.length>0&&widths.every(w=>w!==null&&w<=target)};
 }
 export function summarizeAttributes(blocks,o,teams){
  const cells=experiments(o),groups=new Map(cells.map(e=>[e.id,[]]));for(const b of blocks)groups.get(b.experiment.id).push(b);
