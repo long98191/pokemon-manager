@@ -60,10 +60,20 @@ export const RESPONSE_CONTINUOUS=Object.freeze([
  'pivot.threat','disrupt.turn1','status.turn1',
 ]);
 export const RESPONSE_FEATURES=Object.freeze([...RESPONSE_KINDS.map(k=>'kind.'+k),...RESPONSE_CONTINUOUS]);
+// What each situational feature is about, for ablations and the Prediction
+// ladder: what a move would do, who is in danger, turn and history, speed
+// order, and HP and boosts. kind.* features are the base rates of each kind.
+export const RESPONSE_FEATURE_GROUPS=Object.freeze({
+ damage:Object.freeze(['attack.damage','attack.ko','attack.best','attack.gap','attack.spread','attack.allyHit','attack.inaccuracy','attack.selfDrop','attack.selfKO','attack.pivot','helping.partnerDamage']),
+ threat:Object.freeze(['attack.threat','protect.threat','protect.partnerThreat','protect.canKO','switch.threat','switch.canKO','switch.matchup','redirect.partnerThreat','redirect.threat','setup.threat','pivot.threat']),
+ history:Object.freeze(['attack.repeat','attack.firstTurnOnly','protect.consecutive','protect.turn1','protect.lateGame','fakeout.eligible','fakeout.ineligible','switch.lastTwo','speed.active','speed.turn1','speed.opposingActive','setup.turn1','field.active','disrupt.turn1','status.turn1']),
+ speed:Object.freeze(['attack.priority','attack.speedDrop','attack.slower','protect.slower','speed.slower']),
+ condition:Object.freeze(['attack.lowHP','protect.lowHP','switch.lowHP','switch.replacementHP','switch.boosts','setup.boosts','heal.missing']),
+});
 const INDEX=new Map(RESPONSE_FEATURES.map((k,i)=>[k,i]));
 
 const typeMult=(dex,t,q)=>(q?.types||dex.species.get(q?.species||'').types||[]).reduce((n,x)=>n*(dex.getImmunity(t,x)?2**dex.getEffectiveness(t,x):0),1);
-const attacks=(dex,p)=>(p?.sheet?.moves||p?.revealedMoves||[]).map(x=>dex.moves.get(x)).filter(m=>m.exists&&m.category!=='Status');
+const attacks=(dex,p)=>(p?.sheet?.moves||p?.moves||p?.revealedMoves||[]).map(x=>dex.moves.get(x)).filter(m=>m.exists&&m.category!=='Status');
 const boostMult=s=>s>=0?(2+s)/2:2/(2-s);
 
 // Probability that `target` is KO'd this turn by any of `attackers`, each
@@ -80,9 +90,11 @@ function speedOf(dex,p,conditions,trickRoom){
 
 // Options and features for view.activeOpp[slot]. `reserves` are the actor's
 // Pokémon that may switch in (live, not active); `lastAction` describes its
-// previous action ({turn, move}) when known.
-export function responseOptions({view,dex,est,slot,reserves=[],lastAction=null}){
+// previous action ({turn, move}) when known. `moves` overrides the candidate
+// moves (default: the open sheet, else the revealed moves).
+export function responseOptions({view,dex,est,slot,reserves=[],lastAction=null,moves=null}){
  const p=view.activeOpp[slot];if(!isLive(p))return [];
+ const candidates=moves||p.sheet?.moves||p.revealedMoves||[];
  const partner=view.activeOpp[1-slot],foes=view.activeOwn,turn=view.turn||1,hp=monHP(p);
  const trickRoom=!!(view.field?.conditions?.['Trick Room']||view.field?.conditions?.TrickRoom);
  const selfThreat=threat(dex,est,foes,p,false),partnerThreat=isLive(partner)?threat(dex,est,foes,partner,false):0;
@@ -97,11 +109,11 @@ export function responseOptions({view,dex,est,slot,reserves=[],lastAction=null})
  const out=[],remaining=(view.opponent?.pokemon||[]).filter(q=>!q.fainted&&q.hp!==0).length;
  // Damage of each attack, so an attack can be compared with the actor's best one.
  const attackRows=new Map();
- for(const name of p.sheet?.moves||[]){const m=dex.moves.get(name);if(!m.exists||m.category==='Status')continue;const spread=['allAdjacentFoes','allAdjacent'].includes(m.target),targets=liveFoes.map(q=>{try{const d=est.damage(p,q,m,true,false);return {damage:Math.min(monHP(q),d.damage||0),ko:d.ko||0};}catch{return {damage:0,ko:0};}});
+ for(const name of candidates){const m=dex.moves.get(name);if(!m.exists||m.category==='Status')continue;const spread=['allAdjacentFoes','allAdjacent'].includes(m.target),targets=liveFoes.map(q=>{try{const d=est.damage(p,q,m,true,false);return {damage:Math.min(monHP(q),d.damage||0),ko:d.ko||0};}catch{return {damage:0,ko:0};}});
   attackRows.set(m.id,{spread,damage:spread?targets.reduce((n,t)=>n+t.damage,0):Math.max(0,...targets.map(t=>t.damage)),ko:spread?targets.reduce((n,t)=>n+t.ko,0):Math.max(0,...targets.map(t=>t.ko))});}
  const value=r=>r.damage+.5*r.ko,bestValue=Math.max(0,...[...attackRows.values()].map(value)),canKO=Math.max(0,...[...attackRows.values()].map(r=>Math.min(1,r.ko)));
  const vector=(kind,values)=>{const x=new Float64Array(RESPONSE_FEATURES.length);x[INDEX.get('kind.'+kind)]=1;for(const [k,v] of Object.entries(values))if(v)x[INDEX.get(k)]=v;return x;};
- for(const name of p.sheet?.moves||[]){
+ for(const name of candidates){
   const m=dex.moves.get(name);if(!m.exists)continue;
   if(lockedTo&&m.id!==lockedTo)continue;if(noStatus&&m.category==='Status')continue;
   const kind=moveKind(m),v={};
