@@ -23,6 +23,6 @@
 
 ## Benchmark speed
 
-- Game-playing benchmarks run on worker threads, one per core by default (`scripts/parallel-games.mjs`); results do not depend on the worker count. `benchmark:attributes`, `benchmark:preview-competition` and `benchmark:evaluator-diagnostics` support it so far.
+- Game-playing benchmarks run on worker threads (`scripts/parallel-games.mjs`), by default half the logical cores and at least 4; results do not depend on the worker count. `benchmark:attributes`, `benchmark:preview-competition` and `benchmark:evaluator-diagnostics` support it so far.
 - A new benchmark that plays games should export `createJobRunner(setup)`, guard its main code with `isEntryModule(import.meta.url)` and hand its job list to `runJobs` (example: `scripts/benchmark-evaluator-diagnostics.mjs`). Keep jobs plain data and seed each game from its job, so any worker can play it.
-- When reporting game time, give the worker count and core count: 4 workers on 4 cores play about 2.2 times as many games per minute as 1, not 4 times.
+- When reporting game time, give the worker count and the machine: games are memory-bound, so more workers than physical cores is slower. A 16-thread i5-13400F ran 120 games in 364 s with 1 worker, 179 s with 8 and 234 s with 16.
