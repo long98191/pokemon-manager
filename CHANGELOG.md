@@ -1,5 +1,46 @@
 # Changelog
 
+### Alpha.6.5.5.3 (Prediction ladder)
+- Prediction now decides which fitted response model a trainer reads opponents with (`src/ai/doubles-prediction-ladder.mjs`, revision `prediction-ladder-1`). Each tier's model was fitted on the same replays (Reg M-A to M-C) with only the evidence that tier knows (`fit:response-model --tiers`, `data/response-model/prediction-tiers.json`):
+
+  | Prediction | Tier | What the trainer reads | M-D top-1 / log loss |
+  |---|---|---|---|
+  | 1–2 | Novice | Expects an attack, chosen by what it would do. Never expects Protect, support moves or a switch. | 37.6% / 3.28 |
+  | 3–4 | Habits | How often players use each kind of move, not when. | 28.5% / 1.58 |
+  | 5–8 | Threats | + what each move would do, and who is in danger. | 38.0% / 1.47 |
+  | 9–12 | Turn | + turn and history: Protect streaks, Fake Out only on the first turn, Tailwind already up. | 41.7% / 1.38 |
+  | 13–15 | Full | + speed order, HP and boosts (the 6.5.5.2 model). | 43.4% / 1.356 |
+  | 16–20 | Expert | The neural model: how the factors combine. | 44.5% / 1.339 |
+
+- Responses are kept by probability share instead of a count: the likeliest responses until they cover 75% (P1) to 97% (P20) of each Pokémon's response probability, at most 8. This fixes the switch under-forecast of 6.5.5.2.1. predictionTendency and the coverage target are unchanged.
+- The primary `attributes` policy uses the ladder (`responseModel: 'ladder'`). New baseline `attributes-fitted-prediction`: the 6.5.5.2.1 primary (full model at every rating, count cap). Prediction cycles now use it as the control (CLAUDE.md).
+- Diagnostics (DC 12, BK 12, open sheets, against the 6.5.5.2.1 AI at Prediction 12, 144 games per column, seed 2027):
+
+  | | P1 | P4 | P8 | P12 | P15 | P20 |
+  |---|---|---|---|---|---|---|
+  | Opponent prediction log loss | 2.326 | 1.629 | 1.330 | 1.181 | 1.149 | **1.148** |
+  | Real choice given 0% | 28.3% | 6.8% | 5.0% | 1.8% | 0.9% | **0.3%** |
+  | Protect forecast / realised | 0% / 15.5% | 16.4% / 19.2% | 14.1% / 13.8% | 13.1% / 17.1% | 12.8% / 16.1% | 13.1% / 17.5% |
+  | Switch forecast / realised | 0% / 6.5% | 0.8% / 6.4% | 3.7% / 6.7% | 3.8% / 5.6% | 5.4% / 6.0% | **6.3% / 6.1%** |
+  | Real response pair reached the simulation | 46.4% | 71.5% | 80.6% | 86.1% | 88.2% | **91.3%** |
+  | Opposing KO forecast / realised | 46.8% / 22.0% | 43.1% / 24.7% | 35.2% / 22.1% | 36.4% / 22.0% | 37.1% / 23.3% | 36.8% / 23.3% |
+  | Win rate | 48.6% | 54.9% | 45.1% | 45.8% | 48.6% | 53.5% |
+  | Decision time mean | 103 ms | 109 ms | 133 ms | 128 ms | 113 ms | 111 ms |
+
+- Win-rate ladder (`benchmark:attributes --attribute prediction`, ratings against Prediction 12, other attributes at 12, 420 games per rating, 2,520 games, no errors; report `reports/alpha6553-prediction-ladder.json`):
+
+  | Prediction | 1 | 4 | 8 | 12 | 16 | 20 |
+  |---|---|---|---|---|---|---|
+  | Win rate against P12 | 48.3% | 47.1% | 56.9% | 50% | 47.9% | 49.3% |
+  | 95% CI | 42.9–53.7 | 41.1–53.1 | 52.4–61.4 | | 42.7–53.0 | 43.9–54.7 |
+  | Frozen states where the choice differs from P12 | 33% | 27% | 20% | | 10% | 7% |
+
+  P20 minus P1: +1.0 points (95% CI −6.6 to +8.5). The 6.5.5.1 ladder was flat too (51.4%, 51.9%, 51.7%, 48.3%, 50.7%).
+- What this shows:
+  - The ladder means what it says: every step up reads opponents better, and at P20 the forecast switch and Protect rates match what the opponent does. A novice really never sees Protect coming.
+  - The tiers change choices (a third of frozen states at P1), but not results: no rating wins measurably more. P8 is the one cell above 50%, with no trend around it and 45.1% in the diagnostics, so it reads as chance.
+  - Better probabilities over responses do not yet turn into better choices. Knowing the exact response is worth a lot (the oracle wins 87.5%), but the model is right about half the time, and the action selector averages over responses rather than going for a read.
+
 ### Alpha.6.5.5.2.1 (fitted response model in the AI)
 - The primary `attributes` policy now predicts opposing responses with the fitted Pokémon response model (`responseModel: 'linear'`, `src/ai/doubles-response-model.mjs`):
   - For each opposing Pokémon it builds the same name-free features as the replay pipeline, from the trainer's own view and damage estimator, and gives every option (a move or a switch) its probability. The hand-set rules now only split a move's probability between its targets.
