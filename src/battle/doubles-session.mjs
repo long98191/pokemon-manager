@@ -13,6 +13,7 @@ import {DoublesObservation} from './doubles-observation.mjs';
 import {doublesActions,trappedSlotsFromError,knownShadowTagTrap} from './doubles-requests.mjs';
 import {battlerProfileFor} from '../ai/battler-profile.mjs';
 import {chooseDoubles} from '../ai/doubles-agent.mjs';
+import {predictionLadder} from '../ai/doubles-prediction-ladder.mjs';
 import {PRIMARY_DOUBLES_POLICY,doublesPolicy,isDoublesPolicy,tracksHistory,usesPreviewRng} from '../ai/doubles-policies.mjs';
 import {createBuildPosteriorTracker} from '../ai/doubles-build-posterior.mjs';
 export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeoutMs=30000,agents={},diagnostics=false,tuningByPlayer={},previewByPlayer={},fixedPreview={},onBenchmarkDecision,onBenchmarkPreview,onChoiceRejection,onBenchmarkSpeedReference,benchmarkObservation=false,onBenchmarkObservation,benchmarkOptionsByPlayer={},benchmarkDecisionDiagnostics=true,priorModel,sheetMode=process.env.POKEMON_TEAM_SHEET||'open'}){
@@ -20,7 +21,7 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  sheetMode=resolveSheetMode(sheetMode);
  const sheets=sets.map(s=>publicSheet(s,sheetMode));
  const battleStream=new ChampionsStreams.BattleStream({},championsDex),streams=ChampionsStreams.getPlayerStreams(battleStream),log=[],traces=[],jobs=[];
- const metricKeys=['oracleMisses','decisions','damageCalls','approximateCalls','cacheHits','expanded','retained','responses','decisionMs','errors','evaluated','scenarios','noiseChanged','stalled','voluntarySwitches','forcedSwitches','protects','recovery','mega','attacks'];
+ const metricKeys=['oracleMisses','reads','readMisses','readChanged','decisions','damageCalls','approximateCalls','cacheHits','expanded','retained','responses','decisionMs','errors','evaluated','scenarios','noiseChanged','stalled','voluntarySwitches','forcedSwitches','protects','recovery','mega','attacks'];
  const byPlayer=Object.fromEntries(players.map(p=>[p.id,{...Object.fromEntries(metricKeys.map(k=>[k,0])),decisionTimes:[],selection:null,rejections:[],knownTrapBlocks:0}]));
  const stats={byPlayer,evaluated:0,scenarios:0,noiseChanged:0,stalled:0,decisions:0,damageCalls:0,approximateCalls:0,cacheHits:0,expanded:0,retained:0,responses:0,decisionMs:0,decisionTimes:[],errors:0};
  let turn=0,done=false,timer,waiting=0,forfeit=false,resolve,reject,cancel;
@@ -33,13 +34,21 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  // choice per turn, so an oracle opponent can be told it before choosing.
  const policyOf=p=>agents[p.id]||process.env.POKEMON_DOUBLES_AI||PRIMARY_DOUBLES_POLICY,oracleOf=p=>p.id!==manualId&&isDoublesPolicy(policyOf(p))&&!!doublesPolicy(policyOf(p)).options.predictionOracle;
  if(players.every(oracleOf))throw Error('Two prediction oracles would wait on each other');
- const submissions=[new Map(),new Map()],waiters=[new Map(),new Map()];
- const submit=(i,turn,action)=>{if(submissions[i].has(turn))return;submissions[i].set(turn,action);for(const w of waiters[i].get(turn)||[])w(action);waiters[i].delete(turn);};
- const opponentAction=(i,turn)=>submissions[i].has(turn)?Promise.resolve(submissions[i].get(turn)):Promise.race([new Promise(r=>{const list=waiters[i].get(turn)||[];list.push(r);waiters[i].set(turn,list);}),cancelled.then(()=>null),new Promise(r=>setTimeout(()=>r(null),Math.max(1000,timeoutMs/2)).unref?.())]);
+ // Reads (Alpha.6.5.5.4): every AI side publishes its first instinct, the
+ // move-phase choice it makes before any read, so a reading opponent can be
+ // told it. Both instincts come before either read, so two readers never wait
+ // on each other; a reader's final choice may differ from the instinct read.
+ // No reads of a person's choice or of a prediction oracle, which waits on
+ // this side's final choice.
+ const channel=()=>{const values=[new Map(),new Map()],waiters=[new Map(),new Map()];return {
+  put(i,turn,action){if(values[i].has(turn))return;values[i].set(turn,action);for(const w of waiters[i].get(turn)||[])w(action);waiters[i].delete(turn);},
+  get(i,turn){return values[i].has(turn)?Promise.resolve(values[i].get(turn)):Promise.race([new Promise(r=>{const list=waiters[i].get(turn)||[];list.push(r);waiters[i].set(turn,list);}),cancelled.then(()=>null),new Promise(r=>setTimeout(()=>r(null),Math.max(1000,timeoutMs/2)).unref?.())]);}};};
+ const submissions=channel(),instincts=channel(),submit=submissions.put,opponentAction=submissions.get;
+ const actionParts=(actions,choice)=>{const parts=actions.find(a=>a.id===choice)?.parts;return parts?{parts:parts.map(p=>({slot:p.slot,kind:p.kind,move:p.move,targetLoc:p.targetLoc,mega:!!p.mega,species:p.species}))}:null;};
  watch(async()=>{for await(const _ of streams.omniscient){}});
  watch(async()=>{for await(const chunk of streams.spectator){for(const line of chunk.split('\n')){if(!line.startsWith('|')||/^\|(request|split|debug|showteam|t:)\|/.test(line))continue;log.push(line);if(line.startsWith('|turn|'))turn=+line.split('|')[2];if(line.startsWith('|win|')||/^\|tie\|?$/.test(line)){const winner=line.startsWith('|win|')?players[sides.indexOf(line.slice(5))]?.id:null;if(winner===undefined)throw Error('Unknown winner');finish(null,winner);return;}}touch();}if(!done)finish(Error('Battle ended without result'));});
  for(const [i,side] of sides.entries())watch(async()=>{
- const player=players[i],stream=streams[side],r=rng(hash(seed,player.id)),previewR=rng(hash(seed,player.id+'-preview')),posteriorPolicy=!!(isDoublesPolicy(agents[player.id]||process.env.POKEMON_DOUBLES_AI||PRIMARY_DOUBLES_POLICY)&&doublesPolicy(agents[player.id]||process.env.POKEMON_DOUBLES_AI||PRIMARY_DOUBLES_POLICY).options.buildPosterior),tracker=new DoublesObservation(side,championsDex,{optimizeObservation:!!benchmarkOptionsByPlayer[player.id]?.optimizeObservation,captureDamageEvidence:posteriorPolicy||!!benchmarkOptionsByPlayer[player.id]?.captureDamageEvidence}),shadow=benchmarkObservation?new DoublesObservation(side,championsDex,{optimizeObservation:true,captureDamageEvidence:tracker.captureDamageEvidence}):null;
+ const player=players[i],stream=streams[side],r=rng(hash(seed,player.id)),previewR=rng(hash(seed,player.id+'-preview')),readR=rng(hash(seed,player.id+'-reads')),posteriorPolicy=!!(isDoublesPolicy(agents[player.id]||process.env.POKEMON_DOUBLES_AI||PRIMARY_DOUBLES_POLICY)&&doublesPolicy(agents[player.id]||process.env.POKEMON_DOUBLES_AI||PRIMARY_DOUBLES_POLICY).options.buildPosterior),tracker=new DoublesObservation(side,championsDex,{optimizeObservation:!!benchmarkOptionsByPlayer[player.id]?.optimizeObservation,captureDamageEvidence:posteriorPolicy||!!benchmarkOptionsByPlayer[player.id]?.captureDamageEvidence}),shadow=benchmarkObservation?new DoublesObservation(side,championsDex,{optimizeObservation:true,captureDamageEvidence:tracker.captureDamageEvidence}):null;
  let ingestion={referenceMs:0,optimizedMs:0,lines:0},snapshotCount=0,ingestCount=0;
  function ingest(line){if(!shadow){tracker.ingest(line);return;}const n=tracker.log.length;const run=(x,k)=>{const t=performance.now();x.ingest(line);ingestion[k]+=performance.now()-t;};if(ingestCount++%2){run(shadow,'optimizedMs');run(tracker,'referenceMs');}else{run(tracker,'referenceMs');run(shadow,'optimizedMs');}ingestion.lines+=tracker.log.length-n;}
  function snapshotPair(req){
@@ -74,7 +83,20 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  const benchmark=benchmarkOptionsByPlayer[player.id],benchmarkEstimatorFactory=view.phase==='preview'?undefined:benchmark?.prepareEstimator?.(view),benchmarkSequenceOptimization=!!benchmark?.optimizeSequence,benchmarkOutcomeForecast=!!benchmark?.outcomeForecast;
  if(view.phase==='preview'&&fixedPreview[player.id]){const fixed=actions.find(x=>x.id==='team '+fixedPreview[player.id]);if(!fixed)throw Error('Invalid fixed preview for '+player.id);d={actionId:fixed.id,metrics:{calls:0,fallbacks:0,hits:0,expanded:0,retained:1},...(diagnostics?{candidates:[{actionId:fixed.id,score:0,finalScore:0}],profile}:{})};}
  else d=chooseDoubles({view,actions,sets:sets[i],r:view.phase==='preview'&&usesPreviewRng(spec)?previewR:r,policy,profile,diagnostics:diagnostics||!!onBenchmarkDecision&&benchmarkDecisionDiagnostics,tuning,history,priorModel:benchmark?.priorModel||priorModel,evidenceCache,buildPosterior,benchmarkEstimatorFactory,benchmarkSequenceOptimization,benchmarkOutcomeForecast,benchmarkOpponentAction});
- const ms=performance.now()-start;choice=d.actionId;const pstat=byPlayer[player.id],selected=actions.find(a=>a.id===choice);
+ let ms=performance.now()-start;
+ // Reads: publish the first instinct; with the Prediction ladder's chance,
+ // decide again knowing the opponent's. The roll is drawn every move turn from
+ // its own stream, and the wait is outside decision time.
+ if(rawView.phase==='move'&&!view.forced){
+  const instinct=actionParts(actions,d.actionId);if(instinct)instincts.put(i,rawView.turn,instinct);
+  const roll=readR();
+  if(spec.options.predictionReads&&players[1-i].id!==manualId&&!oracleOf(players[1-i])&&roll<predictionLadder(profile?.battling?.prediction).readChance){
+   let seen=null;waiting++;touch();try{seen=await instincts.get(1-i,rawView.turn);}finally{waiting--;touch();}
+   if(done||revision!==rev)return;
+   if(!seen)byPlayer[player.id].readMisses++;
+   else{const again=performance.now(),first=d.actionId;d=chooseDoubles({view,actions,sets:sets[i],r,policy,profile,diagnostics:diagnostics||!!onBenchmarkDecision&&benchmarkDecisionDiagnostics,tuning,history,priorModel:benchmark?.priorModel||priorModel,evidenceCache,buildPosterior,benchmarkEstimatorFactory,benchmarkSequenceOptimization,benchmarkOutcomeForecast,readAction:seen});ms+=performance.now()-again;byPlayer[player.id].reads++;if(d.actionId!==first)byPlayer[player.id].readChanged++;d.read={instinct:first,opponent:seen};}
+  }
+ }choice=d.actionId;const pstat=byPlayer[player.id],selected=actions.find(a=>a.id===choice);
  for(const [k,v] of Object.entries({decisions:1,decisionMs:ms,damageCalls:d.metrics.calls,approximateCalls:d.metrics.fallbacks,cacheHits:d.metrics.hits,expanded:d.metrics.expanded,retained:d.metrics.retained,responses:d.metrics.responses||0,evaluated:d.metrics.evaluated||0,scenarios:d.metrics.scenarios||0,noiseChanged:d.metrics.noiseChanged||0,stalled:d.metrics.stalled||0})){stats[k]+=v;pstat[k]+=v;}
  stats.decisionTimes.push(ms);pstat.decisionTimes.push(ms);
  if(selected?.slots)pstat.selection={id:choice,slots:selected.slots,species:selected.slots.map(j=>view.own[j]?.species)};
