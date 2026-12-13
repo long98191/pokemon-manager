@@ -9,7 +9,8 @@
 ## Benchmarks in Prediction cycles (Alpha 6.5.5.x)
 
 - Score opponent prediction against a fixed control opponent, not a mirror: `benchmark:evaluator-diagnostics --control-policy attributes --prediction 1,12,20` scores only the test player, so every rating is graded on the same opponent behaviour. Win-rate ladders use `benchmark:attributes --attribute prediction` (control at 12, other attributes at 12).
-- Compare against the previous primary as the control opponent: `attributes-fitted-prediction` (6.5.5.2.1: full fitted response model at every rating), `--control-policy attributes-fitted-prediction`. `attributes-rules-prediction` (6.5.5.1: hand-set response rules) and `attributes-fixed-scenarios` (6.5.5.0) are the ones before.
+- Compare against the previous primary as the control opponent: `attributes-ladder-prediction` (6.5.5.3: Prediction ladder, no reads), `--control-policy attributes-ladder-prediction`. `attributes-fitted-prediction` (6.5.5.2.1), `attributes-rules-prediction` (6.5.5.1) and `attributes-fixed-scenarios` (6.5.5.0) are the ones before.
+- Reads (6.5.5.4): with the ladder's `readChance`, a trainer decides again knowing the opponent's first instinct (`src/battle/doubles-session.mjs`). The win-rate ladder has both sides reading; diagnostics against `attributes-ladder-prediction` show the effect against a trainer that never reads. Report game time with any change to reads: tournaments run hundreds of games per round.
 - The ceiling is the prediction oracle (`attributes-predict-oracle`, `PREDICTION_BENCHMARK_ORACLE`): the primary agent told the opponent's submitted action each turn. It needs a non-oracle opponent; two oracles are refused.
 
 ## Pokémon response model (Alpha 6.5.5.2)
