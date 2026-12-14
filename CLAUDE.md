@@ -27,6 +27,8 @@
 
 - `benchmark:attributes` cannot measure Team Selection: both sides get the same fixed preview. Use `benchmark:team-selection` (each rating against TS 12, both sides pick their own team, other attributes 12). It plays single games on random pairs of Regulation M-A replica teams (`data/competitive/reg-ma/replica-teams.json`, the 890 that import unchanged), as Long asked for this ladder. `--stop-ci` works as in `benchmark:attributes`, checked after each round of `--blocks-per-round` blocks.
 - In the primary policy TS only sets the opponent-aware preview's blend with a basic power/bulk score and its softmax temperature; `previewCap` is used only by older agents' own preview.
+- Lineup blunders (Alpha.6.5.7.1, `src/ai/preview-blunders.mjs`, policy option `previewBlunders`): below TS 12, with `blunderChance` (100% at TS 1 falling to 0 at TS 12), the trainer brings one of the 15 worst lineups by the TS 20 ranking. The roll comes from its own stream, so games without a blunder pick exactly as before, and from TS 12 up the primary plays exactly like `attributes-plan-tiers` (the 6.5.6.2 primary): ladder cells at TS 12+ need not be replayed after a change below TS 12.
+- Game workers' heaps grow until garbage collection: on a 16 GB machine run game benchmarks with `NODE_OPTIONS=--max-old-space-size=1200`.
 
 ## Pokémon response model (Alpha 6.5.5.2)
 

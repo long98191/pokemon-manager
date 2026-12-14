@@ -1,5 +1,23 @@
 # Changelog
 
+### Alpha.6.5.7.1 (Team Selection: lineup blunders)
+- Team Selection measured for the first time with the current AI (`benchmark:team-selection`, new): it was flat. TS 20 minus TS 1 was +1.6 points (95% CI −3.7 to +6.9). TS only sets how sharply the preview scorer commits, picks at TS 1–12 are close to random over the 90 lineups, and within a matchup the scorer's score is worth only about +1.4 points of win rate per standard deviation.
+- Lineup blunders (`src/ai/preview-blunders.mjs`): below TS 12 a trainer may bring one of the 15 worst lineups by the TS 20 ranking against this opponent. The chance falls by the same step from 100% at TS 1 to 0 at TS 12 (`blunderChance`). The roll comes from its own random stream (`src/battle/doubles-session.mjs`), so a game without a blunder picks exactly as before. Games count blunders in `aiStats.byPlayer[id].previewBlunders`.
+- The primary `attributes` policy blunders (`previewBlunders: true`). New baseline `attributes-plan-tiers`: the 6.5.6.2 primary, without blunders. From TS 12 up the primary plays exactly like it (seeded-game test), so the TS 16 and TS 20 cells below are the unchanged games of the first ladder.
+- Floor before building (benchmark only, 800 games each against TS 12): a TS 12 trainer forced into one of the scorer's 15 worst lineups won 41.1% (±4.5); one that left its Mega at home won 43.0% (±4.5).
+- Win-rate ladder (`benchmark:team-selection`, Bo1 on random pairs of the 890 Regulation M-A replica teams that import unchanged, both sides on the primary, each side picking its own lineup, other attributes 12, 1,120 games per rating on the same 280 blocks, no errors):
+
+  | Team Selection | 1 | 4 | 8 | 12 | 16 | 20 |
+  |---|---|---|---|---|---|---|
+  | Win rate against TS 12 | **42.9%** | 46.0% | 50.2% | 50% | 51.2% | 49.9% |
+  | 95% CI | 39.2–46.6 | 42.0–49.9 | 46.3–54.1 | | 47.3–55.0 | 46.2–53.6 |
+  | Chance of a blunder | 100% | 73% | 36% | 0% | 0% | 0% |
+  | Before (no blunders) | 48.3% | 49.6% | 51.8% | 50% | 51.2% | 49.9% |
+
+  TS 20 minus TS 1: +7.0 points (95% CI +1.9 to +12.0), against +1.6 before. The spread sits below TS 12, as with Tactical Coordination; TS 12–20 stay within noise.
+- Game length is unchanged (6.8–6.9 turns on average in every cell); a blunder costs one extra preview ranking.
+- Benchmark memory: game workers' heaps grow until garbage collection, so on a 16 GB machine run game benchmarks with `NODE_OPTIONS=--max-old-space-size=1200` (4 workers stayed near 5 GB; without it a run was killed for lack of memory).
+
 ### Alpha.6.5.6.2 (Tactical Coordination: plan-building tiers and first-instinct turns)
 - Tactical Coordination now decides which two-Pokémon pairings a trainer thinks of (`src/ai/doubles-plan-tiers.mjs`, revision `plan-tiers-1`), the way Battle Knowledge unlocks mechanics. It acts on the quick score that ranks every legal plan and on the beam slots reserved for role pairings (`selectRefinedBeam` in `src/ai/doubles-alpha62-agent.mjs`):
 
