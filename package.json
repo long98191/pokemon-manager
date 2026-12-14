@@ -21,6 +21,7 @@
     "benchmark:preview-competition": "node scripts/benchmark-preview-competition.mjs",
     "benchmark:preview-weights": "node scripts/benchmark-preview-weights.mjs",
     "benchmark:attributes": "node scripts/benchmark-attributes.mjs",
+    "benchmark:team-selection": "node scripts/benchmark-team-selection.mjs",
     "benchmark:observation": "node scripts/benchmark-observation.mjs",
     "benchmark:speed": "node scripts/benchmark-speed.mjs",
     "benchmark:speed-evidence": "node scripts/benchmark-speed.mjs --historical",

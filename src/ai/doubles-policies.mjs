@@ -62,6 +62,12 @@
 //              (instinctChance in doubles-plan-tiers.mjs), when the trainer
 //              plays its best quick-score plan without the turn simulation;
 //              a number fixes the chance for every rating (experiments).
+//              previewBlunders (Alpha.6.5.7.1): true lets Team Selection
+//              set the chance that a trainer brings one of its worst
+//              lineups at team preview (blunderChance in preview-blunders.mjs,
+//              100% at TS 1 falling to 0 at TS 12); a number fixes the chance
+//              for every rating (experiments). The roll comes from the
+//              session's own blunder stream.
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -86,6 +92,9 @@ const READS = {buildPosterior: true, damageLadder: true, predictionCoverage: tru
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
     'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, plan-building tiers and first-instinct turns, one beam size for every rating.',
+    {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true}),
+  alpha62('attributes-plan-tiers', 'baseline',
+    'Previous primary (Alpha 6.5.6.2): Tactical Coordination plan-building tiers and first-instinct turns, no lineup blunders at team preview.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true}),
   alpha62('attributes-instinct-50', 'baseline',
     'Experiment: the 6.5.6.1 primary playing its best quick-score plan without the turn simulation on half of its move turns. Benchmarks only.',

@@ -1,6 +1,7 @@
 // One independent opponent prediction, then fast matchup. No opening-plan search.
 import {rankOwnTeam,chooseOwnPreview,PREVIEW_REVISION} from './own-team-preview.mjs';
 import {publicPreviewRoster,inferOpponentSets,OPPONENT_PROFILE_REVISION} from './opponent-team-profile.mjs';
+import {PREVIEW_BLUNDERS,expertProfile,pickBlunder} from './preview-blunders.mjs';
 import {buildFastMatchupMatrix,opponentMarginals,prepareLeadMatchups,fastConfigurationMatchup,FAST_MATCHUP_REVISION,MATCHUP_WEIGHTS} from './preview-matchup-fast.mjs';
 export const OPPONENT_PREVIEW_REVISION='opponent-fast-3';
 export const DEFAULT_OPPONENT_SELECTION=10;
@@ -70,7 +71,29 @@ export function rankOpponentAwarePreview({sets,view,dex,profile,opponentWeight,o
  const {rows,temperature}=blendPreviewRows(scored,lambda,own.temperature);
  return {...own,rows,baseTemperature:own.temperature,temperature,previewRevision:OPPONENT_PREVIEW_REVISION,mode:'fast',opponentWeight:lambda,matchupWeights:weights,opponent:{selection,sets:opp.sets,sources:opp.sources,rows:opp.ranked.rows.map(({actionId,slots,lead,reserve,probability,finalScore})=>({actionId,slots,lead,reserve,probability,finalScore})),marginals:opp.marginals},matrix,work:{pairings:matrix.pairings,leadPairComparisons:225,damageCalls:0}};
 }
-export function chooseOpponentAwarePreview({actions,sets,view,dex,r,profile,diagnostics=false,opponentWeight,opponentSelection=DEFAULT_OPPONENT_SELECTION,matchupWeights}){
+// blunder (Alpha.6.5.7.1, preview-blunders.mjs): {chance, r}. With that
+// chance, drawn from r (the trainer's own blunder stream), the trainer brings
+// one of the worst lineups by the TS 20 ranking instead of its normal draw.
+// Without a blunder the normal draw below is untouched.
+export function chooseOpponentAwarePreview({blunder,...o}){
+ if(blunder&&blunder.chance>0&&blunder.r()<blunder.chance)return chooseBlunderPreview({...o,blunderR:blunder.r});
+ return chooseRankedPreview(o);
+}
+function legalRows(rows,actions){
+ const legal=new Set(actions.map(a=>a.id)),equivalents=new Map();
+ for(const a of actions){
+  const slots=a.slots||(/^team [1-6]{4}$/.test(a.id)?a.id.slice(5).split('').map(x=>+x-1):null);if(!slots||slots.length!==4)continue;
+  const canonical='team '+[...slots.slice(0,2).sort((x,y)=>x-y),...slots.slice(2).sort((x,y)=>x-y)].map(x=>x+1).join('');
+  if(!equivalents.has(canonical))equivalents.set(canonical,a.id);
+ }
+ return rows.map(x=>({...x,legalId:legal.has(x.actionId)?x.actionId:equivalents.get(x.actionId)})).filter(x=>x.legalId);
+}
+function chooseBlunderPreview({actions,sets,view,dex,profile,diagnostics=false,opponentWeight,opponentSelection=DEFAULT_OPPONENT_SELECTION,matchupWeights,blunderR}){
+ const lambda=influence(profile,opponentWeight),ranked=rankOpponentAwarePreview({sets,view,dex,profile:expertProfile(profile),opponentWeight:lambda,opponentSelection,matchupWeights});
+ const rows=legalRows(ranked.rows,actions),chosen=pickBlunder(rows,blunderR);
+ return {actionId:chosen.legalId,metrics:{calls:0,fallbacks:0,hits:0,expanded:actions.length,retained:rows.length,responses:0,evaluated:ranked.rows.length,scenarios:0,blunder:1},...(diagnostics?{profile,previewRevision:OPPONENT_PREVIEW_REVISION,mode:ranked.mode,blunder:true,expertRank:rows.indexOf(chosen)+1,selected:ranked.rows.find(x=>x.actionId===chosen.actionId),worst:rows.slice(-PREVIEW_BLUNDERS.worst).map(x=>x.actionId)}:{})};
+}
+function chooseRankedPreview({actions,sets,view,dex,r,profile,diagnostics=false,opponentWeight,opponentSelection=DEFAULT_OPPONENT_SELECTION,matchupWeights}){
  const weights=resolveMatchupWeights(matchupWeights),lambda=influence(profile,opponentWeight),roster=publicPreviewRoster(view),c=cacheFor(dex),selection=rating(opponentSelection);
  const fallback=reason=>{const d=chooseOwnPreview({actions,sets,dex,r,profile,diagnostics});return {...d,...(diagnostics?{mode:'own-only',fallback:reason,opponentWeight:0,profile}:{})};};
  if(lambda===0||roster.length!==6)return fallback(lambda===0?'disabled':'incomplete public roster');
