@@ -80,7 +80,7 @@ function jointFeatures(a,individuals,view,est,dex,c,predictions){
   if(p.kind==='switch'){
    const currentThreat=predictions.reduce((sum,rows)=>sum+rows.reduce((n,r)=>n+r.weight*(r.targets?.find(t=>t.slot===i)?.damage||0),0),0);
    const matchup=switched&&live(switched)?foes.filter(live).reduce((n,q)=>n+coverage(switched,q,dex)-.65*coverage(q,switched,dex),0)/Math.max(1,foes.filter(live).length):0;
-   const gain=switched&&live(switched)?(hp(switched)-hp(mon))*.10+(.25+.55*c.switching)*(currentThreat-incoming)+.12*matchup*(.4+.6*c.switching):-.4;
+   const gain=switched&&live(switched)?(hp(switched)-hp(mon))*.10+(.25+.55*9/19)*(currentThreat-incoming)+.12*matchup*(.4+.6*9/19):-.4;
    features.switching+=gain-(view.forced?0:.07);features.incoming+=incoming+.35*fraction(incomingKO);details.push({slot:i,action:p.label,incoming,incomingKO,switchGain:gain});continue;
   }
   for(const t of x.targets||[]){

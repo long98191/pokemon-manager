@@ -1,7 +1,7 @@
 // Shared format-neutral schema. Singles retains its legacy policy until explicitly migrated.
 import {rng,hash} from '../util.mjs';
-export const BATTLER_PROFILE_VERSION=3;
-export const BATTLING_ATTRIBUTES=Object.freeze(['damageCalculation','battleKnowledge','prediction','switching','teamSelection','tacticalCoordination']);
+export const BATTLER_PROFILE_VERSION=4;
+export const BATTLING_ATTRIBUTES=Object.freeze(['damageCalculation','battleKnowledge','prediction','teamSelection','tacticalCoordination']);
 export const PERSONALITY_ATTRIBUTES=Object.freeze(['aggression','riskTolerance','predictionTendency','switchingTendency','setupPreference']);
 const clampAttribute=(value,fallback=10)=>Number.isFinite(value)?Math.max(1,Math.min(20,Math.round(value))):fallback;
 // New value wins; otherwise average valid legacy ratings, or retain the sole
@@ -13,8 +13,9 @@ export function battleKnowledgeRating(battling){
 }
 export function makeBattlerProfile(id,seed,legacySkill=3,legacy={}){
  const r=rng(hash(seed,id,'battler-profile-v1')),center=Number.isFinite(legacySkill)?Math.max(1,Math.min(4,legacySkill))*4+1:11;
- const old=legacy.attributes||{},aliases={damageCalculation:'calculation',prediction:'prediction',switching:'switching',teamSelection:'lead'};
+ const old=legacy.attributes||{},aliases={damageCalculation:'calculation',prediction:'prediction',teamSelection:'lead'};
  const battling=Object.fromEntries(BATTLING_ATTRIBUTES.map(k=>{// Preserve historical seeded ratings for retained attributes.
+ if(k==='teamSelection')r();
  if(k==='tacticalCoordination'){r();r();}
  const generated=clampAttribute(center+Math.floor(r()*9)-4);
  if(k==='battleKnowledge'){
@@ -38,5 +39,5 @@ export function decisionConfig(profile){
  const {battling:b,personality:p}=normalizeBattlerProfile(profile);
  // Independent skill dimensions, not a global level or CA/PA. Noise is tied to
  // the evaluator in question, not to legality or actual battle mechanics.
- return {calculation:unit(b.damageCalculation),speed:unit(b.battleKnowledge),mechanics:unit(b.battleKnowledge),prediction:unit(b.prediction),switching:unit(b.switching),selection:unit(b.teamSelection),resources:9/19,endgame:9/19,coordination:unit(b.tacticalCoordination),responseCap:1+Math.floor(unit(b.prediction)*5),previewCap:6+Math.floor(unit(b.teamSelection)*84),hypotheses:1+Math.floor(unit(b.damageCalculation)*2),aggression:unit(p.aggression),risk:unit(p.riskTolerance),anticipation:unit(p.predictionTendency),switchPreference:unit(p.switchingTendency),setup:unit(p.setupPreference),conservation:9/19};
+ return {calculation:unit(b.damageCalculation),speed:unit(b.battleKnowledge),mechanics:unit(b.battleKnowledge),prediction:unit(b.prediction),selection:unit(b.teamSelection),resources:9/19,endgame:9/19,coordination:unit(b.tacticalCoordination),responseCap:1+Math.floor(unit(b.prediction)*5),previewCap:6+Math.floor(unit(b.teamSelection)*84),hypotheses:1+Math.floor(unit(b.damageCalculation)*2),aggression:unit(p.aggression),risk:unit(p.riskTolerance),anticipation:unit(p.predictionTendency),switchPreference:unit(p.switchingTendency),setup:unit(p.setupPreference),conservation:9/19};
 }
