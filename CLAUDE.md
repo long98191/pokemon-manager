@@ -44,3 +44,9 @@
 - A new benchmark that plays games should export `createJobRunner(setup)`, guard its main code with `isEntryModule(import.meta.url)` and hand its job list to `runJobs` (example: `scripts/benchmark-evaluator-diagnostics.mjs`). Keep jobs plain data and seed each game from its job, so any worker can play it.
 - When reporting game time, give the worker count and the machine: games are memory-bound, so more workers than physical cores is slower. A 16-thread i5-13400F ran 120 games in 364 s with 1 worker, 179 s with 8 and 234 s with 16.
 - Win-rate ladders can stop early: `benchmark:attributes --stop-ci <half-width>` stops after the first whole seed round where every rated cell's 95% interval is at most that wide (`--seeds-per-pair` is then the cap). Say in the changelog when a ladder stopped early, with the target and seeds played.
+
+## Competitive circuit (`src/circuit/`)
+
+- Design: the "In-game competitive circuit design" doc (https://claude.ai/artifact/31ZzKvrahVxEUgaBUHNLJ9) and "Fast Swiss tournament format" (https://claude.ai/artifact/B3XUjNpWemA343eG5FGMQX). Circuit numbers (regions, field sizes, CP tables, finish limits, travel cap, Worlds spots) live only in `DEFAULT_CIRCUIT` in `src/circuit/config.mjs`; `test/circuit-formats.test.mjs` pins the ones Long decided.
+- Event state is plain data for saves, and every random choice is seeded from the event seed, round and table, so an event replays identically on any worker. Drive an event with `nextMatches` / `reportMatch` (`src/circuit/tournament.mjs`): report every match of a round or bracket wave before asking for more, because a bracket picks a match's best-of from how many players are left when it hands the match out.
+- Rounds follow the Swiss doc's table, not its one-line rule: above 256 players Day 1 is ceil(log2 N) - 1 rounds (at most 10).

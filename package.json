@@ -11,6 +11,7 @@
     "demo": "node server.mjs --demo",
     "test": "node --test \"test/*.test.mjs\"",
     "test:showdown": "node --test \"test/*.integration.mjs\"",
+    "test:circuit": "node --test test/circuit-formats.test.mjs",
     "benchmark:ai": "node scripts/benchmark-ai.mjs",
     "singles": "node server.mjs --singles",
     "benchmark:doubles": "node scripts/benchmark-doubles.mjs",
