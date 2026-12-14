@@ -1,0 +1,190 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DEFAULT_CIRCUIT, championshipPoints, countedPoints} from '../src/circuit/config.mjs';
+import {generateWorld} from '../src/circuit/world.mjs';
+import {createTournament, runTournament} from '../src/circuit/tournament.mjs';
+import {seasonCalendar, createSeason, openEvent, closeEvent, runSeason, leaderboard, worldsField, seasonSummary,
+  playerStrengths, weekDate, MIN_FIELD} from '../src/circuit/season.mjs';
+import {attributeStrength, strengthResolver, PROVISIONAL_STRENGTH} from '../src/circuit/strength.mjs';
+import {BATTLING_ATTRIBUTES} from '../src/ai/battler-profile.mjs';
+
+const C = DEFAULT_CIRCUIT;
+const world = generateWorld(C, {seed: 3});
+const residence = new Map(world.players.map(p => [p.id, p.residence]));
+
+// One season played by hand, keeping every event's entrants.
+function playSeason(w, config, seed) {
+  const season = createSeason(w, config, {seed});
+  const strength = playerStrengths(w);
+  const resolve = strengthResolver(id => strength.get(id));
+  const entries = [];
+  for (let ev; (ev = openEvent(season, w, config)); ) {
+    assert.equal(openEvent(season, w, config), ev, 'an open event stays open until closed');
+    entries.push(ev);
+    const t = createTournament({id: ev.id, seed: ev.seed, players: ev.players.map(id => ({id})), format: ev.format});
+    runTournament(t, resolve);
+    closeEvent(season, config, t);
+  }
+  return {season, entries};
+}
+const {season, entries} = playSeason(world, C, 11);
+const byKind = (kind, region) => entries.filter(e => e.kind === kind && (!region || e.region === region));
+
+test('the calendar follows the config: counts, Saturdays, months and order', () => {
+  const cal = seasonCalendar(C, 2027);
+  for (const [code, r] of Object.entries(C.regions))
+    for (const [kind, e] of Object.entries(r.events))
+      assert.equal(cal.filter(ev => ev.region === code && ev.kind === kind).length, e.count, `${code} ${kind}`);
+  assert.equal(new Set(cal.map(e => e.id)).size, cal.length);
+  assert.ok(cal.every((e, i) => i === 0 || cal[i - 1].week <= e.week), 'calendar runs in week order');
+  assert.equal(cal.at(-1).kind, 'worlds');
+  assert.equal(weekDate(2027, 0), '2026-09-05');
+  assert.ok(cal.every(e => new Date(e.date + 'T00:00:00Z').getUTCDay() === 6), 'events fall on Saturdays');
+  const month = kind => region => Number(cal.find(e => e.kind === kind && e.region === region).date.slice(5, 7));
+  assert.deepEqual(['LA', 'EU', 'NA'].map(month('international')), [11, 2, 6]);
+  assert.equal(month('japanChampionship')('JP'), 6);
+  assert.equal(Number(cal.at(-1).date.slice(5, 7)), 8);
+  const jq = cal.find(e => e.kind === 'japanQualifier'), jc = cal.find(e => e.kind === 'japanChampionship');
+  assert.ok(jq.index < jc.index);
+  for (const code of ['NA', 'EU', 'LA']) {
+    const premier = new Set(cal.filter(e => e.region === code && ['regional', 'international'].includes(e.kind)).map(e => e.week));
+    assert.ok(cal.filter(e => e.region === code && e.kind === 'local').every(e => !premier.has(e.week)), `${code} Locals avoid its own premier weekends`);
+  }
+});
+
+test('entries follow the rules: one event a weekend, the travel cap, home-only Locals and Japan events', () => {
+  const weekOf = new Map();
+  for (const ev of entries) {
+    if (ev.kind === 'japanQualifier') continue; // online
+    for (const id of ev.players) {
+      const key = `${id}@${ev.week}`;
+      assert.ok(!weekOf.has(key), `${id} entered two events in week ${ev.week}`);
+      weekOf.set(key, ev.id);
+    }
+  }
+  const away = {};
+  for (const ev of entries.filter(e => ['regional', 'international'].includes(e.kind)))
+    for (const id of ev.players) if (residence.get(id) !== ev.region) away[id] = (away[id] || 0) + 1;
+  assert.ok(Object.values(away).every(n => n <= C.travelCap));
+  assert.ok(Object.values(away).some(n => n === C.travelCap), 'some grinders reach the cap');
+  assert.ok(Object.keys(away).some(id => residence.get(id) === 'JP'), 'Japan residents may travel');
+  for (const ev of byKind('local')) assert.ok(ev.players.every(id => residence.get(id) === ev.region), ev.id);
+  for (const ev of [...byKind('japanQualifier'), ...byKind('japanChampionship')])
+    assert.ok(ev.players.every(id => residence.get(id) === 'JP'), ev.id);
+  assert.deepEqual(byKind('japanChampionship')[0].players, season.japan.qualifiers);
+  assert.equal(season.japan.qualifiers.length, 128);
+  assert.equal(season.japan.worlds.length, 64);
+});
+
+test('fields land near the design targets', () => {
+  const mean = list => list.reduce((s, e) => s + e.players.length, 0) / list.length;
+  const near = (kind, region, target, tolerance) => {
+    const m = mean(byKind(kind, region));
+    assert.ok(Math.abs(m - target) <= tolerance * target, `${region} ${kind}: mean ${Math.round(m)}, target ${target}`);
+  };
+  near('regional', 'NA', 1000, 0.06);
+  near('regional', 'EU', 1000, 0.06);
+  near('regional', 'LA', 375, 0.08);
+  near('international', 'NA', 1100, 0.1);
+  near('international', 'EU', 1100, 0.1);
+  near('international', 'LA', 650, 0.12);
+  near('local', 'NA', 100, 0.08);
+  near('local', 'LA', 70, 0.12);
+  near('japanQualifier', 'JP', 640, 0.06);
+});
+
+test('CP follows the tables, kickers and best finish limits; invites go to winners', () => {
+  const fieldOf = new Map(entries.map(e => [e.index, e.players.length]));
+  for (const [id, finishes] of Object.entries(season.finishes)) {
+    for (const [index, place, points] of finishes) {
+      const kind = C.eventKinds[season.calendar[index].kind];
+      const expected = kind.points ? championshipPoints(C.championshipPoints[kind.points], place, fieldOf.get(index)) : 0;
+      assert.equal(points, expected, `${id} at event ${index}`);
+    }
+  }
+  const na = leaderboard(season, world, C, 'NA');
+  assert.ok(na.length > 500);
+  assert.ok(na.every((r, i) => i === 0 || na[i - 1].cp >= r.cp));
+  for (const row of na.slice(0, 50)) {
+    const {total} = countedPoints(C, season.finishes[row.id].map(([index, , points]) => ({kind: season.calendar[index].kind, points})));
+    assert.equal(row.cp, total);
+    assert.equal(residence.get(row.id), 'NA');
+  }
+  // Best 3 Regional / International finishes at most: 3 × 500 + 6 Locals × 30.
+  assert.ok(na[0].cp <= 3 * 500 + 6 * 30);
+  for (const ev of byKind('regional')) assert.ok(season.invites[season.results[ev.index].winner], `${ev.id} winner invited`);
+  for (const ev of byKind('international'))
+    for (const id of season.results[ev.index].top.slice(0, 4)) assert.ok(season.invites[id], `${ev.id} top 4 invited`);
+});
+
+test('Worlds: Japan top 64, direct invites, then each region\'s CP list past the invited', () => {
+  const field = season.worlds.field;
+  const ids = field.map(e => e.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(field.length > 320 && field.length < 370, `Worlds field ${field.length}`);
+  for (const id of season.japan.worlds) assert.ok(ids.includes(id));
+  for (const id of Object.keys(season.invites)) assert.ok(ids.includes(id), `invite ${id} missing`);
+  for (const code of ['NA', 'EU', 'LA']) {
+    const spots = C.regions[code].worlds.spots;
+    const cp = field.filter(e => e.path === 'cp' && e.region === code).map(e => e.id);
+    assert.equal(cp.length, spots);
+    const expected = leaderboard(season, world, C, code).map(r => r.id)
+      .filter(id => !season.invites[id] && !season.japan.worlds.includes(id)).slice(0, spots);
+    assert.deepEqual(cp, expected);
+  }
+  assert.ok(field.every(e => e.path !== 'cp' || residence.get(e.id) === e.region));
+  const result = season.results[season.calendar.at(-1).index];
+  assert.equal(result.field, field.length);
+  assert.equal(season.worlds.champion, result.winner);
+  assert.ok(season.complete);
+  // Invites inside the CP spots would cap Worlds at 90 + 90 + 60 + 64 plus Japan residents' invites.
+  const inside = worldsField(season, world, {...C, directInvitesCountAgainstZone: true});
+  const jpInvites = Object.keys(season.invites).filter(id => residence.get(id) === 'JP' && !season.japan.worlds.includes(id)).length;
+  assert.equal(inside.length, 90 + 90 + 60 + 64 + jpInvites);
+  const s = seasonSummary(season, world, C);
+  assert.equal(s.worlds.size, field.length);
+  assert.ok(s.regions.NA.lastSpotCP > 250 && s.regions.NA.lastSpotCP < 600, `NA last spot ${s.regions.NA.lastSpotCP}`);
+  assert.ok(s.regions.NA.cpQualifiersGrinders > 0.4, 'grinders take most CP spots');
+});
+
+test('a season replays from its seed, and runSeason plays the same season', () => {
+  assert.equal(JSON.stringify(runSeason(world, C, {seed: 11})), JSON.stringify(season));
+  const other = runSeason(world, C, {seed: 12});
+  assert.notEqual(other.worlds.champion + other.results[5].winner, season.worlds.champion + season.results[5].winner);
+  assert.throws(() => createSeason(world, C, {}), /seed/);
+  const s = createSeason(world, C, {seed: 1});
+  const ev = openEvent(s, world, C);
+  const wrong = createTournament({id: 'other', seed: 1, players: ev.players.slice(0, 8).map(id => ({id})), format: ev.format});
+  assert.throws(() => closeEvent(s, C, wrong), /open event/);
+});
+
+test('a small world still finishes its season, cancelling events with too few players', () => {
+  const small = structuredClone(C);
+  for (const r of Object.values(small.regions)) r.pool = Math.round(r.pool / 25);
+  const w = generateWorld(small, {seed: 4});
+  const s = runSeason(w, small, {seed: 4});
+  assert.ok(s.complete);
+  const cancelled = s.results.filter(r => r.cancelled);
+  assert.ok(cancelled.length > 0 && cancelled.every(r => r.field < MIN_FIELD));
+  assert.ok(s.japan.qualifiers.length < 128 && s.japan.qualifiers.length >= MIN_FIELD);
+  assert.ok(s.worlds.champion);
+});
+
+test('provisional strength rises with every attribute and decides who wins more', () => {
+  const at = r => Object.fromEntries(BATTLING_ATTRIBUTES.map(k => [k, r]));
+  assert.equal(attributeStrength(at(12)), 0);
+  for (const k of BATTLING_ATTRIBUTES) {
+    const ys = PROVISIONAL_STRENGTH.elo[k];
+    assert.ok(ys.every((y, i) => i === 0 || ys[i - 1] <= y), `${k} never falls`);
+  }
+  assert.ok(attributeStrength(at(8)) - attributeStrength(at(1)) > attributeStrength(at(20)) - attributeStrength(at(8)),
+    'ratings pay off more at the bottom of the scale');
+  const strong = {damageCalculation: 15, battleKnowledge: 14, prediction: 15, teamSelection: 13, tacticalCoordination: 14};
+  const weak = {damageCalculation: 4, battleKnowledge: 5, prediction: 4, teamSelection: 5, tacticalCoordination: 3};
+  const s = {a: attributeStrength(strong), b: attributeStrength(weak)};
+  const resolve = strengthResolver(id => s[id]);
+  let wins = 0;
+  for (let i = 0; i < 400; i++) if (resolve({a: 'a', b: 'b', bestOf: 3, seed: i}).winner === 'a') wins++;
+  assert.ok(wins > 340, `strong player won ${wins} of 400`);
+  assert.deepEqual(resolve({a: 'a', b: 'b', bestOf: 3, seed: 7}), resolve({a: 'a', b: 'b', bestOf: 3, seed: 7}));
+});

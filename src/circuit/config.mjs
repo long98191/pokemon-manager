@@ -25,10 +25,15 @@ export const CP_TABLES = deepFreeze({
   local: [band(1, 30, 0), band(2, 16, 0), band(4, 12, 0), band(8, 8, 24), band(16, 6, 48), band(32, 4, 100)],
 });
 
-const standardEvents = ({locals, local, regional, international}) => ({
-  local: {count: locals, field: local},
-  regional: {count: 9, field: regional},
-  international: {count: 1, field: international},
+// Weeks count from week 0, the first Saturday of September before the
+// season's year; every event is on a Saturday. Regionals and Internationals
+// list their weeks and host cities; Locals spread `count` events evenly over
+// `span` (first and last week), away from the region's own Regionals and
+// Internationals, so a big region holds two on some weekends.
+const standardEvents = ({locals, local, span, regional, regionals, international, internationalAt}) => ({
+  local: {count: locals, field: local, span},
+  regional: {count: 9, field: regional, ...regionals},
+  international: {count: 1, field: international, ...internationalAt},
 });
 
 export const DEFAULT_CIRCUIT = deepFreeze({
@@ -39,21 +44,35 @@ export const DEFAULT_CIRCUIT = deepFreeze({
   regions: {
     NA: {name: 'North America', regionLocked: false, worlds: {from: 'leaderboard', spots: 90},
       pool: 6900, skillShift: 0, nationalities: {US: 85, CA: 15},
-      events: standardEvents({locals: 52, local: 100, regional: 1000, international: 1100})},
+      events: standardEvents({locals: 52, local: 100, span: [0, 42], regional: 1000, international: 1100,
+        regionals: {weeks: [1, 5, 9, 14, 18, 22, 27, 31, 36],
+          places: ['Portland', 'Toronto', 'Dallas', 'Charlotte', 'Sacramento', 'Milwaukee', 'Orlando', 'Vancouver', 'Indianapolis']},
+        internationalAt: {weeks: [40], places: ['Columbus']}})},
     EU: {name: 'Europe', regionLocked: false, worlds: {from: 'leaderboard', spots: 90},
       pool: 6900, skillShift: 0,
       nationalities: {GB: 18, DE: 14, FR: 12, IT: 12, ES: 12, NL: 5, PL: 5, PT: 4, BE: 3, SE: 3,
         AT: 2, CH: 2, DK: 2, NO: 2, FI: 2, IE: 2},
-      events: standardEvents({locals: 52, local: 100, regional: 1000, international: 1100})},
+      events: standardEvents({locals: 52, local: 100, span: [0, 42], regional: 1000, international: 1100,
+        regionals: {weeks: [2, 6, 10, 15, 19, 26, 29, 33, 37],
+          places: ['Lille', 'Stuttgart', 'Milan', 'Barcelona', 'Birmingham', 'Utrecht', 'Dortmund', 'Kraków', 'Bologna']},
+        internationalAt: {weeks: [23], places: ['London']}})},
     LA: {name: 'Latin America', regionLocked: false, worlds: {from: 'leaderboard', spots: 60},
       pool: 2400, skillShift: 0,
       nationalities: {BR: 40, MX: 25, AR: 10, CL: 10, CO: 6, PE: 5, EC: 1, UY: 1, VE: 1, CR: 1},
-      events: standardEvents({locals: 26, local: 70, regional: 375, international: 650})},
+      events: standardEvents({locals: 26, local: 70, span: [0, 42], regional: 375, international: 650,
+        regionals: {weeks: [3, 7, 13, 17, 21, 25, 30, 34, 38],
+          places: ['Mexico City', 'Santiago', 'Buenos Aires', 'Lima', 'Bogotá', 'Rio de Janeiro', 'Monterrey', 'Curitiba', 'Guadalajara']},
+        internationalAt: {weeks: [11], places: ['São Paulo']}})},
     // Residents of a region-locked region may still enter other regions' events.
     JP: {name: 'Japan', regionLocked: true, worlds: {from: 'japanChampionship', spots: 64},
       pool: 800, skillShift: 0.15, nationalities: {JP: 100},
-      events: {japanQualifier: {count: 1, field: 640}, japanChampionship: {count: 1, field: 128}}},
+      // The qualifier ladder runs online from April and closes in week 38 (late
+      // May); being online, it never takes a player's weekend.
+      events: {japanQualifier: {count: 1, field: 640, weeks: [38], online: true},
+        japanChampionship: {count: 1, field: 128, weeks: [41], places: ['Tokyo']}}},
   },
+  // The World Championships, in August, after every event that earns CP.
+  worlds: {week: 50},
   // How each kind of event is played. `swiss` overrides the general rule in
   // formats.mjs; `cut.kind` is 'single' or 'double' elimination.
   eventKinds: {
@@ -95,15 +114,16 @@ export const DEFAULT_CIRCUIT = deepFreeze({
     // Commitment tiers. A player is a grinder with chance low + (high - low)
     // p^power at talent percentile p within their region, else a regular with
     // the regular chance, else casual. Attendance is the chance of entering
-    // each event (localsPerSeason: expected Locals entered), for the season
-    // engine.
+    // each event (localsPerSeason: expected Locals entered; japanQualifier:
+    // Japan residents entering the ladder), for the season engine. With the
+    // pool sizes above they give the regions' target fields.
     tiers: {
       grinder: {chance: {low: 0.02, high: 0.14, power: 3},
-        attendance: {homeRegional: 0.70, homeInternational: 0.85, foreignRegional: 0.04, foreignInternational: 0.35, localsPerSeason: 4}},
+        attendance: {homeRegional: 0.70, homeInternational: 0.85, foreignRegional: 0.04, foreignInternational: 0.35, localsPerSeason: 4, japanQualifier: 1}},
       regular: {chance: {low: 0.10, high: 0.40, power: 1},
-        attendance: {homeRegional: 0.30, homeInternational: 0.25, foreignRegional: 0, foreignInternational: 0.03, localsPerSeason: 1.5}},
+        attendance: {homeRegional: 0.30, homeInternational: 0.25, foreignRegional: 0, foreignInternational: 0.03, localsPerSeason: 1.5, japanQualifier: 0.95}},
       casual: {
-        attendance: {homeRegional: 0.05, homeInternational: 0.03, foreignRegional: 0, foreignInternational: 0, localsPerSeason: 0.25}},
+        attendance: {homeRegional: 0.05, homeInternational: 0.03, foreignRegional: 0, foreignInternational: 0, localsPerSeason: 0.25, japanQualifier: 0.73}},
     },
     // Between seasons: the chance a player retires (newcomers refill each
     // region's pool), the chance a player's tier is drawn again, and the
@@ -167,9 +187,15 @@ export function validateCircuit(c) {
     for (const [kind, e] of Object.entries(r.events || fail(`region ${code} has no events`))) {
       if (!c.eventKinds[kind]) fail(`region ${code} has unknown event kind ${kind}`);
       if (!Number.isInteger(e.count) || e.count < 0 || !Number.isInteger(e.field) || e.field < 2) fail(`region ${code} ${kind} needs a count and a field`);
+      const week = w => Number.isInteger(w) && w >= 0 && w <= 51;
+      if (e.weeks && !(Array.isArray(e.weeks) && e.weeks.length === e.count && e.weeks.every(week))) fail(`region ${code} ${kind} needs one week (0-51) per event`);
+      if (e.places && e.places.length !== e.count) fail(`region ${code} ${kind} needs one place per event`);
+      if (e.span && !(e.span.length === 2 && e.span.every(week) && e.span[0] <= e.span[1])) fail(`region ${code} ${kind} span must be two weeks in order`);
+      if (e.count > 0 && !e.weeks && !e.span) fail(`region ${code} ${kind} needs weeks or a span`);
     }
   }
   if (!Number.isInteger(c.travelCap) || c.travelCap < 0) fail('travel cap must be a whole number');
+  if (!(Number.isInteger(c.worlds?.week) && c.worlds.week >= 0 && c.worlds.week <= 51)) fail('Worlds needs a week (0-51)');
   const pl = c.players;
   if (pl) {
     const share = x => x >= 0 && x <= 1;
