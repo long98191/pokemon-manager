@@ -1,5 +1,34 @@
 # Changelog
 
+### Circuit.3 (season engine and headless CLI)
+- Third step of the competitive circuit: a whole season, from the first Regional to Worlds, played headless with quick-resolved matches. Nothing in the current career uses it yet.
+- `src/circuit/season.mjs`: `seasonCalendar` dates every event. Week 0 is the first Saturday of September before the season's year. NA, EU and LA each hold 9 Regionals from September to May, in the host cities listed in the config. The Internationals fall in November (LA), February (EU) and June (NA). Locals run from September to June and avoid their region's own Regional and International weekends. Japan's ladder qualifier closes at the end of May and its Championships are in June, with Worlds in August.
+  - `openEvent` draws an event's entrants when it opens, and `closeEvent` records the finished tournament. `runSeason` loops the two, and `seasonSummary` reports on the result.
+- Entry rules: attendance comes from the player's tier, and registration order (the last Swiss tiebreak) is drawn at random. Each player enters at most one event a weekend, and within a weekend the Internationals and Japan Championships take their players first, then Regionals, then Locals. The online qualifier never takes a weekend. Locals are for home residents only. Players may enter at most 3 Regionals or Internationals outside their region a season, Japan residents included. Japan's events take only Japan residents. An event with fewer than 4 entrants is cancelled.
+- CP comes from the 2026 tables with kickers and counts on the home leaderboard with the best finish limits (3 premier, 6 Locals). Leaderboard ties go to the better single finish, then to a seeded draw. Regional winners and International top 4 get direct invites. The qualifier's top 128 play the Japan Championships, whose top 64 go to Worlds. The Worlds field is Japan's 64, then direct invites, then each region's CP list, skipping anyone already in.
+- `src/circuit/strength.mjs` holds provisional strength for quick resolve. Each battling rating is worth what its win-rate ladder measured against rating 12, smoothed so it never falls as the rating rises. Each match adds a team matchup swing (SD 70 Elo). Step 4 (quick-resolve calibration) will replace these numbers with a fit to played games.
+- Config: Regionals, Internationals and Japan events list their weeks (and host cities), Locals a span of weeks, and Worlds its week. Each tier gains a Japan qualifier entry chance (grinder 100%, regular 95%, casual 73%).
+- Results over 6 world and season seeds, one season each:
+
+  | Measure | NA | EU | LA | Japan |
+  |---|---|---|---|---|
+  | Regional field (target) | 1,011-1,038 (1,000) | 1,001-1,045 (1,000) | 367-393 (375) | |
+  | International field (target) | 1,062-1,146 (1,100) | 1,086-1,167 (1,100) | 656-712 (650) | |
+  | Local field (target) | 95-99 (100) | | 64-71 (70) | |
+  | Qualifier field (target) | | | | 616-642 (640) |
+  | CP of the last Worlds spot | 390-420 | 384-436 | 414-446 | |
+
+  Worlds had 336-341 players: Japan's 64, 32-37 direct invites and 240 CP spots. Grinders took 58-68% of NA's CP spots. These match the design doc's Monte Carlo (about 400 / 410 / 435 CP and about 340 at Worlds).
+- A season is 163 events and takes about 1.7 s on one thread of a 4-core cloud container. The season state is about 0.5 MB of JSON.
+- Locals first spread over every weekend. That way the one-event-a-weekend rule cut NA Locals to 88 players on average, because Locals on Regional weekends lost the players at the Regional.
+- Worlds follows the Swiss doc's table, like every event: about 340 players play 8 rounds, and 6-2 makes Day 2. The design doc's Worlds section quoted 9 rounds, from the one-line rule.
+- Not in this step:
+  - The human player's entries (save and UI step).
+  - Fully simulated matches and top-cut replays (engine integration step).
+  - Calibrated quick resolve (next step).
+  - Keeping seasons in the save.
+- `npm run circuit:season -- --seed 1 --seasons 2` plays seasons with world turnover between them. It prints fields against their targets, Worlds qualification by region and path, the big events' winners and the Worlds top 8. `test/circuit-season.test.mjs` joins `npm run test:circuit`.
+
 ### Circuit.2 (player pool generator)
 - Second step of the competitive circuit: the generated world of players (design doc sections "Skill distribution", "Player pool" and "Names and nationalities"). Nothing in the current career uses it yet.
 - `src/circuit/world.mjs`: `generateWorld(config, {seed, year})` makes the pool from `DEFAULT_CIRCUIT`: North America 6,900, Europe 6,900, Latin America 2,400 and Japan 800 residents, 17,000 in all, in about 140 ms. Each player has an id, given and family name, nationality, residence (their region), the five battling attributes, the five personality attributes and a commitment tier. The same seed and config give the same world.
