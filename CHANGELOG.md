@@ -1,5 +1,12 @@
 # Changelog
 
+### Alpha.6.5.5.5 (Switching attribute removed)
+- Switching is no longer a battle attribute. Trainer profiles have five battle ratings: Damage Calculation, Battle Knowledge, Prediction, Team Selection and Tactical Coordination. The personality attribute Switching Tendency is unchanged.
+- Saved profiles move to version 4 and drop the rating on load. The legacy singles profile drops it too. Other ratings are unchanged, and new trainers get the same seeded ratings as before (one random draw is skipped where the rating used to be).
+- The AI values a switch's matchup gain and Parting Shot as a rating-10 trainer did before (`neutralSkill` in `src/ai/doubles-tuning.mjs`; fixed at 9/19 in the `attributes-v4` baseline). Trainers rated 10 play exactly as before: three fixed-seed games of `attributes` against `attributes-v5` have identical logs. Trainers rated higher or lower now switch like a rating-10 trainer.
+- The battling-group attribute benchmark (`benchmark:attributes`) now has 21 cells, 12,600 games by default.
+- `preview.html` is rebuilt from the current sources.
+
 ### Alpha.6.5.5.4 (Prediction reads)
 - Each move turn, a trainer may read the opposing trainer: it learns the opponent's first instinct, the choice the opponent makes before any read of its own, and decides again knowing it. The chance rises by the same step at every Prediction point, from 0% at P1 to 25% at P20 (`readChance` in `src/ai/doubles-prediction-ladder.mjs`), so every point counts.
   - Every AI side publishes its first instinct before anyone reads (`src/battle/doubles-session.mjs`), so two readers never wait on each other. A read can be wrong when the opponent reads too and changes its mind.

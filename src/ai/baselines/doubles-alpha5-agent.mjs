@@ -1,4 +1,4 @@
-import {alpha5Config,alpha5Weights} from '../doubles-tuning.mjs';
+import {alpha5Config,neutralSkill,alpha5Weights} from '../doubles-tuning.mjs';
 import {clamp01,isLive,monHP,moveID,protection,spreadMove,simulateSequence} from '../doubles-sequence.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
@@ -30,7 +30,7 @@ function eventFor(view,dex,side,slot,part,m,c,last){
  if(part.kind==='pass')return e;
  if(part.kind==='switch'){e.replacement=part.replacement||view.own[part.teamSlot];if(side===0&&isLive(e.replacement)){
   const vs=x=>foes.filter(isLive).reduce((n,f)=>n+Math.max(0,...(x.types||[]).map(t=>typeMult(dex,t,f)))-.75*Math.max(0,...(f.types||[]).map(t=>typeMult(dex,t,x))),0)/Math.max(1,foes.filter(isLive).length);
-  e.position=.12*(vs(e.replacement)-(isLive(p)?vs(p):0))*(.5+.5*c.switching);e.resource=view.forced?0:c.t.switchPenalty;}
+  e.position=.12*(vs(e.replacement)-(isLive(p)?vs(p):0))*(.5+.5*neutralSkill(c.t));e.resource=view.forced?0:c.t.switchPenalty;}
  return e;}
  if(!m||!isLive(p))return {...e,kind:'pass'};
  if(part.mega&&typeof part.megaSpecies==='string'){const sp=dex.species.get(part.megaSpecies);if(sp.exists)e.megaMon={...p,species:sp.name,types:sp.types,ability:sp.abilities?.[0],stats:{...p.stats,spe:(p.stats?.spe||species(dex,p).baseStats.spe+20)+(sp.baseStats.spe-species(dex,p).baseStats.spe)}};}
@@ -46,7 +46,7 @@ function eventFor(view,dex,side,slot,part,m,c,last){
  if(m.category==='Status'){
   let utility=0;if(boosting.has(m.id)){const boost=Object.values(p.boosts||{}).reduce((n,v)=>n+Math.max(0,v),0);utility=c.t.setupValue*Math.max(0,1-boost/6);}
   else if(['willowisp','thunderwave','taunt'].includes(m.id)){const q=foes[(part.targetLoc||1)-1];if(isLive(q)&&!(m.id==='taunt'?q.volatiles?.Taunt:q.status)&&!(m.id==='willowisp'&&q.types?.includes('Fire'))&&!(m.id==='thunderwave'&&(q.types?.includes('Electric')||q.types?.includes('Ground'))))utility=.12*c.mechanics;}
-  else if(m.id==='partingshot')utility=.07*c.switching;
+  else if(m.id==='partingshot')utility=.07*neutralSkill(c.t);
   if(['followme','ragepowder'].includes(m.id))return {...e,kind:'redirect',powder:m.id==='ragepowder'};
   return {...e,kind:'support',utility};
  }

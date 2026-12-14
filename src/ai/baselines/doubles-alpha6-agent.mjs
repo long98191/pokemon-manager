@@ -1,5 +1,5 @@
 import {effectiveItem,effectiveAbility,megaForm,speedEstimate,inferredSpread,championsStats} from '../doubles-knowledge.mjs';
-import {alpha5Config,alpha5Weights,resolveAlpha6Tuning} from '../doubles-tuning.mjs';
+import {alpha5Config,neutralSkill,alpha5Weights,resolveAlpha6Tuning} from '../doubles-tuning.mjs';
 import {clamp01,isLive,monHP,moveID,protection,spreadMove,simulateSequence} from './doubles-alpha6-sequence.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
@@ -32,7 +32,7 @@ function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
  if(part.kind==='pass')return e;
  if(part.kind==='switch'){e.replacement=part.replacement||view.own[part.teamSlot];if(side===1&&e.replacement){const inf=inferredSpread(dex,e.replacement,sets),stats=championsStats(dex,e.replacement.species,inf.sp,inf.nature);e.replacement={...e.replacement,stats,max:stats.hp,boosts:{},volatiles:{}};}if(side===0&&isLive(e.replacement)){
   const vs=x=>foes.filter(isLive).reduce((n,f)=>n+Math.max(0,...(x.types||[]).map(t=>typeMult(dex,t,f)))-.75*Math.max(0,...(f.types||[]).map(t=>typeMult(dex,t,x))),0)/Math.max(1,foes.filter(isLive).length);
-  e.position=.12*(vs(e.replacement)-(isLive(p)?vs(p):0))*(.5+.5*c.switching);e.resource=view.forced?0:c.t.switchPenalty;}
+  e.position=.12*(vs(e.replacement)-(isLive(p)?vs(p):0))*(.5+.5*neutralSkill(c.t));e.resource=view.forced?0:c.t.switchPenalty;}
  return e;}
  if(!m||!isLive(p))return {...e,kind:'pass'};
  if(part.mega){e.megaMon=megaForm(dex,p,part,sets,side);if(e.megaMon)e.priority=priority(m,e.megaMon);}
@@ -49,7 +49,7 @@ function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
  if(m.category==='Status'){
   let utility=0;if(boosting.has(m.id)){const boost=Object.values(p.boosts||{}).reduce((n,v)=>n+Math.max(0,v),0);utility=c.t.setupValue*Math.max(0,1-boost/6);}
   else if(['willowisp','thunderwave','taunt'].includes(m.id)){const q=foes[(part.targetLoc||1)-1];if(isLive(q)&&!(m.id==='taunt'?q.volatiles?.Taunt:q.status)&&!(m.id==='willowisp'&&q.types?.includes('Fire'))&&!(m.id==='thunderwave'&&(q.types?.includes('Electric')||q.types?.includes('Ground'))))utility=.12*c.mechanics;}
-  else if(m.id==='partingshot')utility=.07*c.switching;
+  else if(m.id==='partingshot')utility=.07*neutralSkill(c.t);
   if(['followme','ragepowder'].includes(m.id))return {...e,kind:'redirect',powder:m.id==='ragepowder'};
   return {...e,kind:'support',utility,boosts:m.self?.boosts|| (m.target==='self'?m.boosts:null),targetStatus:({willowisp:'brn',thunderwave:'par'})[m.id],targetBoosts:m.id==='partingshot'?{atk:-1,spa:-1}:null};
  }
