@@ -23,6 +23,11 @@
 - Forecast diagnostics (KO rates, damage, prediction) use the response model's weights, not the tilted ones, so they stay comparable across ratings. A forecast scenario's `weight` is the model weight and `counterplayWeight` the tilted one; in the selector's own diagnostics samples, `weight` is the weight the score used (tilted) and `modelWeight` the model's.
 - The `dodges` block in a diagnostics summary counts the test player's single-target attacks whose target Protected or switched (`dodgedShare`) and the share of double-targets (`doubledShare`). A good counterplay check lowers `dodgedShare` and the KO forecast on Pokémon that Protected (`koByOpponentAction.protect`).
 
+## Team Selection benchmarks
+
+- `benchmark:attributes` cannot measure Team Selection: both sides get the same fixed preview. Use `benchmark:team-selection` (each rating against TS 12, both sides pick their own team, other attributes 12). It plays single games on random pairs of Regulation M-A replica teams (`data/competitive/reg-ma/replica-teams.json`, the 890 that import unchanged), as Long asked for this ladder. `--stop-ci` works as in `benchmark:attributes`, checked after each round of `--blocks-per-round` blocks.
+- In the primary policy TS only sets the opponent-aware preview's blend with a basic power/bulk score and its softmax temperature; `previewCap` is used only by older agents' own preview.
+
 ## Pokémon response model (Alpha 6.5.5.2)
 
 - The response model predicts what an opposing Pokémon does from name-free features (`src/ai/doubles-response-features.mjs`: move function, damage and KO estimates, speed order, history, HP). No species, move or player names are features, so it carries over to new regulations.
