@@ -1,0 +1,273 @@
+{
+ "about": "Name tables for generated circuit players, by language. Lists run roughly from most to least common; the generator weights earlier names a little higher. Written for the game, not drawn from replay data or player rosters.",
+ "languages": {
+  "english": {
+   "given": {
+    "m": ["James", "John", "Michael", "David", "Christopher", "Daniel", "Matthew", "Joshua", "Andrew", "Ryan", "Joseph", "Robert", "William", "Nicholas", "Tyler", "Brandon", "Jacob", "Anthony", "Justin", "Kevin", "Thomas", "Jonathan", "Eric", "Steven", "Kyle", "Zachary", "Alexander", "Benjamin", "Samuel", "Aaron", "Adam", "Nathan", "Brian", "Jason", "Jeffrey", "Mark", "Timothy", "Richard", "Patrick", "Sean", "Jordan", "Austin", "Dylan", "Ethan", "Noah", "Logan", "Jack", "Luke", "Connor", "Evan", "Cameron", "Christian", "Jeremy", "Paul", "Stephen", "Peter", "Edward", "George", "Henry", "Gabriel", "Elijah", "Isaac", "Caleb", "Owen", "Lucas", "Liam", "Mason", "Hunter", "Ian", "Cole", "Chase", "Trevor", "Colin", "Max", "Oliver", "Harry", "Jamie", "Callum", "Lewis", "Toby", "Aidan", "Declan", "Wyatt", "Derek", "Travis", "Marcus", "Grant", "Spencer", "Brett", "Shane", "Dustin", "Blake", "Garrett", "Riley", "Seth", "Devin", "Jared", "Cody", "Corey", "Mitchell", "Nolan", "Carter", "Hayden", "Dominic", "Elliot", "Felix", "Theo", "Charlie", "Alfie", "Arthur", "Jesse", "Bryan", "Alan", "Vincent", "Gregory", "Scott", "Jake", "Josh", "Sam", "Ben", "Alex", "Matt", "Chris", "Nick", "Joe", "Dan", "Rory", "Finn", "Reece", "Jaden", "Malik", "Andre", "Darius", "Xavier", "Isaiah", "Trent", "Brendan"],
+    "f": ["Emily", "Sarah", "Jessica", "Ashley", "Hannah", "Samantha", "Lauren", "Rachel", "Megan", "Amanda", "Elizabeth", "Taylor", "Alyssa", "Madison", "Olivia", "Emma", "Sophie", "Chloe", "Grace", "Abigail", "Katherine", "Victoria", "Rebecca", "Natalie", "Anna", "Amy", "Laura", "Charlotte", "Lucy", "Ellie", "Holly", "Jasmine", "Kayla", "Brianna", "Morgan", "Paige", "Courtney", "Danielle", "Nicole", "Stephanie", "Caitlin", "Molly", "Isabella", "Ava", "Zoe", "Mia", "Leah", "Ruby", "Erin", "Maya"]
+   },
+   "family": ["Smith", "Johnson", "Williams", "Brown", "Jones", "Miller", "Davis", "Wilson", "Anderson", "Taylor", "Thomas", "Moore", "Jackson", "Martin", "Lee", "Thompson", "White", "Harris", "Clark", "Lewis", "Robinson", "Walker", "Young", "Allen", "King", "Wright", "Scott", "Hill", "Green", "Adams", "Baker", "Nelson", "Carter", "Mitchell", "Roberts", "Turner", "Phillips", "Campbell", "Parker", "Evans", "Edwards", "Collins", "Stewart", "Morris", "Murphy", "Cook", "Rogers", "Morgan", "Cooper", "Peterson", "Bailey", "Reed", "Kelly", "Howard", "Cox", "Ward", "Richardson", "Watson", "Brooks", "Wood", "James", "Bennett", "Gray", "Hughes", "Price", "Sanders", "Myers", "Long", "Ross", "Foster", "Powell", "Jenkins", "Perry", "Russell", "Sullivan", "Bell", "Coleman", "Butler", "Henderson", "Barnes", "Fisher", "Graham", "Hamilton", "Wallace", "Woods", "Cole", "West", "Jordan", "Owens", "Reynolds", "Ellis", "Harrison", "Gibson", "McDonald", "Marshall", "Murray", "Freeman", "Wells", "Webb", "Simpson", "Stevens", "Tucker", "Porter", "Hunter", "Hicks", "Crawford", "Henry", "Boyd", "Mason", "Kennedy", "Warren", "Dixon", "Burns", "Gordon", "Shaw", "Holmes", "Rice", "Robertson", "Hunt", "Black", "Daniels", "Palmer", "Mills", "Grant", "Knight", "Ferguson", "Stone", "Hawkins", "Dunn", "Perkins", "Hudson", "Spencer", "Stephens", "Pierce", "Hansen", "Wagner", "Carroll", "Duncan", "Armstrong", "Elliott", "Chapman", "Matthews", "Lawrence", "Andrews", "Fox", "Riley", "Hart", "Payne", "Lane", "Bishop", "Walsh", "O'Brien", "O'Connor", "Byrne", "Ryan", "Doyle", "Quinn", "Brennan", "Lynch", "Gallagher", "Fitzgerald", "Davies", "Lloyd", "Bradley", "Barker", "Fletcher", "Cunningham", "Hayes", "Holland", "Newman", "Lambert", "Harper", "Barrett", "Fowler", "Reid", "Fraser", "Hall", "Wilkinson", "Atkinson", "Clarke", "Lowe", "Washington", "Bryant", "Banks", "Patel", "Khan", "Nguyen", "Kim", "Chen", "Wang", "Singh", "Shah", "Ali", "Park", "Tran", "Le", "Wong", "Liu", "Zhang", "Yang", "Lin", "Huang", "Choi", "Pham"]
+  },
+  "spanish": {
+   "given": {
+    "m": ["José", "Juan", "Luis", "Carlos", "Jorge", "Miguel", "Javier", "David", "Daniel", "Alejandro", "Francisco", "Antonio", "Manuel", "Pedro", "Diego", "Pablo", "Sergio", "Fernando", "Andrés", "Ricardo", "Eduardo", "Roberto", "Rafael", "Raúl", "Alberto", "Mario", "Óscar", "Adrián", "Álvaro", "Iván", "Rubén", "Gonzalo", "Hugo", "Martín", "Lucas", "Mateo", "Santiago", "Sebastián", "Nicolás", "Matías", "Tomás", "Joaquín", "Ignacio", "Felipe", "Gabriel", "Emiliano", "Leonardo", "Rodrigo", "Gustavo", "Héctor", "Enrique", "Ramón", "Arturo", "Julio", "César", "Víctor", "Marcos", "Samuel", "Hernán", "Esteban", "Cristian", "Kevin", "Brayan", "Jonathan", "Alexis", "Agustín", "Facundo", "Franco", "Bruno", "Benjamín", "Vicente", "Maximiliano", "Emanuel", "Ángel", "Jesús", "Alfonso", "Guillermo", "Jaime", "Marco", "Omar", "Ernesto", "Mauricio", "Fabián", "Abraham", "Elías", "Thiago", "Bautista", "Ezequiel", "Lautaro", "Axel"],
+    "f": ["María", "Ana", "Laura", "Lucía", "Sofía", "Valentina", "Camila", "Isabella", "Daniela", "Paula", "Andrea", "Carmen", "Elena", "Marta", "Sara", "Natalia", "Gabriela", "Mariana", "Fernanda", "Valeria", "Ximena", "Alejandra", "Carolina", "Patricia", "Claudia", "Paola", "Julia", "Irene", "Cristina", "Florencia", "Agustina", "Martina", "Catalina", "Renata", "Jimena", "Antonella"]
+   },
+   "family": ["García", "Rodríguez", "González", "Fernández", "López", "Martínez", "Sánchez", "Pérez", "Gómez", "Martín", "Jiménez", "Ruiz", "Hernández", "Díaz", "Moreno", "Muñoz", "Álvarez", "Romero", "Alonso", "Gutiérrez", "Navarro", "Torres", "Domínguez", "Vázquez", "Ramos", "Gil", "Ramírez", "Serrano", "Blanco", "Molina", "Morales", "Suárez", "Ortega", "Delgado", "Castro", "Ortiz", "Rubio", "Marín", "Sanz", "Núñez", "Iglesias", "Medina", "Garrido", "Cortés", "Castillo", "Santos", "Lozano", "Guerrero", "Cano", "Prieto", "Méndez", "Cruz", "Calvo", "Gallego", "Vidal", "León", "Márquez", "Herrera", "Peña", "Flores", "Cabrera", "Campos", "Vega", "Fuentes", "Carrasco", "Caballero", "Reyes", "Nieto", "Aguilar", "Pascual", "Santana", "Herrero", "Lorenzo", "Montero", "Hidalgo", "Giménez", "Ibáñez", "Ferrer", "Durán", "Benítez", "Mora", "Vargas", "Arias", "Carmona", "Crespo", "Román", "Pastor", "Soto", "Sáez", "Velasco", "Moya", "Soler", "Parra", "Bravo", "Gallardo", "Rojas", "Mendoza", "Silva", "Contreras", "Rivera", "Salazar", "Espinoza", "Valencia", "Sandoval", "Figueroa", "Acosta", "Aguirre", "Ríos", "Luna", "Ponce", "Cárdenas", "Rosales", "Pacheco", "Miranda", "Escobar", "Villalobos", "Zamora", "Salinas", "Ochoa", "Cervantes", "Guzmán", "Paredes", "Quispe", "Mamani", "Huamán", "Chávez", "Valdez", "Carrillo", "Ayala", "Vera", "Maldonado", "Cáceres", "Sosa", "Benavides", "Bustos", "Araya", "Tapia", "Sepúlveda", "Pizarro", "Córdoba", "Correa", "Osorio", "Mejía", "Cardona", "Restrepo", "Ospina", "Zapata", "Arango", "Villa", "Ferreyra", "Romano", "Acuña"]
+  },
+  "portuguese": {
+   "given": {
+    "m": ["João", "Pedro", "Lucas", "Gabriel", "Matheus", "Rafael", "Guilherme", "Gustavo", "Felipe", "Bruno", "Thiago", "Vinícius", "Leonardo", "Rodrigo", "Diego", "Eduardo", "Daniel", "André", "Carlos", "Paulo", "Ricardo", "Marcelo", "Fernando", "Luiz", "Fábio", "Marcos", "Leandro", "Renato", "Caio", "Arthur", "Davi", "Enzo", "Miguel", "Bernardo", "Heitor", "Samuel", "Murilo", "Igor", "Henrique", "Vitor", "Alexandre", "Raul", "Luan", "Wesley", "Júlio", "César", "Otávio", "Danilo", "Hugo", "Tiago", "Rui", "Nuno", "Duarte", "Gonçalo", "Tomás", "Diogo", "Francisco", "Afonso", "Martim", "Joaquim", "António", "José", "Manuel", "Mário", "Sérgio", "Filipe", "Jorge", "Luís", "Vasco", "Lourenço", "Emanuel", "Nelson", "Ícaro", "Kauã", "Yuri"],
+    "f": ["Ana", "Maria", "Beatriz", "Mariana", "Juliana", "Fernanda", "Camila", "Larissa", "Letícia", "Gabriela", "Amanda", "Bruna", "Carolina", "Isabela", "Júlia", "Laura", "Luana", "Rafaela", "Vitória", "Sofia", "Inês", "Leonor", "Matilde", "Joana", "Rita", "Catarina", "Marta", "Raquel", "Daniela", "Bianca", "Thaís"]
+   },
+   "family": ["Silva", "Santos", "Oliveira", "Souza", "Rodrigues", "Ferreira", "Alves", "Pereira", "Lima", "Gomes", "Costa", "Ribeiro", "Martins", "Carvalho", "Almeida", "Lopes", "Soares", "Fernandes", "Vieira", "Barbosa", "Rocha", "Dias", "Nascimento", "Andrade", "Moreira", "Nunes", "Marques", "Machado", "Mendes", "Freitas", "Cardoso", "Ramos", "Gonçalves", "Santana", "Teixeira", "Araújo", "Pinto", "Correia", "Monteiro", "Moura", "Cavalcanti", "Batista", "Campos", "Melo", "Castro", "Reis", "Azevedo", "Borges", "Pires", "Cunha", "Vasconcelos", "Farias", "Miranda", "Medeiros", "Brito", "Rezende", "Fonseca", "Xavier", "Matos", "Sampaio", "Coelho", "Tavares", "Guimarães", "Leite", "Siqueira", "Bezerra", "Barros", "Prado", "Duarte", "Mota", "Figueiredo", "Sousa", "Magalhães", "Antunes", "Neves", "Pacheco", "Morais", "Queiroz", "Salgado", "Lacerda", "Brandão", "Peixoto", "Amaral", "Assis", "Bastos", "Bueno", "Camargo", "Esteves", "Falcão", "Garcia", "Henriques", "Jesus", "Leal", "Macedo", "Maia", "Nogueira", "Paiva", "Rangel", "Sales", "Toledo", "Valente", "Viana", "Aguiar", "Branco", "Cruz", "Domingues", "Faria", "Franco", "Galvão", "Loureiro", "Pinheiro", "Rios", "Simões", "Torres", "Vaz", "Lobo", "Moraes", "Freire"]
+  },
+  "german": {
+   "given": {
+    "m": ["Lukas", "Leon", "Jonas", "Finn", "Paul", "Felix", "Maximilian", "Elias", "Ben", "Luca", "Noah", "Tim", "Jan", "Niklas", "Tobias", "Philipp", "Julian", "Moritz", "David", "Fabian", "Simon", "Florian", "Sebastian", "Alexander", "Dominik", "Kevin", "Marcel", "Dennis", "Patrick", "Daniel", "Christian", "Michael", "Stefan", "Thomas", "Andreas", "Markus", "Matthias", "Martin", "Johannes", "Jannik", "Lennard", "Nils", "Marvin", "Pascal", "Robin", "Kai", "Sven", "Tom", "Erik", "Jakob", "Leonard", "Henrik", "Malte", "Torben", "Björn", "Benedikt", "Valentin", "Konstantin", "Vincent", "Mats", "Ole", "Till", "Hannes", "Anton", "Emil", "Oskar", "Max", "Lars", "Jens", "Oliver", "Christoph", "Sascha", "Timo", "Marco", "Jonathan", "Fynn", "Luis", "René", "Lorenz", "Severin"],
+    "f": ["Anna", "Lena", "Laura", "Julia", "Lea", "Sophie", "Hannah", "Marie", "Lisa", "Sarah", "Katharina", "Johanna", "Leonie", "Jana", "Lara", "Emma", "Mia", "Clara", "Paula", "Charlotte", "Nina", "Vanessa", "Franziska", "Annika", "Carina", "Theresa", "Miriam", "Lina", "Ella", "Svenja"]
+   },
+   "family": ["Müller", "Schmidt", "Schneider", "Fischer", "Weber", "Meyer", "Wagner", "Becker", "Schulz", "Hoffmann", "Schäfer", "Koch", "Bauer", "Richter", "Klein", "Wolf", "Schröder", "Neumann", "Schwarz", "Zimmermann", "Braun", "Krüger", "Hofmann", "Hartmann", "Lange", "Schmitt", "Werner", "Schmitz", "Krause", "Meier", "Lehmann", "Schmid", "Schulze", "Maier", "Köhler", "Herrmann", "König", "Walter", "Mayer", "Huber", "Kaiser", "Fuchs", "Peters", "Lang", "Scholz", "Möller", "Weiß", "Jung", "Hahn", "Schubert", "Vogel", "Friedrich", "Keller", "Günther", "Frank", "Berger", "Winkler", "Roth", "Beck", "Lorenz", "Baumann", "Franke", "Albrecht", "Schuster", "Simon", "Ludwig", "Böhm", "Winter", "Kraus", "Martin", "Schumacher", "Krämer", "Vogt", "Stein", "Jäger", "Otto", "Sommer", "Groß", "Seidel", "Heinrich", "Brandt", "Haas", "Schreiber", "Graf", "Schulte", "Dietrich", "Ziegler", "Kuhn", "Kühn", "Pohl", "Engel", "Horn", "Busch", "Bergmann", "Thomas", "Voigt", "Sauer", "Arnold", "Wolff", "Pfeiffer", "Gruber", "Hofer", "Pichler", "Moser", "Steiner", "Mayr", "Wimmer", "Egger", "Brunner", "Lechner", "Haider", "Eder", "Wieser", "Fink", "Gerber", "Frei", "Baumgartner", "Kessler", "Ammann", "Graber", "Meister", "Reuter"]
+  },
+  "french": {
+   "given": {
+    "m": ["Lucas", "Hugo", "Louis", "Gabriel", "Arthur", "Jules", "Nathan", "Théo", "Raphaël", "Léo", "Thomas", "Maxime", "Alexandre", "Antoine", "Nicolas", "Julien", "Romain", "Quentin", "Clément", "Kevin", "Florian", "Guillaume", "Pierre", "Paul", "Baptiste", "Benjamin", "Mathieu", "Adrien", "Valentin", "Victor", "Martin", "Simon", "Enzo", "Mathis", "Tom", "Ethan", "Noah", "Adam", "Sacha", "Axel", "Bastien", "Damien", "Jérémy", "Loïc", "Yann", "Sébastien", "Vincent", "Olivier", "François", "Laurent", "Christophe", "David", "Benoît", "Cédric", "Rémi", "Aurélien", "Dylan", "Corentin", "Gaëtan", "Mehdi", "Karim", "Yanis", "Rayan", "Samuel", "Félix", "Émile", "Timothée", "Jérôme", "Fabien", "Grégoire", "Marc", "Xavier", "Arnaud", "Tristan", "Erwan", "Mathéo", "Noé", "Lilian", "Hadrien", "Étienne", "Gabin"],
+    "f": ["Camille", "Léa", "Manon", "Chloé", "Emma", "Inès", "Sarah", "Julie", "Marie", "Laura", "Pauline", "Mathilde", "Clara", "Lucie", "Océane", "Anaïs", "Margaux", "Juliette", "Élise", "Charlotte", "Alice", "Louise", "Jade", "Zoé", "Amandine", "Mélanie", "Audrey", "Justine", "Morgane", "Émilie"]
+   },
+   "family": ["Martin", "Bernard", "Thomas", "Petit", "Robert", "Richard", "Durand", "Dubois", "Moreau", "Laurent", "Simon", "Michel", "Lefebvre", "Leroy", "Roux", "David", "Bertrand", "Morel", "Fournier", "Girard", "Bonnet", "Dupont", "Lambert", "Fontaine", "Rousseau", "Vincent", "Muller", "Lefèvre", "Faure", "André", "Mercier", "Blanc", "Guérin", "Boyer", "Garnier", "Chevalier", "François", "Legrand", "Gauthier", "Garcia", "Perrin", "Robin", "Clément", "Morin", "Nicolas", "Henry", "Roussel", "Mathieu", "Masson", "Marchand", "Duval", "Denis", "Dumont", "Lemaire", "Noël", "Meyer", "Dufour", "Meunier", "Brun", "Blanchard", "Giraud", "Joly", "Rivière", "Lucas", "Brunet", "Gaillard", "Barbier", "Arnaud", "Martinez", "Gérard", "Roche", "Renard", "Schmitt", "Roy", "Leroux", "Colin", "Vidal", "Caron", "Picard", "Roger", "Fabre", "Aubert", "Lemoine", "Renaud", "Dumas", "Lacroix", "Olivier", "Philippe", "Bourgeois", "Pierre", "Benoît", "Rey", "Leclerc", "Payet", "Rolland", "Leclercq", "Guillaume", "Lecomte", "Lopez", "Dupuy", "Guillot", "Hubert", "Berger", "Carpentier", "Dupuis", "Moulin", "Deschamps", "Huet", "Vasseur", "Boucher", "Fleury", "Royer", "Jacquet", "Tremblay", "Gagnon", "Côté", "Bouchard", "Pelletier", "Lavoie", "Fortin", "Bélanger", "Lévesque", "Desjardins", "Ouellet", "Gendron"]
+  },
+  "italian": {
+   "given": {
+    "m": ["Francesco", "Alessandro", "Lorenzo", "Andrea", "Matteo", "Leonardo", "Gabriele", "Riccardo", "Tommaso", "Edoardo", "Mattia", "Davide", "Giuseppe", "Antonio", "Marco", "Luca", "Giovanni", "Simone", "Federico", "Stefano", "Paolo", "Roberto", "Fabio", "Alberto", "Emanuele", "Daniele", "Michele", "Nicola", "Christian", "Filippo", "Pietro", "Samuele", "Diego", "Giacomo", "Alessio", "Salvatore", "Vincenzo", "Domenico", "Massimo", "Claudio", "Enrico", "Giorgio", "Mario", "Luigi", "Carlo", "Raffaele", "Gianluca", "Valerio", "Jacopo", "Manuel", "Nicolò", "Elia", "Ivan", "Sergio", "Angelo", "Fabrizio", "Gennaro", "Pasquale", "Ciro", "Dario", "Gianmarco", "Mirko", "Ettore", "Bruno", "Umberto", "Cristiano", "Thomas", "Kevin", "Giulio", "Marcello", "Alex", "Denis", "Mauro", "Ruben", "Luciano"],
+    "f": ["Giulia", "Chiara", "Francesca", "Sara", "Martina", "Alessia", "Valentina", "Federica", "Elisa", "Silvia", "Giorgia", "Sofia", "Aurora", "Alice", "Ginevra", "Beatrice", "Elena", "Laura", "Anna", "Arianna", "Ilaria", "Roberta", "Noemi", "Camilla", "Serena", "Veronica", "Marta", "Bianca", "Gaia", "Greta"]
+   },
+   "family": ["Rossi", "Russo", "Ferrari", "Esposito", "Bianchi", "Romano", "Colombo", "Ricci", "Marino", "Greco", "Bruno", "Gallo", "Conti", "De Luca", "Mancini", "Costa", "Giordano", "Rizzo", "Lombardi", "Moretti", "Barbieri", "Fontana", "Santoro", "Mariani", "Rinaldi", "Caruso", "Ferrara", "Galli", "Martini", "Leone", "Longo", "Gentile", "Martinelli", "Vitale", "Lombardo", "Serra", "Coppola", "De Santis", "D'Angelo", "Marchetti", "Parisi", "Villa", "Conte", "Ferraro", "Ferri", "Fabbri", "Bianco", "Marini", "Grasso", "Valentini", "Messina", "Sala", "De Angelis", "Gatti", "Pellegrini", "Palumbo", "Sanna", "Farina", "Rizzi", "Monti", "Cattaneo", "Morelli", "Amato", "Silvestri", "Mazza", "Testa", "Grassi", "Pellegrino", "Carbone", "Giuliani", "Benedetti", "Barone", "Rossetti", "Caputo", "Montanari", "Guerra", "Palmieri", "Bernardi", "Martino", "Fiore", "De Rosa", "Ferretti", "Bellini", "Basile", "Riva", "Donati", "Piras", "Vitali", "Battaglia", "Sartori", "Neri", "Costantini", "Milani", "Pagano", "Ruggiero", "Sorrentino", "D'Amico", "Orlando", "Negri", "Mele", "Ricciardi", "Bassi", "Castelli", "Rota", "Fumagalli", "Cirillo", "Mancuso", "Bellucci", "Brambilla", "Marchi", "Pozzi", "Zanetti", "Bertolini", "Fusco", "Lucchesi", "Tedesco", "Ruggeri", "Valenti", "Rossini", "Gallina", "Ferrero"]
+  },
+  "dutch": {
+   "given": {
+    "m": ["Daan", "Sem", "Lucas", "Levi", "Finn", "Milan", "Jesse", "Thijs", "Lars", "Bram", "Ruben", "Tim", "Sven", "Stijn", "Thomas", "Jasper", "Niels", "Bas", "Koen", "Joost", "Wouter", "Pieter", "Jeroen", "Martijn", "Mark", "Dennis", "Rick", "Kevin", "Nick", "Jelle", "Floris", "Gijs", "Joris", "Maarten", "Sander", "Tom", "Luuk", "Max", "Noah", "Tijn", "Wessel", "Hugo", "Cas", "Mats", "Arjen", "Robin", "Robbe", "Wout", "Jens", "Arne", "Senne", "Kobe", "Mathias", "Jonas", "Bart", "Dries", "Wim", "Vincent", "Lennert", "Siebe"],
+    "f": ["Emma", "Julia", "Sanne", "Lotte", "Anouk", "Fleur", "Sophie", "Lisa", "Eva", "Femke", "Iris", "Noor", "Tess", "Lieke", "Marit", "Lynn", "Fenna", "Ilse", "Merel", "Laura", "Elien", "Lien"]
+   },
+   "family": ["de Jong", "Jansen", "de Vries", "van den Berg", "van Dijk", "Bakker", "Janssen", "Visser", "Smit", "Meijer", "de Boer", "Mulder", "de Groot", "Bos", "Vos", "Peters", "Hendriks", "van Leeuwen", "Dekker", "Brouwer", "de Wit", "Dijkstra", "Smits", "de Graaf", "van der Meer", "van der Linden", "Kok", "Jacobs", "de Haan", "Vermeulen", "van den Heuvel", "van der Veen", "van den Broek", "de Bruijn", "van der Heijden", "Schouten", "van Beek", "Willems", "van Vliet", "van de Ven", "Hoekstra", "Maas", "Verhoeven", "Koster", "van Dam", "van der Wal", "Prins", "Blom", "Huisman", "Peeters", "Maes", "Wouters", "Goossens", "De Smet", "Claes", "Mertens", "Vermeersch", "Van Damme", "Hermans", "Lambrechts", "Martens", "Michiels", "Van Acker", "Verstraete", "Coppens", "De Backer", "Leemans", "Aerts", "Pauwels", "Van de Velde", "Cools", "Verbeke", "Segers", "Bosman", "Kuipers", "Veenstra", "Postma", "Timmermans", "Gerritsen", "Molenaar", "van Wijk", "Sluiter", "Bosch"]
+  },
+  "polish": {
+   "given": {
+    "m": ["Jakub", "Kacper", "Michał", "Szymon", "Bartosz", "Mateusz", "Piotr", "Paweł", "Tomasz", "Krzysztof", "Łukasz", "Marcin", "Adam", "Kamil", "Damian", "Patryk", "Dawid", "Filip", "Wojciech", "Maciej", "Grzegorz", "Rafał", "Sebastian", "Hubert", "Igor", "Oskar", "Jan", "Antoni", "Wiktor", "Mikołaj", "Aleksander", "Dominik", "Przemysław", "Marek", "Andrzej", "Artur", "Daniel", "Karol", "Konrad", "Adrian", "Norbert", "Radosław", "Robert", "Jacek", "Szczepan", "Bogdan", "Stanisław"],
+    "f": ["Anna", "Katarzyna", "Aleksandra", "Natalia", "Zuzanna", "Julia", "Maja", "Wiktoria", "Karolina", "Agnieszka", "Magdalena", "Joanna", "Martyna", "Paulina", "Weronika", "Monika"]
+   },
+   "family": ["Nowak", "Kowalski", "Wiśniewski", "Wójcik", "Kowalczyk", "Kamiński", "Lewandowski", "Zieliński", "Szymański", "Woźniak", "Dąbrowski", "Kozłowski", "Jankowski", "Mazur", "Wojciechowski", "Kwiatkowski", "Krawczyk", "Kaczmarek", "Piotrowski", "Grabowski", "Zając", "Pawłowski", "Michalski", "Król", "Wieczorek", "Jabłoński", "Wróbel", "Nowakowski", "Majewski", "Olszewski", "Stępień", "Malinowski", "Jaworski", "Adamczyk", "Dudek", "Nowicki", "Pawlak", "Górski", "Witkowski", "Walczak", "Sikora", "Baran", "Rutkowski", "Michalak", "Szewczyk", "Ostrowski", "Tomaszewski", "Pietrzak", "Marciniak", "Wróblewski", "Zalewski", "Jakubowski", "Jasiński", "Zawadzki", "Sadowski", "Bąk", "Chmielewski", "Włodarczyk", "Borkowski", "Czarnecki", "Sawicki", "Sokołowski", "Urbański", "Kubiak", "Maciejewski", "Szczepański", "Kucharski", "Wilk", "Kalinowski", "Lis", "Mazurek", "Wysocki", "Adamski", "Kaźmierczak", "Wasilewski", "Sobczak", "Czerwiński", "Andrzejewski", "Cieślak", "Głowacki", "Zakrzewski", "Kołodziej", "Sikorski", "Krajewski", "Gajewski", "Szulc", "Szczepaniak", "Laskowski"],
+   "feminine": [["ski", "ska"], ["cki", "cka"], ["dzki", "dzka"]]
+  },
+  "swedish": {
+   "given": {
+    "m": ["Erik", "Lars", "Anders", "Johan", "Karl", "Per", "Nils", "Mikael", "Magnus", "Fredrik", "Daniel", "Andreas", "Jonas", "Henrik", "Mattias", "Oscar", "William", "Lucas", "Liam", "Elias", "Hugo", "Alexander", "Viktor", "Filip", "Isak", "Axel", "Emil", "Ludvig", "Gustav", "Albin", "Linus", "Simon", "Oliver", "Anton", "Jesper", "Marcus", "Sebastian", "Rasmus", "Joakim", "Kristoffer", "Pontus", "Hampus"],
+    "f": ["Emma", "Maja", "Elsa", "Alice", "Julia", "Ebba", "Wilma", "Saga", "Linnea", "Sara", "Johanna", "Ida", "Matilda", "Klara", "Frida", "Elin"]
+   },
+   "family": ["Andersson", "Johansson", "Karlsson", "Nilsson", "Eriksson", "Larsson", "Olsson", "Persson", "Svensson", "Gustafsson", "Pettersson", "Jonsson", "Jansson", "Hansson", "Bengtsson", "Jönsson", "Lindberg", "Jakobsson", "Magnusson", "Olofsson", "Lindström", "Lindqvist", "Lindgren", "Axelsson", "Berg", "Bergström", "Lundberg", "Lind", "Lundgren", "Lundqvist", "Mattsson", "Berglund", "Fredriksson", "Sandberg", "Henriksson", "Forsberg", "Sjöberg", "Wallin", "Engström", "Eklund", "Danielsson", "Lundin", "Håkansson", "Björk", "Bergman", "Gunnarsson", "Holm", "Wikström", "Samuelsson", "Isaksson", "Fransson", "Bergqvist", "Nyström", "Holmberg", "Arvidsson", "Löfgren", "Söderberg", "Nyberg", "Blomqvist", "Claesson", "Nordström"]
+  },
+  "danishNorwegian": {
+   "given": {
+    "m": ["Mads", "Rasmus", "Mikkel", "Frederik", "Mathias", "Christian", "Martin", "Jonas", "Emil", "Magnus", "Oliver", "William", "Noah", "Lucas", "Søren", "Jens", "Niels", "Henrik", "Lars", "Anders", "Kasper", "Simon", "Tobias", "Sebastian", "Jakob", "Morten", "Thomas", "Peter", "Ole", "Bjørn", "Eirik", "Håkon", "Sindre", "Even", "Sander", "Kristian", "Aksel", "Oskar", "Vegard", "Torbjørn", "Espen", "Ola", "Jørgen", "Steffen"],
+    "f": ["Ida", "Emma", "Sofie", "Freja", "Anna", "Laura", "Maja", "Nora", "Ingrid", "Thea", "Sara", "Mette", "Line", "Camilla", "Silje", "Astrid"]
+   },
+   "family": ["Jensen", "Nielsen", "Hansen", "Pedersen", "Andersen", "Christensen", "Larsen", "Sørensen", "Rasmussen", "Jørgensen", "Petersen", "Madsen", "Kristensen", "Olsen", "Thomsen", "Christiansen", "Poulsen", "Johansen", "Møller", "Mortensen", "Knudsen", "Jakobsen", "Mikkelsen", "Frederiksen", "Laursen", "Henriksen", "Lund", "Eriksen", "Holm", "Kristiansen", "Clausen", "Simonsen", "Svendsen", "Andreasen", "Iversen", "Jeppesen", "Mogensen", "Berg", "Haugen", "Hagen", "Johnsen", "Karlsen", "Solberg", "Bakken", "Kristoffersen", "Lie", "Dahl", "Moen", "Halvorsen", "Strand", "Ruud", "Lunde", "Nilsen", "Jacobsen", "Gundersen", "Ellingsen", "Berge", "Nygaard", "Bakke", "Aas", "Haugland", "Fjeld", "Myhre", "Tangen"]
+  },
+  "finnish": {
+   "given": {
+    "m": ["Juho", "Mikko", "Antti", "Jussi", "Matti", "Teemu", "Ville", "Janne", "Lauri", "Eero", "Aleksi", "Onni", "Eetu", "Niko", "Joonas", "Tuomas", "Sami", "Petri", "Markus", "Jani", "Jukka", "Pekka", "Olli", "Otto", "Valtteri", "Henri", "Elias", "Leo", "Väinö", "Veeti", "Arttu", "Topias", "Kalle", "Riku", "Tommi", "Jarno", "Joni", "Aku"],
+    "f": ["Aino", "Emilia", "Sofia", "Venla", "Ella", "Laura", "Anni", "Jenni", "Sanna", "Elina", "Noora", "Iida"]
+   },
+   "family": ["Korhonen", "Virtanen", "Mäkinen", "Nieminen", "Mäkelä", "Hämäläinen", "Laine", "Heikkinen", "Koskinen", "Järvinen", "Lehtonen", "Lehtinen", "Saarinen", "Salminen", "Heinonen", "Niemi", "Heikkilä", "Kinnunen", "Salonen", "Turunen", "Salo", "Laitinen", "Tuominen", "Rantanen", "Karjalainen", "Jokinen", "Mattila", "Savolainen", "Lahtinen", "Ahonen", "Hiltunen", "Hirvonen", "Leinonen", "Miettinen", "Pitkänen", "Aaltonen", "Manninen", "Hakala", "Anttila", "Väisänen", "Kallio", "Lappalainen", "Peltonen", "Vainio", "Toivonen", "Rautiainen", "Ojala", "Seppälä", "Leppänen", "Huttunen", "Moilanen", "Hakkarainen", "Kärkkäinen", "Laaksonen", "Koivisto", "Räsänen", "Heiskanen", "Kettunen", "Mustonen", "Laakso"]
+  },
+  "japanese": {
+   "given": {
+    "m": ["Haruto", "Sota", "Yuto", "Hayato", "Riku", "Kaito", "Ren", "Yuki", "Takumi", "Shota", "Daiki", "Kenta", "Ryota", "Shun", "Kazuki", "Yusuke", "Takuya", "Naoki", "Daisuke", "Kenji", "Takeshi", "Hiroshi", "Satoshi", "Akira", "Kohei", "Kota", "Yuta", "Sho", "Tsubasa", "Ryo", "Taiga", "Haruki", "Sora", "Yamato", "Minato", "Asahi", "Itsuki", "Hinata", "Ryusei", "Kosuke", "Shunsuke", "Keisuke", "Ryosuke", "Yuya", "Tatsuya", "Masaki", "Kazuya", "Tomoya", "Yuma", "Kyosuke", "Shinji", "Makoto", "Jun", "Koji", "Hideki", "Masato", "Tomohiro", "Hiroki", "Taichi", "Kaoru", "Shingo", "Kei", "Yu", "Ryuji", "Genki", "Takahiro", "Atsushi", "Shintaro", "Wataru", "Yoshiki", "Tsuyoshi"],
+    "f": ["Yui", "Aoi", "Sakura", "Hina", "Yuna", "Mei", "Rin", "Saki", "Misaki", "Haruka", "Nanami", "Ayaka", "Miyu", "Moe", "Mao", "Akari", "Yuka", "Asuka", "Kana", "Natsuki", "Megumi", "Ayumi", "Erika", "Mizuki", "Honoka"]
+   },
+   "family": ["Sato", "Suzuki", "Takahashi", "Tanaka", "Watanabe", "Ito", "Yamamoto", "Nakamura", "Kobayashi", "Kato", "Yoshida", "Yamada", "Sasaki", "Yamaguchi", "Matsumoto", "Inoue", "Kimura", "Hayashi", "Saito", "Shimizu", "Yamazaki", "Mori", "Abe", "Ikeda", "Hashimoto", "Yamashita", "Ishikawa", "Nakajima", "Maeda", "Fujita", "Ogawa", "Goto", "Okada", "Hasegawa", "Murakami", "Kondo", "Ishii", "Sakamoto", "Endo", "Aoki", "Fujii", "Nishimura", "Fukuda", "Ota", "Miura", "Fujiwara", "Okamoto", "Matsuda", "Nakagawa", "Nakano", "Harada", "Ono", "Tamura", "Takeuchi", "Kaneko", "Wada", "Nakayama", "Ishida", "Ueda", "Morita", "Hara", "Shibata", "Sakai", "Kudo", "Yokoyama", "Miyazaki", "Miyamoto", "Uchida", "Takagi", "Ando", "Taniguchi", "Ohno", "Maruyama", "Imai", "Takada", "Fujimoto", "Takeda", "Murata", "Ueno", "Sugiyama", "Masuda", "Sugawara", "Hirano", "Otsuka", "Chiba", "Kubo", "Matsui", "Iwasaki", "Sakurai", "Kinoshita", "Noguchi", "Matsuo", "Nomura", "Kikuchi", "Sano", "Onishi", "Sugimoto", "Arai", "Hamada", "Ichikawa", "Furukawa", "Mizuno", "Komatsu", "Shimada", "Kojima", "Takano", "Yamauchi", "Nishida", "Kuwahara", "Hirata", "Matsushita", "Kawaguchi", "Nagai", "Taguchi", "Nakanishi", "Iwata", "Hattori", "Kawasaki", "Yamanaka", "Higuchi", "Akiyama", "Okubo", "Kitamura", "Nozaki", "Yano", "Asano", "Oshima", "Tsuchiya", "Kawamura", "Nagata", "Hoshino", "Morimoto", "Tsuji", "Ishihara", "Osawa", "Kumagai", "Mochizuki", "Hirose", "Ozaki", "Iida", "Sekiguchi", "Hiraoka", "Miyake", "Nakata", "Hagiwara", "Yasuda", "Kawakami", "Okabe"],
+   "familyFirst": true
+  }
+ },
+ "nationalities": {
+  "US": {
+   "name": "United States",
+   "languages": {
+    "english": 88,
+    "spanish": 12
+   }
+  },
+  "CA": {
+   "name": "Canada",
+   "languages": {
+    "english": 80,
+    "french": 20
+   }
+  },
+  "GB": {
+   "name": "United Kingdom",
+   "languages": {
+    "english": 100
+   }
+  },
+  "IE": {
+   "name": "Ireland",
+   "languages": {
+    "english": 100
+   }
+  },
+  "DE": {
+   "name": "Germany",
+   "languages": {
+    "german": 100
+   }
+  },
+  "AT": {
+   "name": "Austria",
+   "languages": {
+    "german": 100
+   }
+  },
+  "CH": {
+   "name": "Switzerland",
+   "languages": {
+    "german": 65,
+    "french": 25,
+    "italian": 10
+   }
+  },
+  "FR": {
+   "name": "France",
+   "languages": {
+    "french": 100
+   }
+  },
+  "BE": {
+   "name": "Belgium",
+   "languages": {
+    "dutch": 60,
+    "french": 40
+   }
+  },
+  "NL": {
+   "name": "Netherlands",
+   "languages": {
+    "dutch": 100
+   }
+  },
+  "IT": {
+   "name": "Italy",
+   "languages": {
+    "italian": 100
+   }
+  },
+  "ES": {
+   "name": "Spain",
+   "languages": {
+    "spanish": 100
+   }
+  },
+  "PT": {
+   "name": "Portugal",
+   "languages": {
+    "portuguese": 100
+   }
+  },
+  "PL": {
+   "name": "Poland",
+   "languages": {
+    "polish": 100
+   }
+  },
+  "SE": {
+   "name": "Sweden",
+   "languages": {
+    "swedish": 100
+   }
+  },
+  "DK": {
+   "name": "Denmark",
+   "languages": {
+    "danishNorwegian": 100
+   }
+  },
+  "NO": {
+   "name": "Norway",
+   "languages": {
+    "danishNorwegian": 100
+   }
+  },
+  "FI": {
+   "name": "Finland",
+   "languages": {
+    "finnish": 100
+   }
+  },
+  "BR": {
+   "name": "Brazil",
+   "languages": {
+    "portuguese": 100
+   }
+  },
+  "MX": {
+   "name": "Mexico",
+   "languages": {
+    "spanish": 100
+   }
+  },
+  "AR": {
+   "name": "Argentina",
+   "languages": {
+    "spanish": 80,
+    "italian": 20
+   }
+  },
+  "CL": {
+   "name": "Chile",
+   "languages": {
+    "spanish": 100
+   }
+  },
+  "CO": {
+   "name": "Colombia",
+   "languages": {
+    "spanish": 100
+   }
+  },
+  "PE": {
+   "name": "Peru",
+   "languages": {
+    "spanish": 100
+   }
+  },
+  "EC": {
+   "name": "Ecuador",
+   "languages": {
+    "spanish": 100
+   }
+  },
+  "UY": {
+   "name": "Uruguay",
+   "languages": {
+    "spanish": 100
+   }
+  },
+  "VE": {
+   "name": "Venezuela",
+   "languages": {
+    "spanish": 100
+   }
+  },
+  "CR": {
+   "name": "Costa Rica",
+   "languages": {
+    "spanish": 100
+   }
+  },
+  "JP": {
+   "name": "Japan",
+   "languages": {
+    "japanese": 100
+   }
+  }
+ }
+}
