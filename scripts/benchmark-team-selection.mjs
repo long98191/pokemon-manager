@@ -21,14 +21,15 @@ import {doublesBattle} from '../src/battle/doubles-session.mjs';
 import {publicSheet} from '../src/ai/doubles-knowledge.mjs';
 import {BATTLING_ATTRIBUTES,PERSONALITY_ATTRIBUTES,normalizeBattlerProfile} from '../src/ai/battler-profile.mjs';
 import {rankOpponentAwarePreview,chooseOpponentAwarePreview,OPPONENT_PREVIEW_REVISION} from '../src/ai/opponent-aware-preview.mjs';
-import {PRIMARY_DOUBLES_POLICY} from '../src/ai/doubles-policies.mjs';
+import {PRIMARY_DOUBLES_POLICY,doublesPolicy} from '../src/ai/doubles-policies.mjs';
+import {blunderChance} from '../src/ai/preview-blunders.mjs';
 import {hash,rng} from '../src/util.mjs';
 import {canonicalAction,mean,stats,entropy} from './preview-competition-core.mjs';
 import {blockInference} from './attribute-benchmark-core.mjs';
 import {isEntryModule,parseWorkers} from './parallel-games.mjs';
 import {createPool} from '../src/parallel/pool.mjs';
 
-export const TEAM_SELECTION_BENCHMARK_REVISION='team-selection-ladder-2';
+export const TEAM_SELECTION_BENCHMARK_REVISION='team-selection-ladder-3';
 const CONTROL=12,EXPERT=20,SOURCE=new URL('../data/competitive/reg-ma/replica-teams.json',import.meta.url);
 const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 
@@ -67,6 +68,7 @@ export function schedule(o,n){return o.ratings.flatMap(rating=>baseBlocks(o,n).m
 // Worker side: one job is one game.
 export async function createJobRunner({teams}){
  const view=k=>({sheetMode:'open',opponent:{pokemon:publicSheet(teams[k].sets,'open').map(sheet=>({species:sheet.species,sheet}))}});
+ const blunders=doublesPolicy(PRIMARY_DOUBLES_POLICY).options.previewBlunders;
  return async job=>{
   const {rating,test,control,p1,p2,seed}=job,ts={[test]:rating,[control]:CONTROL},ranks=new Map();
   const rank=(k,opp,r)=>{const key=k+':'+opp+':'+r;let x=ranks.get(key);if(!x){const q=rankOpponentAwarePreview({sets:teams[k].sets,view:view(opp),dex,profile:selectionProfile(r)});x={mode:q.mode,rows:new Map(q.rows.map((row,i)=>[row.actionId,{rank:i+1,score:row.finalScore}])),best:q.rows[0].finalScore,entropy:entropy(q.rows.map(row=>row.probability))};ranks.set(key,x);}return x;};
@@ -76,8 +78,8 @@ export async function createJobRunner({teams}){
    if(r.winner!==null&&!['R'+test,'R'+control].includes(r.winner))throw Error('Unexpected winner '+r.winner);
    const side=k=>{const sel=r.aiStats.byPlayer['R'+k]?.selection;if(!sel)throw Error('No preview selection recorded');const actionId=canonicalAction(sel.slots),opp=k===test?control:test,own=rank(k,opp,ts[k]),ex=rank(k,opp,EXPERT);
     // Integrity: the battle's pick is the one this rating's selector draws from the game's preview stream.
-    const expected=chooseOpponentAwarePreview({actions:[...own.rows.keys()].map(a=>({id:a,slots:a.slice(5).split('').map(x=>+x-1)})),sets:teams[k].sets,view:view(opp),dex,r:rng(hash(seed,'R'+k+'-preview')),profile:selectionProfile(ts[k])}).actionId;
-    return {team:k,actionId,mode:own.mode,matchesSelector:canonicalAction(expected.slice(5).split('').map(x=>+x-1))===actionId,nativeRank:own.rows.get(actionId).rank,nativeEntropy:own.entropy,expertRank:ex.rows.get(actionId).rank,expertScore:ex.rows.get(actionId).score,expertRegret:ex.best-ex.rows.get(actionId).score};};
+    const chance=blunders===true?blunderChance(ts[k]):Number.isFinite(blunders)?blunders:0,expected=chooseOpponentAwarePreview({actions:[...own.rows.keys()].map(a=>({id:a,slots:a.slice(5).split('').map(x=>+x-1)})),sets:teams[k].sets,view:view(opp),dex,r:rng(hash(seed,'R'+k+'-preview')),profile:selectionProfile(ts[k]),...(chance>0?{blunder:{chance,r:rng(hash(seed,'R'+k+'-preview-blunders'))}}:{})}).actionId;
+    return {team:k,actionId,mode:own.mode,blunder:r.aiStats.byPlayer['R'+k].previewBlunders>0,matchesSelector:canonicalAction(expected.slice(5).split('').map(x=>+x-1))===actionId,nativeRank:own.rows.get(actionId).rank,nativeEntropy:own.entropy,expertRank:ex.rows.get(actionId).rank,expertScore:ex.rows.get(actionId).score,expertRegret:ex.best-ex.rows.get(actionId).score};};
    return {id:job.id,winner:r.winner===null?null:r.winner==='R'+test?'test':'control',turns:r.turns,wallMs,test:side(test),control:side(control)};
   }catch(e){return {id:job.id,error:String(e.stack||e).slice(0,2000)};}
  };
@@ -90,7 +92,7 @@ function summarize(blocks,o){
  const cells=o.ratings.map(rating=>{const bs=good.filter(b=>b.rating===rating),games=bs.flatMap(b=>b.results),test=games.map(g=>g.test),control=games.map(g=>g.control),inf=blockInference(bs.map(b=>({pair:ONE,value:rate(b)-.5})),hash(o.seed,'ts',rating));
   return {rating,blocks:bs.length,failedBlocks:blocks.filter(b=>b.rating===rating&&!ok(b)).length,games:games.length,wins:games.filter(g=>g.winner==='test').length,draws:games.filter(g=>g.winner===null).length,winRate:mean(games.map(g=>point(g.winner))),confidence95:inf?.confidence95?.map(v=>.5+v)??null,standardError:inf?.standardError??null,pValue:inf?.pValue??null,
    bySide:['p1','p2'].map(s=>{const a=bs.flatMap(b=>b.results.filter((g,i)=>(b.games[i].p1===b.games[i].test)===(s==='p1')));return {side:s,games:a.length,winRate:mean(a.map(g=>point(g.winner)))};}),
-   selection:{test:{meanExpertRank:mean(test.map(s=>s.expertRank)),meanExpertRegret:mean(test.map(s=>s.expertRegret)),meanNativeEntropy:mean(test.map(s=>s.nativeEntropy)),ownOnlyFallbacks:test.filter(s=>s.mode!=='fast').length},control:{meanExpertRank:mean(control.map(s=>s.expertRank)),meanExpertRegret:mean(control.map(s=>s.expertRegret))}},
+   selection:{test:{meanExpertRank:mean(test.map(s=>s.expertRank)),meanExpertRegret:mean(test.map(s=>s.expertRegret)),meanNativeEntropy:mean(test.map(s=>s.nativeEntropy)),blunderRate:mean(test.map(s=>Number(!!s.blunder))),ownOnlyFallbacks:test.filter(s=>s.mode!=='fast').length},control:{meanExpertRank:mean(control.map(s=>s.expertRank)),meanExpertRegret:mean(control.map(s=>s.expertRegret))}},
    integrity:{selectorMismatches:games.filter(g=>!g.test.matchesSelector||!g.control.matchesSelector).length},performance:{wallMs:stats(games.map(g=>g.wallMs)),turns:stats(games.map(g=>g.turns))}};});
  const byBase=r=>new Map(good.filter(b=>b.rating===r).map(b=>[b.baseId,b])),endpoint=(x,y)=>{const lo=byBase(x),hi=byBase(y);return blockInference([...lo.keys()].filter(k=>hi.has(k)).map(k=>({pair:ONE,value:rate(hi.get(k))-rate(lo.get(k))})),hash(o.seed,'ts-endpoints',x,y));};
  const ratings=[...o.ratings,CONTROL].sort((a,b)=>a-b),curve=ratings.map(r=>r===CONTROL?.5:cells.find(c=>c.rating===r).winRate),mx=mean(ratings),my=mean(curve);

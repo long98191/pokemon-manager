@@ -1,5 +1,6 @@
 import {moveExecution,chargeEffect,weatherActive} from './doubles-move-execution.mjs';
 import {chooseOpponentAwarePreview} from './opponent-aware-preview.mjs';
+import {blunderChance} from './preview-blunders.mjs';
 import {chooseOwnPreview} from './own-team-preview.mjs';
 import {chooseChampTeamsStatic} from './champteams/adapter.mjs';
 import {chooseAlpha62} from './doubles-alpha62-agent.mjs';
@@ -181,12 +182,16 @@ function ladderEstimator({ladder,view,sets,priorModel,buildPosterior}){
  const est=posteriorEstimator({view,sets,priorModel,buildPosterior,ladder});
  return perceiveEstimator(ladder.crit?critEstimator(est,{modifiers:ladder.modifiers,view}):est,ladder.width);
 }
-export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,benchmarkLegacyDamage=false,priorModel,evidenceCache,buildPosterior,benchmarkEstimatorFactory,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,benchmarkOpponentAction=null,readAction=null,instinctRoll=null}){
+export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,benchmarkLegacyDamage=false,priorModel,evidenceCache,buildPosterior,benchmarkEstimatorFactory,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,benchmarkOpponentAction=null,readAction=null,instinctRoll=null,previewBlunderR=null}){
  if(!actions.length)throw Error('No joint actions');
  // Policy behaviour comes from the registry in doubles-policies.mjs, never from inline name lists.
  const spec=doublesPolicy(policy);
  if(spec.agent==='champteams'&&view.phase!=='preview')return chooseChampTeamsStatic({view,actions,sets,dex,diagnostics});
- if(view.phase==='preview'&&spec.preview==='opponent-aware')return chooseOpponentAwarePreview({view,actions,sets,dex,r,profile,diagnostics});
+ if(view.phase==='preview'&&spec.preview==='opponent-aware'){
+  // Lineup blunders (Alpha.6.5.7.1) need the session's blunder stream; without it a trainer never blunders.
+  const b=spec.options.previewBlunders,chance=b===true?blunderChance(profile?.battling?.teamSelection):Number.isFinite(b)?b:0;
+  return chooseOpponentAwarePreview({view,actions,sets,dex,r,profile,diagnostics,...(chance>0&&previewBlunderR?{blunder:{chance,r:previewBlunderR}}:{})});
+ }
  if(view.phase==='preview'&&spec.preview==='own-team')return chooseOwnPreview({actions,sets,dex,r,profile,diagnostics});
  if(spec.agent==='alpha62'){
   // The primary policy estimates hidden builds from a posterior (options.buildPosterior);
