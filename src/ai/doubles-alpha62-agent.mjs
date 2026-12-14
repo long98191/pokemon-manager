@@ -9,6 +9,7 @@ import {clamp01,isLive,monHP,moveID,protection,spreadMove,attackStatChanges,simu
 import {responseOptions} from './doubles-response-features.mjs';
 import {fittedResponseProbabilities} from './doubles-response-model.mjs';
 import {predictionLadder} from './doubles-prediction-ladder.mjs';
+import {planTier,instinctChance,ALL_PLANS} from './doubles-plan-tiers.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
 const boosting=new Set(['swordsdance','dragondance','nastyplot','calmmind','bulkup','quiverdance','agility','shellsmash']);
@@ -217,7 +218,11 @@ export function selectCalibratedBeam(rows,cap){
 }
 // Role coverage first, distinct move/target intentions next, variants last.
 // Mega assignment is retained as a variant, not merged away.
-export function selectRefinedBeam(rows,cap){
+// roles: the role pairings the trainer thinks of (doubles-plan-tiers.mjs,
+// Alpha.6.5.6.2); the default is every one. The others get no reserved slot
+// and no place among the kinds of plan the beam keeps for variety: they reach
+// the beam only on their quick score.
+export function selectRefinedBeam(rows,cap,roles=ALL_PLANS.roles){
  const sorted=[...rows].sort((a,b)=>b.cheap-a.cheap||a.a.id.localeCompare(b.a.id)),out=[],ids=new Set(),intentions=new Set();
  const part=e=>[e?.kind,e?.move,e?.part?.targetLoc??null,!!e?.spread,e?.kind==='switch'?e.replacement?.id??e.part?.teamSlot:null];
  const intent=x=>JSON.stringify(x.events.map(part));
@@ -225,10 +230,13 @@ export function selectRefinedBeam(rows,cap){
  if(cap>=sorted.length)return sorted;
  const attack=e=>e?.kind==='attack'&&!e.invalid&&e.move!=='fakeout';
  const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||e.move==='taunt'||e.move==='fakeout'&&!e.invalid:false;
+ const paired=(x,k,slot)=>category(x.events[slot]||{},k)&&attack(x.events[1-slot]);
+ const double=x=>x.events.length===2&&x.events.every(attack)&&x.events[0].part?.targetLoc>0&&x.events[0].part.targetLoc===x.events[1].part?.targetLoc;
+ const unthought=roles.length<ALL_PLANS.roles.length?x=>ALL_PLANS.roles.some(k=>!roles.includes(k)&&(k==='double'?double(x):paired(x,k,0)||paired(x,k,1))):()=>false;
  for(const x of sorted.slice(0,Math.max(1,Math.floor(cap*.48))))add(x);
  const queues=[];
- for(const k of ['protect','switch','control','interrupt'])for(const slot of [0,1])queues.push(sorted.filter(x=>category(x.events[slot]||{},k)&&attack(x.events[1-slot])));
- queues.push(sorted.filter(x=>x.events.length===2&&x.events.every(attack)&&x.events[0].part?.targetLoc>0&&x.events[0].part.targetLoc===x.events[1].part?.targetLoc));
+ for(const k of ['protect','switch','control','interrupt'])if(roles.includes(k))for(const slot of [0,1])queues.push(sorted.filter(x=>paired(x,k,slot)));
+ if(roles.includes('double'))queues.push(sorted.filter(double));
  // Protect and switch get their second coverage opportunity before other
  // roles when the beam is tight. Count general slots toward role coverage.
  for(const q of queues)if(!q.some(x=>ids.has(x.a.id)))add(q.find(x=>!intentions.has(intent(x)))||q.find(x=>!ids.has(x.a.id)));
@@ -236,7 +244,7 @@ export function selectRefinedBeam(rows,cap){
  // Form variants may change speed, damage, weather, or survivability.
  // They are eligible after distinct intentions rather than discarded.
  for(const q of queues)add(q.find(x=>!ids.has(x.a.id)));
- for(const x of selectBeam(sorted,cap))add(x);for(const x of sorted)add(x);return out;
+ for(const x of selectBeam(sorted.filter(x=>!unthought(x)),cap))add(x);for(const x of sorted)add(x);return out;
 }
 function potential(remaining,dex){
  const foes=remaining.slice(2).filter(x=>x.alive>.001),own=remaining.slice(0,2).filter(x=>x.alive>.001);
@@ -280,10 +288,12 @@ function forecastScenario(s,result,board,used=s.weight){
  }));
  return {weight:s.weight,counterplayWeight:used,events:s.events.map(e=>({side:e.side,slot:e.slot,kind:e.kind,move:e.move,targetLoc:e.part?.targetLoc,replacement:e.replacement?.name})),mons};
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null}){
  // The Damage Calculation ladder replaces the interim perception width and
  // tells the turn simulator what the trainer recognises.
  const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{})},weights=alpha5Weights(c);
+ // Alpha.6.5.6.2: Tactical Coordination decides which pairings the trainer thinks of.
+ const plan=planTiers?planTier(profile?.battling?.tacticalCoordination):ALL_PLANS;
  const v44=!legacySpeed&&!speedV42&&!speedV43,executionRefined=v44&&calibration!=='beam',beamRefined=v44&&calibration!=='execution',timings={},started=performance.now(),mark=()=>performance.now();let damageMs=0,damageInvocations=0;
  const sequenceMetrics=benchmarkSequenceMetrics?createSequenceMetrics():null,hitCache=benchmarkSequenceOptimization?new WeakMap():null,sequenceTrace=benchmarkSequenceAudit?[]:null;
  if(diagnostics){const raw=est.damage;est={...est,damage:(...args)=>{const t=mark();try{return raw(...args);}finally{damageMs+=mark()-t;damageInvocations++;}}};}
@@ -301,8 +311,8 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
  if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&effectiveAbility(p)!==effectiveAbility(view.activeOwn[e.slot])&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&effectiveAbility(partner.megaMon)!==effectiveAbility(view.activeOwn[partner.slot])&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});
  let cheap=z.reduce((n,x)=>n+x.x.score+(x.e.kind==='support'&&x.e.effect!=null?(x.e.effect-1)*(x.x.utility||0):0),0);
- for(const i of [0,1]){const x=z[i].x,y=z[1-i].x;if(events[1-i].kind==='protect')cheap+=x.allyDamage*.7;if(events[i].kind==='helpinghand'&&y.targets.length)cheap+=.2*y.targets.reduce((n,t)=>n+t.damage,0);}
- for(const i of [0,1]){const d=z[0].x.targets.find(t=>t.i===i),e=z[1].x.targets.find(t=>t.i===i);if(d&&e){const h=monHP(view.activeOpp[i]);cheap-=Math.max(0,d.damage+e.damage-h);if(d.damage<h&&e.damage<h&&d.damage+e.damage>=h)cheap+=.3;}}
+ for(const i of [0,1]){const x=z[i].x,y=z[1-i].x;if(plan.focusFire&&events[1-i].kind==='protect')cheap+=x.allyDamage*.7;if(plan.support&&events[i].kind==='helpinghand'&&y.targets.length)cheap+=.2*y.targets.reduce((n,t)=>n+t.damage,0);}
+ if(plan.focusFire)for(const i of [0,1]){const d=z[0].x.targets.find(t=>t.i===i),e=z[1].x.targets.find(t=>t.i===i);if(d&&e){const h=monHP(view.activeOpp[i]);cheap-=Math.max(0,d.damage+e.damage-h);if(d.damage<h&&e.damage<h&&d.damage+e.damage>=h)cheap+=.3;}}
  return {a,events,cheap};});
  timings.preliminaryMs=mark()-started-timings.speedContextMs;t=mark();
  // Alpha.6.5.5.1: predict before the beam so the beam's quick score can
@@ -312,7 +322,10 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
   const avoided=pred.map(rows=>Math.min(1,rows.reduce((n,r)=>n+(r.kind==='protect'?r.weight*(r.success??1):r.kind==='switch'?.5*r.weight:0),0)));
   if(avoided.some(x=>x>0))for(const row of rows)for(const {x} of row.a.parts.map(get))for(const target of x.targets||[])row.cheap-=avoided[target.i]*(Math.min(monHP(view.activeOpp[target.i]),target.damage)+.4*(target.ko||0));
   timings.predictionMs+=mark()-t;t=mark();}
- const beam=(legacySpeed||speedV42?selectBeam:beamRefined?selectRefinedBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(fixedBeam??c.beam,rows.length));timings.beamMs=mark()-t;t=mark();
+ // Alpha.6.5.6.2: on a first-instinct turn the trainer plays the plan with the best quick score without thinking the turn through.
+ const chance=instinctTurns===true?instinctChance(profile?.battling?.tacticalCoordination):Number.isFinite(instinctTurns)?instinctTurns:0;
+ const instinct=chance>0&&!view.forced&&!benchmarkExhaustive&&Number.isFinite(instinctRoll)&&instinctRoll<chance;
+ const beam=instinct?[rows.reduce((b,x)=>x.cheap>b.cheap||x.cheap===b.cheap&&x.a.id<b.a.id?x:b)]:(legacySpeed||speedV42?selectBeam:beamRefined?selectRefinedBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(fixedBeam??c.beam,rows.length),plan.roles);timings.beamMs=mark()-t;t=mark();
  if(!pred){est.setPhase?.('prediction');pred=view.forced?[[],[]]:opponentAction?blendOracle(oracleResponses(view,dex,c,last,sets,opponentAction),oracleBlend<1?predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted):null,oracleBlend):predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted);timings.predictionMs=mark()-t;t=mark();}
  est.setPhase?.('setup');t=mark();
  // Coverage target rises with Prediction: the share of the response model's
@@ -351,5 +364,5 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  }).sort((a,b)=>b.finalScore-a.finalScore||a.actionId.localeCompare(b.actionId));
  timings.sequentialMs=mark()-t;if(sequenceMetrics)sequenceMetrics.sequentialMs=timings.sequentialMs;est.setPhase?.('complete');
  const best=scored[0],rawBest=[...scored].sort((a,b)=>b.score-a.score||a.actionId.localeCompare(b.actionId))[0];
- return {actionId:best.actionId,...(benchmarkOutcomeForecast?{forecast:{actionId:best.actionId,scenarios:best.forecast,predictions:pred.map(rows=>rows.map(e=>({kind:e.kind,move:e.move,targetLoc:e.part?.targetLoc,replacement:e.replacement?.name,source:e.source,weight:e.weight})))}}:{}),...(sequenceTrace?{sequenceAudit:{beam:beam.map(x=>x.a.id),scores:scored.map(x=>({actionId:x.actionId,score:x.score,finalScore:x.finalScore,features:x.features,components:x.components})),trace:sequenceTrace,speed:{recognized:speedContext?.recognized||[],contradictions:speedContext?.contradictions||[],fallbacks:[...(speedContext?.fallbacks||[])].sort()}}}:{}),metrics:{...est.metrics(),...(sequenceMetrics?{sequence:sequenceMetrics}:{}),expanded:actions.length,retained:beam.length,responses:pred.reduce((n,x)=>n+x.length,0),evaluated:beam.length,scenarios:beam.length*scenarios.length,noiseChanged:Number(best.actionId!==rawBest.actionId),stalled:Number(stalled)},...(diagnostics?{profile,config:c,weights,runtime:{...timings,damageMs,damageInvocations,subtotalMs:mark()-started,speed:speedContext?.runtime},predictions:pred,actionSpeed:speedContext?{revision:speedContext.revision,config:speedContext.config,comparisons:speedContext.comparisons,recognized:speedContext.recognized,contradictions:speedContext.contradictions,applicationErrors:speedContext.applicationErrors,fallbacks:[...speedContext.fallbacks],constructionMs:speedContext.constructionMs,hypothesisMs:speedContext.hypothesisMs,compression:speedContext.compression,scenarioCount:scenarios.length}:null,speedEstimates:board.map((mons,side)=>mons.map(p=>p?[-1,0,1].map(v=>speedEstimate(dex,p,side,sets,v,view.field,side===0?view.ownSideConditions:view.opponent.sideConditions)):null)),history:{stagnant:history.stagnant,repeats:history.repeats},calculatorFailures:est.failures||[],deterministicBest:rawBest.actionId,beamActionIds:beam.map(x=>x.a.id),candidates:benchmarkExhaustive?scored:scored.slice(0,12),...(benchmarkCaptureDamage?{damageSamples:est.damageSamples||[]}: {})}:{})};
+ return {actionId:best.actionId,...(benchmarkOutcomeForecast?{forecast:{actionId:best.actionId,scenarios:best.forecast,predictions:pred.map(rows=>rows.map(e=>({kind:e.kind,move:e.move,targetLoc:e.part?.targetLoc,replacement:e.replacement?.name,source:e.source,weight:e.weight})))}}:{}),...(sequenceTrace?{sequenceAudit:{beam:beam.map(x=>x.a.id),scores:scored.map(x=>({actionId:x.actionId,score:x.score,finalScore:x.finalScore,features:x.features,components:x.components})),trace:sequenceTrace,speed:{recognized:speedContext?.recognized||[],contradictions:speedContext?.contradictions||[],fallbacks:[...(speedContext?.fallbacks||[])].sort()}}}:{}),metrics:{...est.metrics(),...(sequenceMetrics?{sequence:sequenceMetrics}:{}),expanded:actions.length,retained:beam.length,responses:pred.reduce((n,x)=>n+x.length,0),evaluated:beam.length,scenarios:beam.length*scenarios.length,noiseChanged:Number(best.actionId!==rawBest.actionId),stalled:Number(stalled),instinct:Number(instinct)},...(diagnostics?{profile,config:c,weights,runtime:{...timings,damageMs,damageInvocations,subtotalMs:mark()-started,speed:speedContext?.runtime},predictions:pred,actionSpeed:speedContext?{revision:speedContext.revision,config:speedContext.config,comparisons:speedContext.comparisons,recognized:speedContext.recognized,contradictions:speedContext.contradictions,applicationErrors:speedContext.applicationErrors,fallbacks:[...speedContext.fallbacks],constructionMs:speedContext.constructionMs,hypothesisMs:speedContext.hypothesisMs,compression:speedContext.compression,scenarioCount:scenarios.length}:null,speedEstimates:board.map((mons,side)=>mons.map(p=>p?[-1,0,1].map(v=>speedEstimate(dex,p,side,sets,v,view.field,side===0?view.ownSideConditions:view.opponent.sideConditions)):null)),history:{stagnant:history.stagnant,repeats:history.repeats},calculatorFailures:est.failures||[],deterministicBest:rawBest.actionId,beamActionIds:beam.map(x=>x.a.id),candidates:benchmarkExhaustive?scored:scored.slice(0,12),...(benchmarkCaptureDamage?{damageSamples:est.damageSamples||[]}: {})}:{})};
 }

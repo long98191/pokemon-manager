@@ -64,10 +64,10 @@ test('plan dodges count single-target attacks into a Protect or a switch',()=>{
   assert.deepEqual(planDodges({parts:[{kind:'move',move:'earthquake',targetLoc:0},{kind:'switch'}],outcome,side:'p1',singleTarget:m=>m!=='earthquake'}),{attacks:0,dodged:0,doubled:0,doubledDodged:0});
 });
 
-test('at TC 1 the primary plays exactly like the previous primary',async()=>{
+test('at TC 1 the counterplay check plays exactly like the 6.5.5.5 primary',async()=>{
   const profile={battling:{damageCalculation:12,battleKnowledge:12,prediction:12,teamSelection:12,tacticalCoordination:1},personality:{}};
   const play=policy=>doublesBattle({a:{id:'a',name:'A',team:championsPreset('Balance'),battlerProfile:profile},b:{id:'b',name:'B',team:championsPreset('Rain'),battlerProfile:profile},seed:3,agents:{a:policy,b:'attributes-beam-coordination'},timeoutMs:300000});
-  const [now,before]=[await play('attributes'),await play('attributes-beam-coordination')];
+  const [now,before]=[await play('attributes-counterplay'),await play('attributes-beam-coordination')];
   assert.equal(now.aiStats.errors,0);
   assert.deepEqual(now.log,before.log);
 });

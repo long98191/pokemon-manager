@@ -54,6 +54,14 @@
 //              ones that hurt that plan most. fixedBeam: every rating
 //              simulates this many of its own plans, instead of the beam
 //              that Tactical Coordination used to set.
+//              planTiers (Alpha.6.5.6.2): Tactical Coordination decides which
+//              pairings get the quick score's pair terms and reserved beam
+//              slots (doubles-plan-tiers.mjs); without it every rating gets
+//              them all. instinctTurns (Alpha.6.5.6.2): true lets Tactical
+//              Coordination set the chance of a first-instinct turn
+//              (instinctChance in doubles-plan-tiers.mjs), when the trainer
+//              plays its best quick-score plan without the turn simulation;
+//              a number fixes the chance for every rating (experiments).
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -77,7 +85,16 @@ const READS = {buildPosterior: true, damageLadder: true, predictionCoverage: tru
 
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
-    'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, one beam size for every rating.',
+    'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, plan-building tiers and first-instinct turns, one beam size for every rating.',
+    {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true}),
+  alpha62('attributes-instinct-50', 'baseline',
+    'Experiment: the 6.5.6.1 primary playing its best quick-score plan without the turn simulation on half of its move turns. Benchmarks only.',
+    {...READS, counterplay: true, fixedBeam: 12, instinctTurns: 0.5}),
+  alpha62('attributes-instinct-100', 'baseline',
+    'Experiment: the 6.5.6.1 primary always playing its best quick-score plan without the turn simulation. Benchmarks only.',
+    {...READS, counterplay: true, fixedBeam: 12, instinctTurns: 1}),
+  alpha62('attributes-counterplay', 'baseline',
+    'Previous primary (Alpha 6.5.6.1): Tactical Coordination counterplay check, one beam size, every pairing at every rating.',
     {...READS, counterplay: true, fixedBeam: 12}),
   alpha62('attributes-beam-coordination', 'baseline',
     'Previous primary (Alpha 6.5.5.5): Tactical Coordination sets how many plans are simulated (the beam), no counterplay check.',
