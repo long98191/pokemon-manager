@@ -250,14 +250,37 @@ function potential(remaining,dex){
 // switches out counts as surviving with no loss. Reads the rollout result only,
 // so it never changes the decision.
 const sameMon=(p,q)=>!!p&&!!q&&(p.id!=null&&q.id!=null?p.id===q.id:p.name===q.name);
-function forecastScenario(s,result,board){
+// Alpha.6.5.6.1 (Tactical Coordination, counterplay check). A plan's value in
+// one scenario: the linear part of its score (everything but tie risk,
+// uncertainty and stagnation, which need the whole scenario set).
+export function linearValue(f,pot,weights,c){
+ return f.damage*weights.damage+f.ko*weights.ko-f.incoming*weights.incoming-f.lost*weights.ko*.85-f.friendlyFire*weights.friendlyFire+f.support*weights.support+f.position*weights.position-f.resource*weights.resource+f.progress*weights.progress+pot*c.t.lookaheadWeight;
+}
+const responseKey=events=>events.filter(e=>e.side===1).map(e=>[e.slot,e.kind,e.move||'',e.part?.targetLoc??'',e.replacement?.id??e.replacement?.name??'',e.megaMon?1:0].join(':')).sort().join('|');
+// Within one plan, opponent response pairs that leave it below its own
+// average get more weight: w' = w·exp(−β(v − v̄)), renormalised to the same
+// total. Speed hypotheses and tie orders of one pair are averaged first, so
+// only the opponent's choices are re-weighted. β = 0 returns the model weights.
+export function counterplayWeights(runs,value,beta){
+ const groups=new Map();
+ runs.forEach((x,j)=>{const k=responseKey(x.s.events);let g=groups.get(k);if(!g)groups.set(k,g={w:0,v:0,idx:[]});g.w+=x.s.weight;g.v+=x.s.weight*value(x);g.idx.push(j);});
+ const gs=[...groups.values()].filter(g=>g.w>0),total=gs.reduce((n,g)=>n+g.w,0),out=runs.map(x=>x.s.weight);
+ if(!(beta>0)||gs.length<2||!(total>0))return out;
+ for(const g of gs)g.v/=g.w;
+ const mean=gs.reduce((n,g)=>n+g.w*g.v,0)/total;
+ for(const g of gs)g.t=g.w*Math.exp(-beta*(g.v-mean));
+ const tilted=gs.reduce((n,g)=>n+g.t,0);
+ for(const g of gs){const f=g.t/tilted*total/g.w;for(const j of g.idx)out[j]=runs[j].s.weight*f;}
+ return out;
+}
+function forecastScenario(s,result,board,used=s.weight){
  const mons=[];board.forEach((side,si)=>side.forEach((p,i)=>{
   if(!isLive(p))return;const k=si*2+i,rem=result.remaining[k],same=sameMon(rem?.p,p),start=result.initial[k];
   mons.push({side:si,slot:i,name:p.name,species:p.species,startHP:start,ko:same?clamp01(1-rem.alive):0,hpLost:same?Math.max(0,start-rem.hp):0,switched:!same});
  }));
- return {weight:s.weight,events:s.events.map(e=>({side:e.side,slot:e.slot,kind:e.kind,move:e.move,targetLoc:e.part?.targetLoc,replacement:e.replacement?.name})),mons};
+ return {weight:s.weight,counterplayWeight:used,events:s.events.map(e=>({side:e.side,slot:e.slot,kind:e.kind,move:e.move,targetLoc:e.part?.targetLoc,replacement:e.replacement?.name})),mons};
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null}){
  // The Damage Calculation ladder replaces the interim perception width and
  // tells the turn simulator what the trainer recognises.
  const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{})},weights=alpha5Weights(c);
@@ -289,7 +312,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
   const avoided=pred.map(rows=>Math.min(1,rows.reduce((n,r)=>n+(r.kind==='protect'?r.weight*(r.success??1):r.kind==='switch'?.5*r.weight:0),0)));
   if(avoided.some(x=>x>0))for(const row of rows)for(const {x} of row.a.parts.map(get))for(const target of x.targets||[])row.cheap-=avoided[target.i]*(Math.min(monHP(view.activeOpp[target.i]),target.damage)+.4*(target.ko||0));
   timings.predictionMs+=mark()-t;t=mark();}
- const beam=(legacySpeed||speedV42?selectBeam:beamRefined?selectRefinedBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(c.beam,rows.length));timings.beamMs=mark()-t;t=mark();
+ const beam=(legacySpeed||speedV42?selectBeam:beamRefined?selectRefinedBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(fixedBeam??c.beam,rows.length));timings.beamMs=mark()-t;t=mark();
  if(!pred){est.setPhase?.('prediction');pred=view.forced?[[],[]]:opponentAction?blendOracle(oracleResponses(view,dex,c,last,sets,opponentAction),oracleBlend<1?predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted):null,oracleBlend):predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted);timings.predictionMs=mark()-t;t=mark();}
  est.setPhase?.('setup');t=mark();
  // Coverage target rises with Prediction: the share of the response model's
@@ -306,15 +329,20 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  };
  timings.boardMs=mark()-t;t=mark();
  est.setPhase?.('sequential');
+ // Counterplay weight: from Tactical Coordination (counterplay: true) or fixed (benchmark sweeps).
+ const beta=view.forced?0:counterplay===true?c.counterplay:Number.isFinite(counterplay)?counterplay:0;
  const scored=beam.map(({a,events,cheap})=>{
   const avg={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},samples=[];let future=0,variance=0;const tiePairs=new Map();
   const forecast=benchmarkOutcomeForecast?[]:null;
-  for(const s of scenarios){const result=simulateSequence({board,events:[...events,...s.events],damage,speed:(p,side,e,context,active)=>speedContext?speedContext.speed(s.hypothesis,p,side,e,context,active):speedEstimate(dex,p,side,sets,s.variant,context,context.sideConditions[side]),actionSpeed:!!speedContext,damageCorrections,executionRefined,optimizeSequence:benchmarkSequenceOptimization,sequenceMetrics,hitCache,ignoreRoom:!!speedContext&&speedContext.config.rating<5,config:c,trickRoom,history,tieOrder:s.tieOrder,field:view.field,sideConditions:[view.ownSideConditions,view.opponent.sideConditions],forced:view.forced,reserves,effectiveness:(t,p)=>typeMult(dex,t,p)});for(const k of Object.keys(avg))avg[k]+=s.weight*result.features[k];
-   if(sequenceTrace)sequenceTrace.push({actionId:a.id,weight:s.weight,execution:result.execution,features:result.features});
-   if(forecast)forecast.push(forecastScenario(s,result,board));
-   if(c.lookahead&&!view.forced)future+=s.weight*potential(result.remaining,dex);
-   const local=result.features.damage+result.features.ko-result.features.incoming-result.features.lost;variance+=s.weight*local*local;if(s.variant===0){const pair=tiePairs.get(s.pair)||[];pair.push({local,weight:s.weight});tiePairs.set(s.pair,pair);}
-   if(diagnostics)samples.push({weight:s.weight,variant:s.variant,tieOrder:s.tieOrder,...(s.hypothesis?{speedHypothesis:{opponents:s.hypothesis.pair,orientation:s.hypothesis.orientation,neutral:s.hypothesis.neutral,completion:s.hypothesis.completion?[...s.hypothesis.completion].map(([id,c])=>({id,sp:c.sp,nature:c.nature})):undefined}}:{}),events:s.events.map(e=>({slot:e.slot,move:e.move,kind:e.kind,targetLoc:e.part?.targetLoc})),execution:result.execution,features:result.features,field:result.field});}
+  const runs=scenarios.map(s=>{const result=simulateSequence({board,events:[...events,...s.events],damage,speed:(p,side,e,context,active)=>speedContext?speedContext.speed(s.hypothesis,p,side,e,context,active):speedEstimate(dex,p,side,sets,s.variant,context,context.sideConditions[side]),actionSpeed:!!speedContext,damageCorrections,executionRefined,optimizeSequence:benchmarkSequenceOptimization,sequenceMetrics,hitCache,ignoreRoom:!!speedContext&&speedContext.config.rating<5,config:c,trickRoom,history,tieOrder:s.tieOrder,field:view.field,sideConditions:[view.ownSideConditions,view.opponent.sideConditions],forced:view.forced,reserves,effectiveness:(t,p)=>typeMult(dex,t,p)});return {s,result,pot:c.lookahead&&!view.forced?potential(result.remaining,dex):0};});
+  // Alpha.6.5.6.1: Tactical Coordination re-weights the opponent responses this plan was simulated against.
+  const used=beta>0?counterplayWeights(runs,x=>linearValue(x.result.features,x.pot,weights,c),beta):runs.map(x=>x.s.weight);
+  runs.forEach(({s,result,pot},j)=>{const w=used.at(j);for(const k of Object.keys(avg))avg[k]+=w*result.features[k];
+   if(sequenceTrace)sequenceTrace.push({actionId:a.id,weight:w,execution:result.execution,features:result.features});
+   if(forecast)forecast.push(forecastScenario(s,result,board,w));
+   if(c.lookahead&&!view.forced)future+=w*pot;
+   const local=result.features.damage+result.features.ko-result.features.incoming-result.features.lost;variance+=w*local*local;if(s.variant===0){const pair=tiePairs.get(s.pair)||[];pair.push({local,weight:w});tiePairs.set(s.pair,pair);}
+   if(diagnostics)samples.push({weight:w,modelWeight:s.weight,variant:s.variant,tieOrder:s.tieOrder,...(s.hypothesis?{speedHypothesis:{opponents:s.hypothesis.pair,orientation:s.hypothesis.orientation,neutral:s.hypothesis.neutral,completion:s.hypothesis.completion?[...s.hypothesis.completion].map(([id,c])=>({id,sp:c.sp,nature:c.nature})):undefined}}:{}),events:s.events.map(e=>({slot:e.slot,move:e.move,kind:e.kind,targetLoc:e.part?.targetLoc})),execution:result.execution,features:result.features,field:result.field})});
   const mean=avg.damage+avg.ko-avg.incoming-avg.lost,downside=Math.sqrt(Math.max(0,variance-mean*mean)),repeat=events.filter(e=>e.kind==='switch'||e.kind==='protect'||e.kind==='heal').length+avg.ineffective;
   const tieRisk=speedContext?0:[...tiePairs.values()].reduce((n,x)=>n+(x.length===2?Math.abs(x[0].local-x[1].local)*(x[0].weight+x[1].weight)/2:0),0);
   const components={tieRisk:-.18*(1-c.risk)*tieRisk,damage:avg.damage*weights.damage,knockouts:avg.ko*weights.ko,incoming:-avg.incoming*weights.incoming,lost:-avg.lost*weights.ko*.85,friendlyFire:-avg.friendlyFire*weights.friendlyFire,support:avg.support*weights.support,position:avg.position*weights.position,resource:-avg.resource*weights.resource,progress:avg.progress*weights.progress,uncertainty:-.06*(1-c.risk)*downside,stagnation:!view.forced&&stalled?-c.t.stagnationPenalty*repeat*Math.max(0,1-clamp01(avg.progress*2+avg.productiveSupport*.5)):0,followup:future*c.t.lookaheadWeight};

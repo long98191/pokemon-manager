@@ -13,6 +13,14 @@
 - Reads (6.5.5.4): with the ladder's `readChance`, a trainer decides again knowing the opponent's first instinct (`src/battle/doubles-session.mjs`). The win-rate ladder has both sides reading; diagnostics against `attributes-ladder-prediction` show the effect against a trainer that never reads. Report game time with any change to reads: tournaments run hundreds of games per round.
 - The ceiling is the prediction oracle (`attributes-predict-oracle`, `PREDICTION_BENCHMARK_ORACLE`): the primary agent told the opponent's submitted action each turn. It needs a non-oracle opponent; two oracles are refused.
 
+## Benchmarks in Tactical Coordination cycles (Alpha 6.5.6.x)
+
+- Score Tactical Coordination against the previous primary as a fixed control: `benchmark:evaluator-diagnostics --policies attributes --control-policy attributes-beam-coordination --tc 1,12,20` (6.5.5.5: TC sets the beam, no counterplay check). `--tc` sets only the test player's rating; the control stays at TC 12. Win-rate ladders use `benchmark:attributes --attribute tacticalCoordination`.
+- The counterplay check (6.5.6.1, `counterplayWeights` in `src/ai/doubles-alpha62-agent.mjs`) tilts each plan's scenario weights towards the opponent responses that hurt the plan. Its strength is `counterplayWeight × (TC − 1)/19` (`src/ai/doubles-tuning.mjs`). The weight was picked by a sweep of fixed values: `attributes-counterplay-05`, `-1`, `-2` and `-4`, all at TC 12 against the control. Beam size has its own baseline, `attributes-beam-12`.
+- The primary simulates the same 12 plans at every rating (`fixedBeam`). So at TC 1 it plays exactly like the control; a test pins this with a seeded game.
+- Forecast diagnostics (KO rates, damage, prediction) use the response model's weights, not the tilted ones, so they stay comparable across ratings. A forecast scenario's `weight` is the model weight and `counterplayWeight` the tilted one; in the selector's own diagnostics samples, `weight` is the weight the score used (tilted) and `modelWeight` the model's.
+- The `dodges` block in a diagnostics summary counts the test player's single-target attacks whose target Protected or switched (`dodgedShare`) and the share of double-targets (`doubledShare`). A good counterplay check lowers `dodgedShare` and the KO forecast on Pokémon that Protected (`koByOpponentAction.protect`).
+
 ## Pokémon response model (Alpha 6.5.5.2)
 
 - The response model predicts what an opposing Pokémon does from name-free features (`src/ai/doubles-response-features.mjs`: move function, damage and KO estimates, speed order, history, HP). No species, move or player names are features, so it carries over to new regulations.

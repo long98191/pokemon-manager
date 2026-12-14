@@ -1,5 +1,49 @@
 # Changelog
 
+### Alpha.6.5.6.1 (Tactical Coordination: counterplay check)
+- Tactical Coordination now sets how hard a trainer checks each plan against the opponent's best answers (`counterplayWeights` in `src/ai/doubles-alpha62-agent.mjs`). Each plan is still simulated against the opponent response pairs that Prediction expects, but the pairs that leave the plan below its own average get more weight: w′ = w·exp(−β(v − v̄)), renormalised to the same total, where v is the linear part of the plan's score against that pair. Speed hypotheses and tie orders of one pair are averaged first, so only the opponent's choices are re-weighted. A plan that only works if its target stays in and does not Protect now scores what it is worth.
+  - β = `counterplayWeight` × (TC − 1)/19 (`src/ai/doubles-tuning.mjs`): 0 at TC 1, 2 at TC 20, the same step at every point. The weight 2 comes from the sweep below.
+- Every rating simulates the same 12 plans (`fixedBeam`, the old TC 1 beam). Before, Tactical Coordination only set the beam (12 plans at TC 1, 23 at TC 12, 32 at TC 20) and half the choice noise, and a wider beam lowered score regret but won nothing (probe below). TC still sets half the choice noise. The tuning's `noviceBeam` and `eliteBeam`, including the `gentle` and `challenging` presets' beams, now apply only to baselines.
+- The primary `attributes` policy uses both (`counterplay: true, fixedBeam: 12`). New baselines: `attributes-beam-coordination` (the 6.5.5.5 primary; Tactical Coordination cycles use it as the control, see CLAUDE.md), `attributes-beam-12`, and the sweep policies `attributes-counterplay-05`, `-1`, `-2` and `-4` (a fixed β at every rating, benchmarks only).
+  - At TC 1 the primary plays exactly like the 6.5.5.5 primary: a seeded game has identical logs (`test/tactical-coordination.test.mjs`). `attributes-beam-coordination` also gives the same logs as `attributes` on develop for seeds 3 and 8.
+- `benchmark:evaluator-diagnostics` takes `--tc` (the test player only; the control stays at TC 12) and reports `dodges`: the test player's single-target attacks whose target Protected or switched, and its double-targets. Forecasts keep the response model's weights, so they stay comparable across ratings; so does the attribute ladder's joint prediction metric.
+- Before (develop, 6.5.5.5; `benchmark:attributes --attribute tacticalCoordination`, 300 games per rating): TC 1 54.0% (95% CI 47.6–60.4) and TC 20 50.7% (46.0–55.4) against TC 12. TC 20 minus TC 1: −3.3 points (−10.9 to +4.2).
+- Counterplay weight sweep (`benchmark:evaluator-diagnostics`, DC 12, BK 12, P12, TC 12, open sheets, no choice noise, against `attributes-beam-coordination` at TC 12, 288 games per column, seed 2027, no errors; only the test player is scored):
+
+  | | No check (control mirror) | β 0.5 | β 1 | β 2 | β 4 | 12-plan beam, no check |
+  |---|---|---|---|---|---|---|
+  | Win rate (95% CI ±5.8) | 50.0% | 53.5% | 52.8% | 53.5% | 51.4% | 49.0% |
+  | KO forecast / fainted | 36.6% / 23.0% | 35.8 / 22.6 | 33.6 / 21.7 | 30.8 / 21.9 | 28.7 / 21.1 | 36.2 / 22.4 |
+  | KO forecast on Pokémon that Protected | 58% | 59% | 51% | 46% | 41% | 57% |
+  | Single-target attacks into a Protect or switch | 25.9% | 26.6% | 24.0% | 24.7% | 20.1% | 24.3% |
+  | Decision time (mean) | 151 ms | 146 ms | 147 ms | 146 ms | 152 ms | 113 ms |
+
+  β = 2 ties for the best win rate and cuts the KO over-forecast by a third. No value wins significantly more than no check: β 0.5 to 2 all gain about 3 points, inside the interval. The 12-plan beam loses nothing and decides a quarter faster.
+- Win-rate ladder (`benchmark:attributes --attribute tacticalCoordination`, both sides on the new primary, ratings against TC 12, other attributes at 12, 420 games per rating, 2,520 games, no errors, no early stop):
+
+  | Tactical Coordination | 1 | 4 | 8 | 12 | 16 | 20 |
+  |---|---|---|---|---|---|---|
+  | Win rate against TC 12 | 45.0% | 49.5% | 50.2% | 50% | 47.1% | 50.5% |
+  | 95% CI | 39.4–50.6 | 44.3–54.7 | 45.7–54.8 | | 43.2–51.1 | 45.9–55.1 |
+  | Before (6.5.5.5) | 54.0% | | | 50% | | 50.7% |
+
+  TC 20 minus TC 1: +5.5 points (95% CI −2.1 to +13.0), against −3.3 before. The gain saturates early: from TC 4 (β 0.3) a trainer wins about as often as at TC 20, which matches the sweep (β 0.5 to 2 alike). In the frozen states, TC 1 changes the deterministic choice of the TC 12 mirror in 37% of cases, TC 4 in 27%, TC 20 in 13%.
+- Diagnostics against the previous primary (`benchmark:evaluator-diagnostics --policies attributes --control-policy attributes-beam-coordination --tc 1,12,20`, DC 12, BK 12, P12, control at TC 12, open sheets, 576 games per column over seeds 2027 and 9091, no errors):
+
+  | | TC 1 | TC 12 | TC 20 |
+  |---|---|---|---|
+  | Win rate | 49.8% (45.7–53.9) | 50.9% (46.8–55.0) | 52.8% (48.7–56.9) |
+  | KO forecast / fainted (6.5.5.5 at TC 12: 36.6% / 23.0%) | 36.2% / 22.7% | 32.6% / 21.7% | 31.9% / 22.3% |
+  | KO forecast on Pokémon that Protected | 56% | 49% | 48% |
+  | Single-target attacks into a Protect or switch | 26.1% | 23.1% | 22.9% |
+  | Decision time, mean (control) | 111 ms (150) | 111 ms (146) | 117 ms (153) |
+
+  The new primary wins at least as often as the 6.5.5.5 primary and decides about a quarter faster. Its TC 1 column is the same games as `attributes-beam-12` in the sweep for seed 2027 (49.0% there), as it should be.
+- Simulation time (4 workers on a 4-core 2.1 GHz Xeon): games are about a quarter faster. TC 12 mirror games took 2.75 s on average against 3.68 s before (0.38 s per turn against 0.54). The 2,520-game ladder took 25.9 minutes (0.62 s per game); before, the 900-game probe took 12.6 (0.84 s per game). The saving comes from the fixed beam; the counterplay check adds no measurable decision time.
+- What this shows:
+  - The counterplay check makes the plans more honest: the KO over-forecast falls by a fifth at TC 12 and almost a third at TC 20, and fewer attacks go into a Protect or a switch. It wins a few points, but the gain saturates by about TC 4, so TC 4 to 20 play about equally well.
+  - The rest of a useful TC spread has to come from plan building (6.5.6.2) or multi-turn speed control (6.5.6.3).
+
 ### Alpha.6.5.5.5 (Switching attribute removed)
 - Switching is no longer a battle attribute. Trainer profiles have five battle ratings: Damage Calculation, Battle Knowledge, Prediction, Team Selection and Tactical Coordination. The personality attribute Switching Tendency is unchanged.
 - Saved profiles move to version 4 and drop the rating on load. The legacy singles profile drops it too. Other ratings are unchanged, and new trainers get the same seeded ratings as before (one random draw is skipped where the rating used to be).

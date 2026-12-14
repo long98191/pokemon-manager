@@ -109,6 +109,22 @@ export function evaluateForecast({forecast,side,outcome,moveKind=defaultMoveKind
  return {mons,predictions,matchedScenarios:matched.length,scenarios:scenarios.length,constrained:constrained.length,responsePairs:pairs.size,scenarioMass,realizedInModel};
 }
 
+// Alpha.6.5.6.1: our single-target attacks this turn and whether their
+// target Protected or switched out, i.e. the plan was dodged. parts: the
+// chosen action's parts; singleTarget(move) is true for a damaging
+// single-target move. targetLoc 1 and 2 are the opposing slots.
+export function planDodges({parts,outcome,side,singleTarget}){
+ if(!outcome||!Array.isArray(parts))return null;
+ const opp=other(side),aimed=parts.filter(p=>p?.kind==='move'&&p.targetLoc>0&&singleTarget(p.move)).map(p=>p.targetLoc-1);
+ const kind=slot=>{const m=[...outcome.mons.values()].find(x=>x.side===opp&&x.pos===posOf(slot));return m?.action==='switch'?'switch':PROTECT_MOVES.has(m?.action)?'protect':'other';};
+ const dodged=aimed.filter(slot=>kind(slot)!=='other').length,doubled=aimed.length===2&&aimed[0]===aimed[1]?1:0;
+ return {attacks:aimed.length,dodged,doubled,doubledDodged:doubled&&dodged===2?1:0};
+}
+function dodgeSummary(evaluations){
+ const xs=evaluations.map(e=>e.dodge).filter(Boolean),sum=k=>xs.reduce((n,x)=>n+x[k],0),attacks=sum('attacks'),doubled=sum('doubled');
+ return {decisions:xs.length,attacks,dodged:sum('dodged'),dodgedShare:attacks?sum('dodged')/attacks:null,doubled,doubledShare:xs.length?doubled/xs.length:null,doubledDodged:sum('doubledDodged'),doubledDodgedShare:doubled?sum('doubledDodged')/doubled:null};
+}
+
 export const KO_BINS=Object.freeze([0,.02,.1,.25,.5,.75,.9,.98,1]);
 export function koCalibration(rows,key='ko'){
  const xs=rows.filter(r=>Number.isFinite(r[key])).map(r=>({p:Math.min(1,Math.max(0,r[key])),y:r.fainted}));
@@ -171,7 +187,7 @@ export function summarizeDiagnostics(evaluations){
   // Realised pair given positive probability by the model, against the share
   // where it also survived into the simulated scenarios (conditionalCoverage).
   modelCoverage:avg(e=>e.realizedInModel==null?null:Number(e.realizedInModel)),scenarioMass:avg(e=>e.scenarioMass),responsePairs:avg(e=>e.responsePairs),
-  opponent:bySide('opponent'),own:bySide('own'),prediction:predictionScore(preds),
+  opponent:bySide('opponent'),own:bySide('own'),prediction:predictionScore(preds),dodges:dodgeSummary(evaluations),
   // Our KO forecasts on opposing Pokemon, split by what that Pokemon really did:
   // forecast KOs into a Protect or a switch are opponent-prediction error.
   koByOpponentAction:Object.fromEntries(PREDICTION_KINDS.map(k=>{const rs=mons.filter(m=>m.side==='opponent'&&m.actionKind===k);return [k,{n:rs.length,predicted:rs.length?rs.reduce((s,m)=>s+m.ko,0)/rs.length:null,realized:rs.length?rs.reduce((s,m)=>s+m.fainted,0)/rs.length:null,forecastKOs:rs.reduce((s,m)=>s+m.ko,0),fainted:rs.reduce((s,m)=>s+m.fainted,0)}];}))};

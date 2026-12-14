@@ -53,7 +53,7 @@ export const eventKey=e=>e.kind==='switch'?'switch':e.kind==='pass'?'pass':id(e.
 export function compactDecision(d){
  const c=d.candidates||[],best=c.find(x=>x.actionId===d.actionId),samples=best?.samples||[];
  const predictions=(d.predictions||[]).map(a=>a.map(e=>({action:eventKey(e),weight:e.weight,target:e.part?.targetLoc??null,replacement:e.replacement?.species??null,source:e.source})));
- const joint=new Map();for(const s of samples){const actions=[0,1].map(i=>{const e=s.events.find(e=>e.slot===i);return e?eventKey(e):'pass';}),key=actions.join('|');const a=joint.get(key)||{actions,weight:0};a.weight+=s.weight;joint.set(key,a);}
+ const joint=new Map();for(const s of samples){const actions=[0,1].map(i=>{const e=s.events.find(e=>e.slot===i);return e?eventKey(e):'pass';}),key=actions.join('|');const a=joint.get(key)||{actions,weight:0};a.weight+=s.modelWeight??s.weight;joint.set(key,a);}
  return {actionSpeed:d.actionSpeed??null,actionId:d.actionId,deterministicBest:d.deterministicBest??d.actionId,metrics:d.metrics,predictions,joint:[...joint.values()],features:best?.features??null,score:best?.score??null,noise:best?.noise??null,components:best?.components??null,candidates:c.slice(0,6).map(({actionId,label,score,noise,finalScore,components,features})=>({actionId,label,score,noise,finalScore,components,features}))};
 }
 export function observeChoice({view,selected,decision,ms}){
