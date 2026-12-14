@@ -1,5 +1,56 @@
 # Changelog
 
+### Alpha.6.5.6.2 (Tactical Coordination: plan-building tiers and first-instinct turns)
+- Tactical Coordination now decides which two-Pokémon pairings a trainer thinks of (`src/ai/doubles-plan-tiers.mjs`, revision `plan-tiers-1`), the way Battle Knowledge unlocks mechanics. It acts on the quick score that ranks every legal plan and on the beam slots reserved for role pairings (`selectRefinedBeam` in `src/ai/doubles-alpha62-agent.mjs`):
+
+  | TC | Tier | Pairings the trainer thinks of |
+  |---|---|---|
+  | 1–4 | Basics | Each Pokémon's best moves, combined. Reserved slots: Protect + attack, switch + attack. |
+  | 5–8 | Focus | + focus fire: combined-KO bonus and overkill penalty in the quick score, both into one target, Protect to dodge the partner's spread move |
+  | 9–12 | Support | + Fake Out, redirection, Helping Hand, Wide Guard or Taunt with an attack |
+  | 13–20 | Speed | + Tailwind, Trick Room, weather, speed drops or setup with an attack (every pairing, as in 6.5.6.1) |
+
+  A pairing a trainer does not think of gets no reserved slot and no place among the kinds of plan the beam keeps for variety: it reaches the beam only on its quick score. Every trainer still simulates 12 plans.
+- First-instinct turns: each move turn, with a chance that falls by the same step from 20% at TC 1 to 0 at TC 20 (`instinctChance`), the trainer plays the plan with the best quick score, its tier's pair terms included, without simulating the turn. The roll comes from its own random stream (`src/battle/doubles-session.mjs`), and a read decides again with the same roll, so a turn without one plays exactly as before. Battle stats count them (`instinctTurns`).
+- The primary `attributes` policy uses both (`planTiers: true, instinctTurns: true`). New baselines: `attributes-counterplay` (the 6.5.6.1 primary; Tactical Coordination cycles now use it as the control, see CLAUDE.md), and `attributes-instinct-50` and `-100`, the 6.5.6.1 primary on first instinct half the time or always (benchmarks only).
+  - At TC 20 the primary plays exactly like `attributes-counterplay`, and at TC 1 `attributes-counterplay` still plays exactly like `attributes-beam-coordination` (seeded-game tests).
+- The tiers alone did not widen TC (ladder below, "tiers only" row): TC 1 picked a different plan in half the frozen states but won as often. The turn simulator picks a plan about as good from whichever 12 plans reach it, as with the beam size in 6.5.6.1. Thinking the turn through is what matters (`benchmark:evaluator-diagnostics`, TC 12 against `attributes-counterplay` at TC 12, 288 games per column, seed 2027, no errors):
+
+  | | Every turn simulated (control mirror) | First instinct on half the turns | First instinct every turn |
+  |---|---|---|---|
+  | Win rate | 50% | 30.2% (24.9–35.5) | 22.9% (18.1–27.8) |
+  | Decision time, mean (control) | | 99 ms (131 ms) | 68 ms (126 ms) |
+
+  Up to half the turns, each 10% on first instinct costs about 4 points, so the chance sets the spread. 20% at TC 1 aims at the proposal's 10 points.
+- Win-rate ladder (`benchmark:attributes --attribute tacticalCoordination`, both sides on the new primary, ratings against TC 12, other attributes at 12, 420 games per rating, 2,520 games, no errors, no early stop):
+
+  | Tactical Coordination | 1 | 4 | 8 | 12 | 16 | 20 |
+  |---|---|---|---|---|---|---|
+  | Win rate against TC 12 | **40.2%** | **43.1%** | 45.2% | 50% | 46.9% | 50.7% |
+  | 95% CI | 34.1–46.3 | 36.9–49.3 | 40.2–50.3 | | 42.4–51.4 | 45.6–55.8 |
+  | Chance of a first-instinct turn | 20% | 17% | 13% | 8% | 4% | 0% |
+  | Tiers only (no first-instinct turns) | 49.3% | 51.7% | 48.8% | 50% | 46.7% | 50.5% |
+  | 6.5.6.1 | 45.0% | 49.5% | 50.2% | 50% | 47.1% | 50.5% |
+
+  TC 20 minus TC 1: +10.5 points (95% CI +2.1 to +18.9), against +1.2 with the tiers only and +5.5 in 6.5.6.1. That is the proposal's 10-point target and the spread of Prediction (+9.8). The rise is steady up to TC 12; above it the instinct chance is small and the cells are within noise.
+- Diagnostics against the 6.5.6.1 primary (`benchmark:evaluator-diagnostics --policies attributes --control-policy attributes-counterplay --tc 1,12,20`, DC 12, BK 12, P12, control at TC 12, open sheets, no choice noise, 576 games per column over seeds 2027 and 9091, no errors):
+
+  | | TC 1 | TC 12 | TC 20 |
+  |---|---|---|---|
+  | Win rate | **38.9%** (34.9–42.9) | 48.8% (44.7–52.9) | 49.0% (44.9–53.0) |
+  | Tiers only | 44.4% (40.4–48.5) | 49.5% (45.4–53.6) | 49.0% (44.9–53.0) |
+  | KO forecast / fainted | 36.1% / 21.0% | 34.5% / 21.0% | 32.3% / 20.9% |
+  | KO forecast on Pokémon that Protected | 56% | 53% | 50% |
+  | Single-target attacks into a Protect or switch | 30.4% | 30.2% | 28.3% |
+  | Double-targets | 15.6% | 11.2% | 10.3% |
+  | Decision time, mean (control) | 112 ms (127) | 121 ms (125) | 126 ms (125) |
+
+  TC 20 plays the same games as with the tiers only, as it should. A TC 1 trainer loses 11 points to the 6.5.6.1 AI: on first-instinct turns it skips the counterplay check (more KO forecasts on Pokémon that Protect), and without the overkill penalty it puts both attacks into one target more often.
+- Simulation time: 4 workers on a 4-core 2.3 GHz Xeon (not the machine of 6.5.6.1, so compare only within this entry). A first-instinct turn simulates one plan instead of 12, so low ratings decide faster: in the diagnostics a TC 1 trainer decided in 112 ms on average against 127 ms for the control in the same games, and a trainer on first instinct every turn in 68 ms against 126. At TC 20 nothing changes. A diagnostics seed (864 games) took 8.8 and 9.6 minutes, against 10.0 and 9.9 with the tiers only. The ladder took 29.9 minutes (2,520 games), with other benchmarks sharing the machine for its first cells.
+- What this shows:
+  - Tactical Coordination now separates trainers by about 10 points, through how often a trainer thinks the turn through rather than through which plans it considers. The tiers alone changed half of TC 1's choices but cost it nothing, because the turn simulator picks a good plan from whatever reaches it.
+  - The spread sits below TC 12. From TC 12 to 20 the ladder and the diagnostics are within noise, as the counterplay check saturated in 6.5.6.1. If the top of the scale needs more room, the threat-aware tilt (raise a threatened Pokémon's Protect or switch chance by the threat it faces) is the next lever.
+
 ### Alpha.6.5.6.1 (Tactical Coordination: counterplay check)
 - Tactical Coordination now sets how hard a trainer checks each plan against the opponent's best answers (`counterplayWeights` in `src/ai/doubles-alpha62-agent.mjs`). Each plan is still simulated against the opponent response pairs that Prediction expects, but the pairs that leave the plan below its own average get more weight: w′ = w·exp(−β(v − v̄)), renormalised to the same total, where v is the linear part of the plan's score against that pair. Speed hypotheses and tie orders of one pair are averaged first, so only the opponent's choices are re-weighted. A plan that only works if its target stays in and does not Protect now scores what it is worth.
   - β = `counterplayWeight` × (TC − 1)/19 (`src/ai/doubles-tuning.mjs`): 0 at TC 1, 2 at TC 20, the same step at every point. The weight 2 comes from the sweep below.
