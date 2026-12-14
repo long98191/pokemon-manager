@@ -47,6 +47,13 @@
 //              instead of the hand-set rules (Alpha.6.5.5.2.1); 'ladder'
 //              picks the model by Prediction (doubles-prediction-ladder.mjs,
 //              Alpha.6.5.5.3).
+//              counterplay (Alpha.6.5.6.1): true lets Tactical Coordination
+//              set the counterplay weight (alpha5Config.counterplay); a number
+//              fixes it for every rating (benchmark sweeps). Each plan's
+//              simulated opponent response pairs are re-weighted toward the
+//              ones that hurt that plan most. fixedBeam: every rating
+//              simulates this many of its own plans, instead of the beam
+//              that Tactical Coordination used to set.
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -65,10 +72,31 @@ export const DAMAGE_BENCHMARK_ORACLE = 'attributes-build-oracle';
 const alpha62 = (name, role, summary, options = {}, preview = 'opponent-aware') =>
   ({name, role, summary, agent: 'alpha62', preview, tuning: 'alpha6', teamSheet: true, options});
 
+// The 6.5.5.5 primary's options: every Alpha.6.5.6.1 policy builds on them.
+const READS = {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'ladder', predictionReads: true};
+
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
-    'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct.',
-    {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'ladder', predictionReads: true}),
+    'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, one beam size for every rating.',
+    {...READS, counterplay: true, fixedBeam: 12}),
+  alpha62('attributes-beam-coordination', 'baseline',
+    'Previous primary (Alpha 6.5.5.5): Tactical Coordination sets how many plans are simulated (the beam), no counterplay check.',
+    READS),
+  alpha62('attributes-beam-12', 'baseline',
+    'Experiment: the 6.5.5.5 primary simulating 12 plans at every rating. Benchmarks only.',
+    {...READS, fixedBeam: 12}),
+  alpha62('attributes-counterplay-05', 'baseline',
+    'Experiment: the 6.5.5.5 primary with a fixed counterplay weight of 0.5 at every rating. Benchmarks only.',
+    {...READS, counterplay: 0.5}),
+  alpha62('attributes-counterplay-1', 'baseline',
+    'Experiment: the 6.5.5.5 primary with a fixed counterplay weight of 1 at every rating. Benchmarks only.',
+    {...READS, counterplay: 1}),
+  alpha62('attributes-counterplay-2', 'baseline',
+    'Experiment: the 6.5.5.5 primary with a fixed counterplay weight of 2 at every rating. Benchmarks only.',
+    {...READS, counterplay: 2}),
+  alpha62('attributes-counterplay-4', 'baseline',
+    'Experiment: the 6.5.5.5 primary with a fixed counterplay weight of 4 at every rating. Benchmarks only.',
+    {...READS, counterplay: 4}),
   alpha62('attributes-ladder-prediction', 'baseline',
     'Previous primary (Alpha 6.5.5.3): the Prediction ladder without reads.',
     {buildPosterior: true, damageLadder: true, predictionCoverage: true, responseModel: 'ladder'}),
