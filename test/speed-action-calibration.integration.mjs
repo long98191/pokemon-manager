@@ -32,6 +32,6 @@ for(const fixture of fixtures)test('real chooser regression: '+fixture.name,{tim
   const seed=hash(block.seed,ctx.playerId,ctx.view.turn,'eye'),input={view:ctx.view,actions:ctx.actions,sets:ctx.sets,history:ctx.history,priorModel,diagnostics:true,tuning,profile,policy:'attributes'};
   const bounded=chooseDoubles({...input,r:rng(seed)}),exhaustive=chooseDoubles({...input,r:rng(seed),benchmarkExhaustive:true});
   assert.ok(bounded.beamActionIds.includes(fixture.expected),'missing reference defensive action: '+fixture.expected+'; retained '+bounded.beamActionIds.join('; '));
-  const regret=exhaustive.candidates[0].score-bounded.candidates[0].score;assert.ok(regret<=.25+1e-9,'beam regret '+regret);assert.equal(bounded.metrics.retained,23);
+  const regret=exhaustive.candidates[0].score-bounded.candidates[0].score;assert.ok(regret<=.25+1e-9,'beam regret '+regret);assert.equal(bounded.metrics.retained,12);// Alpha.6.5.6.1: one 12-plan beam at every rating.
  }});assert.ok(checked,'Turn 1 fixture not captured');
 });
