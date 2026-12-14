@@ -4,8 +4,8 @@ import {DEFAULT_CIRCUIT, championshipPoints, countedPoints} from '../src/circuit
 import {generateWorld} from '../src/circuit/world.mjs';
 import {createTournament, runTournament} from '../src/circuit/tournament.mjs';
 import {seasonCalendar, createSeason, openEvent, closeEvent, runSeason, leaderboard, worldsField, seasonSummary,
-  playerStrengths, weekDate, MIN_FIELD} from '../src/circuit/season.mjs';
-import {attributeStrength, strengthResolver, PROVISIONAL_STRENGTH} from '../src/circuit/strength.mjs';
+  playerStrengths, eventResolver, weekDate, MIN_FIELD} from '../src/circuit/season.mjs';
+import {attributeStrength, strengthResolver, PROVISIONAL_STRENGTH, STRENGTH_MODEL} from '../src/circuit/strength.mjs';
 import {BATTLING_ATTRIBUTES} from '../src/ai/battler-profile.mjs';
 
 const C = DEFAULT_CIRCUIT;
@@ -16,13 +16,12 @@ const residence = new Map(world.players.map(p => [p.id, p.residence]));
 function playSeason(w, config, seed) {
   const season = createSeason(w, config, {seed});
   const strength = playerStrengths(w);
-  const resolve = strengthResolver(id => strength.get(id));
   const entries = [];
   for (let ev; (ev = openEvent(season, w, config)); ) {
     assert.equal(openEvent(season, w, config), ev, 'an open event stays open until closed');
     entries.push(ev);
     const t = createTournament({id: ev.id, seed: ev.seed, players: ev.players.map(id => ({id})), format: ev.format});
-    runTournament(t, resolve);
+    runTournament(t, eventResolver(strength, ev));
     closeEvent(season, config, t);
   }
   return {season, entries};
@@ -170,21 +169,24 @@ test('a small world still finishes its season, cancelling events with too few pl
   assert.ok(s.worlds.champion);
 });
 
-test('provisional strength rises with every attribute and decides who wins more', () => {
+test('strength rises with every attribute and decides who wins more', () => {
   const at = r => Object.fromEntries(BATTLING_ATTRIBUTES.map(k => [k, r]));
   assert.equal(attributeStrength(at(12)), 0);
-  for (const k of BATTLING_ATTRIBUTES) {
-    const ys = PROVISIONAL_STRENGTH.elo[k];
-    assert.ok(ys.every((y, i) => i === 0 || ys[i - 1] <= y), `${k} never falls`);
+  for (const model of [PROVISIONAL_STRENGTH, STRENGTH_MODEL]) {
+    for (const k of BATTLING_ATTRIBUTES) {
+      const ys = model.elo[k];
+      assert.ok(ys.every((y, i) => i === 0 || ys[i - 1] <= y), `${k} never falls`);
+    }
+    assert.ok(attributeStrength(at(8), model) - attributeStrength(at(1), model) > attributeStrength(at(20), model) - attributeStrength(at(8), model),
+      'ratings pay off more at the bottom of the scale');
   }
-  assert.ok(attributeStrength(at(8)) - attributeStrength(at(1)) > attributeStrength(at(20)) - attributeStrength(at(8)),
-    'ratings pay off more at the bottom of the scale');
   const strong = {damageCalculation: 15, battleKnowledge: 14, prediction: 15, teamSelection: 13, tacticalCoordination: 14};
   const weak = {damageCalculation: 4, battleKnowledge: 5, prediction: 4, teamSelection: 5, tacticalCoordination: 3};
   const s = {a: attributeStrength(strong), b: attributeStrength(weak)};
   const resolve = strengthResolver(id => s[id]);
   let wins = 0;
+  // About 290 of 400 with the calibrated model (a 149 Elo gap and the full swing).
   for (let i = 0; i < 400; i++) if (resolve({a: 'a', b: 'b', bestOf: 3, seed: i}).winner === 'a') wins++;
-  assert.ok(wins > 340, `strong player won ${wins} of 400`);
+  assert.ok(wins > 260, `strong player won ${wins} of 400`);
   assert.deepEqual(resolve({a: 'a', b: 'b', bestOf: 3, seed: 7}), resolve({a: 'a', b: 'b', bestOf: 3, seed: 7}));
 });

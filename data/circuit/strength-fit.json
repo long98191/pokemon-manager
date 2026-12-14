@@ -1,0 +1,384 @@
+{
+ "revision": "circuit-strength-fit-2",
+ "benchmark": {
+  "revision": "circuit-strength-1",
+  "seed": 2027,
+  "policy": "attributes",
+  "format": "gen9championsvgc2026regma",
+  "sheets": "open",
+  "blocksPlanned": 1500,
+  "node": "v22.23.5",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "workers": 4,
+  "elapsedMs": 4296231
+ },
+ "games": 6000,
+ "blocks": 1500,
+ "shape": "scaled",
+ "crossValidatedLogLoss": {
+  "provisional": 0.67376,
+  "scaled": 0.67362,
+  "logLinear": 0.67502,
+  "knots": 0.67524,
+  "provisionalUnfitted": 0.68097,
+  "coinFlip": 0.69315
+ },
+ "provisionalScale": 0.597,
+ "coefficients": {
+  "damageCalculation": 0.7613,
+  "battleKnowledge": 0.6942,
+  "prediction": 0.5662,
+  "teamSelection": 0.9165,
+  "tacticalCoordination": 0.3504
+ },
+ "sideAdvantageElo": 3,
+ "teamSwingElo": 147,
+ "pairSwingElo": 39,
+ "teamQualityElo": 77,
+ "teamMatchupElo": 98,
+ "teamQualityCrossValidation": {
+  "plainLogisticElo": 72,
+  "grid": [
+   {
+    "teamQualityElo": 0,
+    "logLoss": 0.67362
+   },
+   {
+    "teamQualityElo": 20,
+    "logLoss": 0.67138
+   },
+   {
+    "teamQualityElo": 40,
+    "logLoss": 0.66708
+   },
+   {
+    "teamQualityElo": 60,
+    "logLoss": 0.66416
+   },
+   {
+    "teamQualityElo": 80,
+    "logLoss": 0.66386
+   },
+   {
+    "teamQualityElo": 100,
+    "logLoss": 0.66608
+   },
+   {
+    "teamQualityElo": 120,
+    "logLoss": 0.67033
+   },
+   {
+    "teamQualityElo": 140,
+    "logLoss": 0.67613
+   }
+  ]
+ },
+ "teamSd": 77,
+ "matchupSd": 106,
+ "totalSwingSd": 152,
+ "ratings": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20
+ ],
+ "curves": {
+  "damageCalculation": {
+   "raw": [
+    -167,
+    -124,
+    -81,
+    -37,
+    -29,
+    -22,
+    -14,
+    -6,
+    -5,
+    -3,
+    -2,
+    0,
+    3,
+    7,
+    10,
+    14,
+    17,
+    20,
+    23,
+    27
+   ],
+   "elo": [
+    -167,
+    -124,
+    -81,
+    -37,
+    -29,
+    -22,
+    -14,
+    -6,
+    -5,
+    -3,
+    -2,
+    0,
+    3,
+    7,
+    10,
+    14,
+    17,
+    20,
+    23,
+    27
+   ]
+  },
+  "battleKnowledge": {
+   "raw": [
+    -53,
+    -46,
+    -39,
+    -31,
+    -26,
+    -21,
+    -16,
+    -10,
+    -8,
+    -5,
+    -3,
+    0,
+    2,
+    5,
+    7,
+    10,
+    12,
+    15,
+    17,
+    19
+   ],
+   "elo": [
+    -53,
+    -46,
+    -39,
+    -31,
+    -26,
+    -21,
+    -16,
+    -10,
+    -8,
+    -5,
+    -3,
+    0,
+    2,
+    5,
+    7,
+    10,
+    12,
+    15,
+    17,
+    19
+   ]
+  },
+  "prediction": {
+   "raw": [
+    -27,
+    -27,
+    -26,
+    -25,
+    -20,
+    -14,
+    -8,
+    -3,
+    -2,
+    -1,
+    -1,
+    0,
+    2,
+    5,
+    7,
+    9,
+    11,
+    12,
+    14,
+    15
+   ],
+   "elo": [
+    -27,
+    -27,
+    -26,
+    -25,
+    -20,
+    -14,
+    -8,
+    -3,
+    -2,
+    -1,
+    -1,
+    0,
+    2,
+    5,
+    7,
+    9,
+    11,
+    12,
+    14,
+    15
+   ]
+  },
+  "teamSelection": {
+   "raw": [
+    -46,
+    -39,
+    -32,
+    -26,
+    -19,
+    -13,
+    -7,
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    2,
+    3,
+    4,
+    4,
+    4,
+    4,
+    4
+   ],
+   "elo": [
+    -46,
+    -39,
+    -32,
+    -26,
+    -19,
+    -13,
+    -7,
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    2,
+    3,
+    4,
+    4,
+    4,
+    4,
+    4
+   ]
+  },
+  "tacticalCoordination": {
+   "raw": [
+    -24,
+    -22,
+    -19,
+    -17,
+    -16,
+    -14,
+    -13,
+    -12,
+    -9,
+    -6,
+    -3,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2
+   ],
+   "elo": [
+    -24,
+    -22,
+    -19,
+    -17,
+    -16,
+    -14,
+    -13,
+    -12,
+    -9,
+    -6,
+    -3,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2
+   ]
+  }
+ },
+ "calibration": [
+  {
+   "from": 0.2,
+   "to": 0.3,
+   "games": 362,
+   "predicted": 0.272,
+   "won": 0.301
+  },
+  {
+   "from": 0.3,
+   "to": 0.4,
+   "games": 1294,
+   "predicted": 0.359,
+   "won": 0.343
+  },
+  {
+   "from": 0.4,
+   "to": 0.5,
+   "games": 4344,
+   "predicted": 0.461,
+   "won": 0.461
+  },
+  {
+   "from": 0.5,
+   "to": 0.6,
+   "games": 4344,
+   "predicted": 0.539,
+   "won": 0.539
+  },
+  {
+   "from": 0.6,
+   "to": 0.7,
+   "games": 1294,
+   "predicted": 0.641,
+   "won": 0.657
+  },
+  {
+   "from": 0.7,
+   "to": 0.8,
+   "games": 362,
+   "predicted": 0.728,
+   "won": 0.699
+  }
+ ],
+ "personalityEloPerPoint": {
+  "aggression": 0.1,
+  "riskTolerance": -0.2,
+  "predictionTendency": 1.8,
+  "switchingTendency": 0.3,
+  "setupPreference": 1.1
+ }
+}

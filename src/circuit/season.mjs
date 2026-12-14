@@ -239,17 +239,20 @@ export function playerStrengths(world) {
   return new Map(world.players.map(p => [p.id, attributeStrength(p.battling)]));
 }
 
-// Plays a whole season with quick-resolved matches. resolve(match) defaults
-// to the provisional strength model.
+// Quick resolve for one event: strength is playerStrengths(world). Each
+// player's team quality is drawn once for the event, from its seed.
+export function eventResolver(strength, ev) {
+  return strengthResolver(id => strength.get(id), {event: ev.seed});
+}
+
+// Plays a whole season with quick-resolved matches (eventResolver), or with
+// resolve(match) for every event when it is given.
 export function runSeason(world, config, {seed, resolve} = {}) {
   const season = createSeason(world, config, {seed});
-  if (!resolve) {
-    const strength = playerStrengths(world);
-    resolve = strengthResolver(id => strength.get(id));
-  }
+  const strength = resolve ? null : playerStrengths(world);
   for (let ev; (ev = openEvent(season, world, config)); ) {
     const t = createTournament({id: ev.id, seed: ev.seed, players: ev.players.map(id => ({id})), format: ev.format});
-    runTournament(t, resolve);
+    runTournament(t, resolve || eventResolver(strength, ev));
     closeEvent(season, config, t);
   }
   return season;
