@@ -14,9 +14,8 @@
 // independent draws, so intervals treat them as one stratum.
 import {readFileSync,writeFileSync,appendFileSync,existsSync,renameSync} from 'node:fs';
 import {cpus} from 'node:os';
-import {championsDex as dex,ChampionsTeams} from '../src/teams/champions-engine.mjs';
+import {championsDex as dex} from '../src/teams/champions-engine.mjs';
 import {DEVELOPMENT_FORMAT} from '../src/teams/formats.mjs';
-import {showdownValidate} from '../src/teams/validator.mjs';
 import {doublesBattle} from '../src/battle/doubles-session.mjs';
 import {publicSheet} from '../src/ai/doubles-knowledge.mjs';
 import {BATTLING_ATTRIBUTES,PERSONALITY_ATTRIBUTES,normalizeBattlerProfile} from '../src/ai/battler-profile.mjs';
@@ -28,22 +27,16 @@ import {canonicalAction,mean,stats,entropy} from './preview-competition-core.mjs
 import {blockInference} from './attribute-benchmark-core.mjs';
 import {isEntryModule,parseWorkers} from './parallel-games.mjs';
 import {createPool} from '../src/parallel/pool.mjs';
+import {loadReplicaTeams} from '../src/teams/replica-teams.mjs';
 
 export const TEAM_SELECTION_BENCHMARK_REVISION='team-selection-ladder-3';
-const CONTROL=12,EXPERT=20,SOURCE=new URL('../data/competitive/reg-ma/replica-teams.json',import.meta.url);
-const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const CONTROL=12,EXPERT=20;
 
 export function selectionProfile(ts){
  return normalizeBattlerProfile({battling:Object.fromEntries(BATTLING_ATTRIBUTES.map(k=>[k,k==='teamSelection'?ts:12])),personality:Object.fromEntries(PERSONALITY_ATTRIBUTES.map(k=>[k,10]))});
 }
-// Replica teams whose import leaves every registered field unchanged (teams
-// that register a Mega form directly are changed by the importer and skipped).
-export function loadReplicaTeams(){
- const raw=JSON.parse(readFileSync(SOURCE,'utf8')),sig=s=>JSON.stringify([id(s.species),id(s.item),id(s.ability),id(s.nature),s.level||50,(s.moves||[]).map(id),['hp','atk','def','spa','spd','spe'].map(k=>s.evs?.[k]||0)]),teams=[],skipped=[];
- for(const t of raw){try{const text=ChampionsTeams.export(structuredClone(t.sets)).replace(/^Stat Points:/gm,'EVs:'),packed=showdownValidate(text,DEVELOPMENT_FORMAT),sets=ChampionsTeams.unpack(packed);
-  if(!sets||sets.length!==6||t.sets.some((s,i)=>sig(s)!==sig(sets[i])))throw Error('import changed registered data');teams.push({title:t.title,text,sets});}catch(e){skipped.push({title:t.title,reason:String(e.message||e).slice(0,120)});}}
- return {teams,skipped,source:raw.length};
-}
+// Replica teams whose import leaves every registered field unchanged.
+export {loadReplicaTeams};
 export function parseArgs(args){
  const o={ratings:'1,4,8,16,20',rounds:15,'blocks-per-round':20,seed:2027,workers:'auto',out:'reports/team-selection-ladder.json'},keys=new Set([...Object.keys(o),'stop-ci']),seen=new Set();
  for(let i=0;i<args.length;i++){const k=args[i].slice(2);if(!args[i].startsWith('--')||seen.has(k))throw Error('Unknown or duplicate option '+args[i]);seen.add(k);

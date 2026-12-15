@@ -12,12 +12,19 @@
 //
 // runSeason does all of that with quick-resolved matches.
 //
-// Events run in calendar order. openEvent draws an event's entrants only when
-// it opens, so the travel cap and the one-event-a-weekend rule see every
+// Events open in calendar order. openEvent draws an event's entrants only
+// when it opens, so the travel cap and the one-event-a-weekend rule see every
 // earlier entry; within a weekend, Internationals and the Japan
 // Championships take their players before Regionals, and Regionals before
 // Locals. The season is plain data for saves, and every draw is seeded from
 // the season seed and the event id, so a season replays identically.
+//
+// Entries never depend on results, except at the Japan Championships (the
+// qualifier's top 128) and Worlds (everything). So openEvent(..., {ahead:
+// true}) opens later events while earlier ones are still being played, and
+// closeEvent takes events in any order: the season comes out the same
+// whatever order they finish in (playSeason uses this to keep the battle
+// workers busy with several top cuts at once).
 //
 // Rules (design doc, "Circuit by region" and "Worlds"):
 // - Attendance comes from the player's tier (config.players.tiers). Locals
@@ -34,12 +41,15 @@ import {championshipPoints, countedPoints} from './config.mjs';
 import {eventFormat} from './formats.mjs';
 import {ladderQualifiers} from './ladder.mjs';
 import {createTournament, runTournament, tournamentPlacements} from './tournament.mjs';
-import {attributeStrength, strengthResolver, STRENGTH_MODEL} from './strength.mjs';
+import {attributeStrength, strengthResolver, teamQuality, STRENGTH_MODEL} from './strength.mjs';
 
-export const SEASON_VERSION = 1;
+export const SEASON_VERSION = 2;
 // An event with fewer entrants than this is cancelled.
 export const MIN_FIELD = 4;
 const PREMIER = new Set(['regional', 'international']);
+// Events whose entrants come from earlier results: they open only once every
+// earlier event has closed.
+const FROM_RESULTS = new Set(['japanChampionship', 'worlds']);
 // Within a weekend, the order events take their players.
 const PRIORITY = {international: 0, japanChampionship: 1, regional: 2, local: 3, japanQualifier: 4, worlds: 5};
 
@@ -94,7 +104,9 @@ export function seasonCalendar(config, year) {
 export function createSeason(world, config, {seed} = {}) {
   if (!Number.isInteger(seed)) throw Error('createSeason needs a whole-number seed');
   return {kind: 'season', version: SEASON_VERSION, year: world.year, seed: seed >>> 0,
-    calendar: seasonCalendar(config, world.year), next: 0, open: null,
+    // next: the calendar index of the next event to open. open: events opened
+    // and not closed yet, in calendar order.
+    calendar: seasonCalendar(config, world.year), next: 0, open: [],
     // Per player: the week of their latest entry, foreign premier events
     // entered, events entered, and finishes [calendar index, place, CP] kept
     // when they earned CP or made the cut.
@@ -107,12 +119,17 @@ export function createSeason(world, config, {seed} = {}) {
 
 // Opens the next event, drawing its entrants, and returns it:
 // {id, index, name, kind, region, week, date, seed, players, format}.
-// Returns the same event until it is closed, and null once the season is over.
-export function openEvent(season, world, config) {
-  if (season.open) return season.open;
+// Returns the earliest open event until it is closed, and null once the
+// season is over. With {ahead: true} it opens the next event even while
+// others are open, and returns null when that event must wait for the open
+// ones to close (Japan Championships, Worlds) or the season has no events
+// left to open.
+export function openEvent(season, world, config, {ahead = false} = {}) {
+  if (!ahead && season.open.length) return season.open[0];
   const residence = residences(world);
   while (season.next < season.calendar.length) {
     const ev = season.calendar[season.next];
+    if (FROM_RESULTS.has(ev.kind) && season.open.length) return null;
     const players = ev.kind === 'worlds' ? openWorlds(season, world, config) : entrants(season, world, config, ev);
     // Registration order is the last Swiss tiebreak, so it is drawn at random
     // (Japan Championships players keep their qualifier ranking).
@@ -127,11 +144,13 @@ export function openEvent(season, world, config) {
       season.attended[id] = (season.attended[id] || 0) + 1;
       if (PREMIER.has(ev.kind) && residence.get(id) !== ev.region) season.travel[id] = (season.travel[id] || 0) + 1;
     }
-    season.open = {id: ev.id, index: ev.index, name: ev.name, kind: ev.kind, region: ev.region, week: ev.week, date: ev.date,
+    const open = {id: ev.id, index: ev.index, name: ev.name, kind: ev.kind, region: ev.region, week: ev.week, date: ev.date,
       seed: hash(season.seed, 'event', ev.id), players, format: eventFormat(config, ev.kind, players.length)};
-    return season.open;
+    season.open.push(open);
+    season.next++;
+    return open;
   }
-  season.complete = true;
+  if (!season.open.length) season.complete = true;
   return null;
 }
 
@@ -157,28 +176,34 @@ function entrants(season, world, config, ev) {
   return out;
 }
 
-// Records a finished event (the tournament made from openEvent's event).
+// Records a finished event (the tournament made from an open event), in
+// any order.
 export function closeEvent(season, config, t) {
-  const open = season.open;
-  if (!open || t.id !== open.id) throw Error('closeEvent needs the tournament of the open event');
+  const at = season.open.findIndex(e => e.id === t.id);
+  if (at < 0) throw Error('closeEvent needs the tournament of an open event');
+  const open = season.open[at];
   const placements = tournamentPlacements(t);
   const kind = config.eventKinds[open.kind];
   const field = open.players.length;
   const table = kind.points ? config.championshipPoints[kind.points] : null;
   const cut = open.format.cut?.size || 0;
+  // Finishes stay in calendar order and a player keeps the invite of their
+  // earliest event, whatever order events close in.
   for (const {id, place} of placements) {
     const points = table ? championshipPoints(table, place, field) : 0;
-    if (points > 0 || place <= cut) (season.finishes[id] ??= []).push([open.index, place, points]);
+    if (!(points > 0 || place <= cut)) continue;
+    const list = (season.finishes[id] ??= []);
+    list.push([open.index, place, points]);
+    if (list.length > 1 && list.at(-2)[0] > open.index) list.sort((x, y) => x[0] - y[0]);
   }
   for (const {id, place} of placements)
-    if (place <= (kind.directInvites || 0) && !season.invites[id]) season.invites[id] = {event: open.index, place};
+    if (place <= (kind.directInvites || 0) && !(season.invites[id]?.event < open.index)) season.invites[id] = {event: open.index, place};
   if (open.kind === 'japanQualifier') season.japan.qualifiers = ladderQualifiers(t.ladder, open.format.qualify);
   if (open.kind === 'japanChampionship') season.japan.worlds = placements.slice(0, config.regions[open.region].worlds.spots).map(p => p.id);
   const result = {field, winner: placements[0].id, top: placements.slice(0, 8).map(p => p.id)};
   if (open.kind === 'worlds') Object.assign(season.worlds, {champion: result.winner, top: result.top});
   season.results[open.index] = result;
-  season.open = null;
-  season.next++;
+  season.open.splice(at, 1);
   return result;
 }
 
@@ -234,30 +259,43 @@ function shuffle(xs, r) {
   return xs;
 }
 
-// Elo strength of every player, for quick resolve: their battling attributes,
-// plus the part of their team quality that follows skill. With the config's
-// team skill correlation r, a player whose attribute strength is z standard
-// deviations above the pool's mean brings teams r·z team-quality SDs better
-// on average (none without a config).
-export function playerStrengths(world, config) {
-  const strength = new Map(world.players.map(p => [p.id, attributeStrength(p.battling)]));
+// The part of each player's team quality that follows skill (Elo). With the
+// config's team skill correlation r, a player whose attribute strength is z
+// standard deviations above the pool's mean brings teams r·z team-quality SDs
+// better on average (none without a config).
+export function teamEdges(world, config) {
+  const skill = new Map(world.players.map(p => [p.id, attributeStrength(p.battling)]));
   const r = teamSkillCorrelation(config);
-  if (!r || !STRENGTH_MODEL.teamSd || !strength.size) return strength;
-  const xs = [...strength.values()];
+  if (!r || !STRENGTH_MODEL.teamSd || !skill.size) return new Map(world.players.map(p => [p.id, 0]));
+  const xs = [...skill.values()];
   const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
   const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length) || 1;
-  for (const [id, s] of strength) strength.set(id, s + r * STRENGTH_MODEL.teamSd * (s - mean) / sd);
-  return strength;
+  return new Map([...skill].map(([id, s]) => [id, r * STRENGTH_MODEL.teamSd * (s - mean) / sd]));
+}
+
+// Elo strength of every player, for quick resolve: their battling attributes
+// plus their team edge (teamEdges).
+export function playerStrengths(world, config) {
+  const edges = teamEdges(world, config);
+  return new Map(world.players.map(p => [p.id, attributeStrength(p.battling) + edges.get(p.id)]));
 }
 
 const teamSkillCorrelation = config => config?.quickResolve?.teamSkillCorrelation ?? 0;
+// SD of the part of team quality drawn afresh each event.
+const eventTeamSd = config => STRENGTH_MODEL.teamSd * Math.sqrt(1 - teamSkillCorrelation(config) ** 2);
 
 // Quick resolve for one event: strength is playerStrengths(world, config).
 // The rest of each player's team quality is drawn once for the event, from its
 // seed.
 export function eventResolver(strength, ev, config) {
-  const r = teamSkillCorrelation(config);
-  return strengthResolver(id => strength.get(id), {event: ev.seed, teamSd: STRENGTH_MODEL.teamSd * Math.sqrt(1 - r * r)});
+  return strengthResolver(id => strength.get(id), {event: ev.seed, teamSd: eventTeamSd(config)});
+}
+
+// The whole quality (Elo) of the team a player brings to an event, as quick
+// resolve sees it: their team edge plus the event's draw. Fully simulated
+// matches pick a real team to match it (src/circuit/teams.mjs).
+export function eventTeamQuality(edges, ev, id, config) {
+  return edges.get(id) + teamQuality(ev.seed, id, eventTeamSd(config));
 }
 
 // Plays a whole season with quick-resolved matches (eventResolver), or with

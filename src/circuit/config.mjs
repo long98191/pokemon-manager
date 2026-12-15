@@ -103,6 +103,10 @@ export const DEFAULT_CIRCUIT = deepFreeze({
   // targets (Circuit.4). The AI team pool should pick teams the same way;
   // measure it again once it does.
   quickResolve: {teamSkillCorrelation: 0.8},
+  // Hybrid events (src/circuit/simulate.mjs): in an event the human enters,
+  // Day 1 matches with a featured player, the top share of the field by
+  // strength, are fully simulated (Swiss doc: top 5%).
+  simulation: {featuredShare: 0.05},
   // The generated player pool (src/circuit/world.mjs).
   players: {
     // Battling attributes are log-normal on 1-20: rating = round(exp(ln median
@@ -204,6 +208,8 @@ export function validateCircuit(c) {
   if (!(Number.isInteger(c.worlds?.week) && c.worlds.week >= 0 && c.worlds.week <= 51)) fail('Worlds needs a week (0-51)');
   const r = c.quickResolve?.teamSkillCorrelation ?? 0;
   if (!(r >= 0 && r <= 1)) fail('quick resolve team skill correlation must be in [0, 1]');
+  const featured = c.simulation?.featuredShare ?? 0;
+  if (!(featured >= 0 && featured <= 1)) fail('featured share must be in [0, 1]');
   const pl = c.players;
   if (pl) {
     const share = x => x >= 0 && x <= 1;
