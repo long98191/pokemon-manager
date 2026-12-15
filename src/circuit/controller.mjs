@@ -343,22 +343,27 @@ export class CircuitController {
   }
 
   // A manual match: the human picks every move on this thread; each game's
-  // battle view goes to view().battle until they answer.
+  // battle view goes to view().battle until they answer. Forfeiting concedes
+  // the match: its remaining games go to the opponent unplayed.
   manualBattle(m, ev) {
     const s = this.state, t = s.active.tournament;
     const opp = m.a === HUMAN_ID ? m.b : m.a;
     const byId = id => s.world.players.find(p => p.id === id);
     const them = byId(opp), me = byId(HUMAN_ID);
+    const label = matchLabel(t, m);
     const score = {me: 0, opponent: 0};
-    let game = 0;
+    let game = 0, conceded = false;
     return async opts => {
       const g = ++game;
+      if (conceded) return {winner: opp, turns: 0, forfeit: true, log: [`|message|${displayName(me)} conceded the match.`]};
+      const title = `${displayName(me)} vs ${displayName(them)} · ${label}` + (m.bestOf > 1 ? ` · game ${g} (${score.me}–${score.opponent})` : '');
       const r = await this.battle({...opts, manualId: HUMAN_ID, onChoice: view => new Promise(resolve => {
-        this.pending = {view: {...view, token: ++this.serial, matchId: m.id, event: ev.name, label: matchLabel(t, m),
-          game: g, bestOf: m.bestOf, score: {...score}, match: `${displayName(me)} vs ${displayName(them)}`,
+        this.pending = {view: {...view, token: ++this.serial, matchId: m.id, event: ev.name, label,
+          game: g, bestOf: m.bestOf, score: {...score}, match: title,
           opponentTrainer: {id: opp, name: displayName(them), flag: flag(them.nationality), region: them.residence}}, resolve};
       })});
       this.pending = null;
+      if (r.forfeit && r.winner === opp) conceded = true;
       if (r.winner === HUMAN_ID) score.me++; else if (r.winner === opp) score.opponent++;
       return r;
     };

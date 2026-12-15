@@ -1,5 +1,19 @@
 # Changelog
 
+### Circuit.6b (circuit career screens)
+- Second half of the sixth step of the competitive circuit: Champions mode (`npm start`) now plays the circuit career. Its save is `saves/circuit-regma.json` (save version 2) and replays go to `saves/circuit-replays/`. The Kanto Champions save is left untouched; `node server.mjs --kanto` still plays it, and demo and singles modes keep the Kanto career.
+- `public/circuit-ui.js` adds the circuit pages to the app shell:
+  - New career: name, where you live (any region, Japan with a note on its region lock) and nationality for your flag.
+  - Home: CP and rank, Worlds status, your next event with "Advance to …", the road to Worlds (leaderboard rank, the CP of the last spot as things stand, direct invites, or the Japan path), news, your region's top 10 and your season.
+  - Calendar: every event of the season with Register, Withdraw and Decline buttons, the reason when an event is closed to you (residents only, weekend taken, travel cap), winners and your finishes. Filters for home and premier events, all regions or your own, and event type.
+  - Event: your event in progress with the format, your standing, your pairing and matches, paged standings ("Find me"), the bracket, "Play round", "Play to the end", manual or auto, and Drop between Swiss rounds.
+  - Team: the existing team builder and library.
+  - Rankings: paged CP leaderboards per region with Worlds places.
+  - History: past seasons, your events with their top 8 and replays (yours and the top cut, or every game), and a replay viewer.
+- The server adds `/api/leaderboard`, `/api/standings`, `/api/event` and `/api/replay?event&match&game` for the circuit pages.
+- Manual matches: the battle header shows the round, game and score, and Forfeit concedes the whole match (its remaining games go to the opponent unplayed), as the button says.
+- `npm run test:circuit` adds `test/circuit-ui.test.mjs`, which renders every page from a real career view and plays an event through the page buttons. Checked in Chromium: new career (North America and Japan), registration, advancing, a manual round with a forfeit, an automatic event, history, a replay, rankings and the team builder, with no console errors.
+
 ### Circuit.6a (circuit career core)
 - First half of the sixth step of the competitive circuit: the human now has a career in the generated circuit, playable headless and saved as save version 2. The game's server and screens still run the Kanto career; the UI half (6b) switches the Champions mode over.
 - The human joins the world as player `p` (`addHuman` in `src/circuit/world.mjs`), with a name, a residence (any region, Japan included) and a nationality for their flag. They never retire, drift or change tier. World generation, turnover and event entries never draw a random number for them, so the 17,000 generated players and everyone's entries are exactly the same with or without a human (tested). Until the human has battling attributes of their own, their unattended matches are played by a stand-in AI with every battling attribute at 12, and their quick-resolve team edge is 0 because they bring their own team.

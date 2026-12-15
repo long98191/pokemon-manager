@@ -151,32 +151,43 @@ test('a career: register, advance, play manual and auto, results, replays, next 
     assert.throws(() => ctrl.action('advance'), /Play your event first/);
     assert.throws(() => ctrl.action('library-register', {id: ctrl.state.teamLibrary.activeId}), /locked/);
 
-    // Round 1 by hand: forfeit game 1, win the rest.
+    // Round 1 by hand: win both games.
+    const answer = async onBattle => {
+      while (ctrl.busy) {
+        await new Promise(r => setTimeout(r, 2));
+        const b = ctrl.view().battle;
+        if (b) onBattle(b);
+      }
+      await ctrl.idle();
+    };
     ctrl.action('round', {manual: true});
     let asked = 0;
-    while (ctrl.busy) {
-      await new Promise(r => setTimeout(r, 2));
-      const b = ctrl.view().battle;
-      if (!b) continue;
+    await answer(b => {
       assert.equal(b.event, local.name);
       assert.equal(b.label, 'Round 1');
-      if (asked++ === 0) ctrl.action('forfeit', {token: b.token});
-      else {
-        assert.throws(() => ctrl.action('choice', {token: b.token, choice: 'move 9'}), /not available/);
-        ctrl.action('choice', {token: b.token, choice: 'move 1'});
-      }
-    }
-    await ctrl.idle();
+      assert.match(b.match, new RegExp(`Round 1 · game ${asked + 1} \\(${asked}–0\\)`));
+      asked++;
+      assert.throws(() => ctrl.action('choice', {token: b.token, choice: 'move 9'}), /not available/);
+      ctrl.action('choice', {token: b.token, choice: 'move 1'});
+    });
     assert.equal(ctrl.error, '');
-    assert.equal(asked, 3, 'a Bo3 that goes to game 3');
+    assert.equal(asked, 2);
     const [m1] = ctrl.state.matches;
     assert.equal(m1.winner, HUMAN_ID);
-    assert.deepEqual(m1.games, [m1.opponent, HUMAN_ID, HUMAN_ID]);
+    assert.deepEqual(m1.games, [HUMAN_ID, HUMAN_ID]);
     view = ctrl.view().career;
     assert.equal(view.active.me.w, 1);
     assert.equal(view.active.round, 1);
+    // Round 2: forfeiting concedes the match.
+    ctrl.action('round', {manual: true});
+    asked = 0;
+    await answer(b => { asked++; ctrl.action('forfeit', {token: b.token}); });
+    const m2 = ctrl.state.matches[1];
+    assert.equal(asked, 1);
+    assert.deepEqual(m2.games, [m2.opponent, m2.opponent]);
+    assert.equal(ctrl.view().career.active.me.l, 1);
     // A wave's replays are written as a part until the event closes.
-    assert.ok(readdirSync(join(dir, ctrl.state.id, '2027')).some(f => f.startsWith(local.id + '.w0')));
+    assert.ok(readdirSync(join(dir, ctrl.state.id, '2027')).some(f => f.startsWith(local.id + '.w1')));
 
     ctrl.action('event');
     await ctrl.idle();
@@ -189,6 +200,7 @@ test('a career: register, advance, play manual and auto, results, replays, next 
     assert.ok(games.some(g => g.match === m1.id && g.game === 0));
     assert.ok(!readdirSync(join(dir, ctrl.state.id, '2027')).some(f => f.includes('.w')), 'parts merged');
     assert.equal(ctrl.replay(local.id, m1.id, 1).winner, HUMAN_ID);
+    assert.match(ctrl.replay(local.id, m2.id, 1).log[0], /conceded the match/);
     const listed = ctrl.event(local.id).games;
     assert.ok(listed.length >= 3 && listed.every(g => !g.log && g.names[g.p1] && g.names[g.p2]));
     assert.equal(listed.find(g => g.match === m1.id).label, 'Round 1');
