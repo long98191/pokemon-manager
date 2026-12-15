@@ -402,6 +402,24 @@ export function eventTeamQuality(edges, ev, id, config) {
   return edges.get(id) + teamQuality(ev.seed, id, eventTeamSd(config));
 }
 
+// The team rating a fully simulated match picks a player's team by
+// (teamPicker in teams.mjs). Team ratings are estimates: a team's true quality
+// spreads around its rating by the ratings' posterior SD v. So targets have SD
+// s = √(teamSd² - v²) (the picker's ratingSd) and follow skill at r·teamSd/s
+// (at most 1), which gives the picked teams' true quality quick resolve's SD
+// teamSd and skill link r. It uses the same skill and event draw as
+// eventTeamQuality, so the two agree on who brings the better team; with exact
+// ratings (s = teamSd) it is eventTeamQuality.
+export function pickTeamQuality(edges, ev, id, config, ratingSd = STRENGTH_MODEL.teamSd) {
+  const sd = STRENGTH_MODEL.teamSd, r = teamSkillCorrelation(config), s = Math.min(sd, ratingSd);
+  if (!(s > 0)) return 0;
+  const sharp = Math.min(1, r * sd / s), z = r ? edges.get(id) / (r * sd) : 0;
+  return s * (sharp * z + Math.sqrt(1 - sharp * sharp) * teamQuality(ev.seed, id, 1));
+}
+
+// Which of the teams with the same rating a player brings (teamPicker's u).
+export const teamTieBreak = (ev, id) => rng(hash(ev.seed, 'team-pick', id))();
+
 // Plays a whole season with quick-resolved matches (eventResolver), or with
 // resolve(match) for every event when it is given.
 export function runSeason(world, config, {seed, resolve} = {}) {

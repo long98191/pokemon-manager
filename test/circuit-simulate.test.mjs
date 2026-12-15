@@ -5,20 +5,20 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DEFAULT_CIRCUIT as C} from '../src/circuit/config.mjs';
 import {generateWorld} from '../src/circuit/world.mjs';
-import {createSeason, openEvent, closeEvent, runSeason, teamEdges, eventTeamQuality} from '../src/circuit/season.mjs';
+import {createSeason, openEvent, closeEvent, runSeason, teamEdges, eventTeamQuality, pickTeamQuality, teamTieBreak} from '../src/circuit/season.mjs';
 import {createTournament, runTournament} from '../src/circuit/tournament.mjs';
 import {eventFormat} from '../src/circuit/formats.mjs';
 import {checkResult, quickMatch} from '../src/circuit/match.mjs';
-import {attributeStrength} from '../src/circuit/strength.mjs';
-import {teamPicker, loadTeamRatings, normalCdf} from '../src/circuit/teams.mjs';
+import {attributeStrength, STRENGTH_MODEL} from '../src/circuit/strength.mjs';
+import {teamPicker, loadTeamRatings, loadCircuitTeams, teamRating} from '../src/circuit/teams.mjs';
 import {playTournament, simulationRule, simulateMatch, circuitEngine, playSeason} from '../src/circuit/simulate.mjs';
 import {replayArchive, readReplays} from '../src/circuit/replays.mjs';
 import {hash} from '../src/util.mjs';
 
 const world = generateWorld(C, {seed: 3});
 const ratings = loadTeamRatings();
-// Team titles are all the picker needs; real battles need the team text.
-const titles = ratings.teams.map(r => ({title: r.title, text: 'team ' + r.title}));
+// Titles and species are all the picker needs; real battles need the team text.
+const titles = loadCircuitTeams().map(t => ({title: t.title, sets: t.sets, text: 'team ' + t.title}));
 const canon = x => Array.isArray(x) ? x.map(canon)
   : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map(k => [k, canon(x[k])])) : x;
 
@@ -29,31 +29,64 @@ const fakeBattle = calls => async opts => {
   return {winner, turns: 3, log: ['|start', `|win|${winner}`], forfeit: false};
 };
 
-test('teamPicker hands out teams by their rating percentile', () => {
-  assert.ok(Math.abs(normalCdf(0) - 0.5) < 1e-9 && Math.abs(normalCdf(1.96) - 0.975) < 1e-4 && Math.abs(normalCdf(-1.96) - 0.025) < 1e-4);
-  const pick = teamPicker([{title: 'A'}, {title: 'B'}, {title: 'C'}, {title: 'D'}],
-    {ratings: {teams: [{title: 'A', elo: -10}, {title: 'B', elo: 30}, {title: 'C', elo: 5}]}, teamSd: 50});
-  assert.deepEqual(pick.teams.map(t => t.title), ['A', 'C', 'B'], 'unrated teams are left out');
+test('teamPicker hands out the team whose rating is nearest the target', () => {
+  const team = (title, ...species) => ({title, sets: species.map(s => ({species: s}))});
+  const fake = {center: 10, species: {garchomp: {elo: 30}, incineroar: {elo: -10}, vivillon: {elo: 15}}, pool: {posteriorSd: 30}};
+  const teams = [team('E', 'Incineroar'), team('B', 'Garchomp', 'Incineroar'), team('C', 'Vivillon-Fancy'), team('D', 'Mr. Rime'), team('A', 'Incineroar')];
+  // A team is the sum of its species, cosmetic formes as their base species;
+  // a species without a rating counts 0, and the center is the pool's mean.
+  assert.deepEqual(teams.map(t => teamRating(t, fake)), [-20, 10, 5, -10, -20]);
+  const pick = teamPicker(teams, {ratings: fake, teamSd: 50});
+  assert.deepEqual(pick.teams.map(t => t.title), ['A', 'E', 'D', 'C', 'B']);
+  // Targets aim at a rating spread that leaves true quality at teamSd.
+  assert.equal(pick.ratingSd, 40);
   assert.equal(pick(-1000).title, 'A');
+  assert.equal(pick(-1000, 0.99).title, 'E', 'teams with the same rating share picks');
+  assert.equal(pick(-14).title, 'D');
   assert.equal(pick(0).title, 'C');
   assert.equal(pick(1000).title, 'B');
-  assert.throws(() => teamPicker([{title: 'X'}], {ratings: {teams: [{title: 'A', elo: 0}]}}), /None of the rated teams/);
+  assert.throws(() => teamPicker([], {ratings: fake}), /No teams/);
 });
 
-test('stronger players bring better-rated teams', () => {
+test('pool ratings cover the pool; pickTeamQuality is quick resolve\'s team quality when ratings are exact', () => {
+  assert.equal(ratings.pool.teams, titles.length, 'rate the pool again after rebuilding it');
+  assert.ok(ratings.pool.posteriorSd > 0 && ratings.pool.posteriorSd < STRENGTH_MODEL.teamSd);
+  const s = createSeason(world, C, {seed: 5});
+  const ev = openEvent(s, world, C);
+  const edges = teamEdges(world, C), sd = STRENGTH_MODEL.teamSd;
+  for (const id of ev.players.slice(0, 50)) assert.ok(Math.abs(pickTeamQuality(edges, ev, id, C, sd) - eventTeamQuality(edges, ev, id, C)) < 1e-9);
+  // Without a skill link, picks follow only the event's draw, scaled to the rating spread.
+  const none = {...C, quickResolve: {...C.quickResolve, teamSkillCorrelation: 0}};
+  const noEdges = teamEdges(world, none);
+  for (const id of ev.players.slice(0, 50)) assert.ok(Math.abs(pickTeamQuality(noEdges, ev, id, none, 40) * sd / 40 - eventTeamQuality(noEdges, ev, id, none)) < 1e-9);
+});
+
+test('stronger players bring better teams: true quality has quick resolve\'s spread and skill link', () => {
   const s = createSeason(world, C, {seed: 5});
   const ev = openEvent(s, world, C);
   const edges = teamEdges(world, C), pick = teamPicker(titles, {ratings});
-  const elo = new Map(ratings.teams.map(r => [r.title, r.elo]));
-  const xs = ev.players.map(id => attributeStrength(world.players.find(p => p.id === id).battling));
-  const ys = ev.players.map(id => elo.get(pick(eventTeamQuality(edges, ev, id, C)).title));
-  const rank = v => { const order = v.map((x, i) => [x, i]).sort((a, b) => a[0] - b[0]); const r = []; order.forEach(([, i], k) => { r[i] = k; }); return r; };
-  const [rx, ry] = [rank(xs), rank(ys)], n = xs.length, m = (n - 1) / 2;
-  const corr = rx.reduce((t, x, i) => t + (x - m) * (ry[i] - m), 0) / Math.sqrt(rx.reduce((t, x) => t + (x - m) ** 2, 0) * ry.reduce((t, y) => t + (y - m) ** 2, 0));
-  // The team's quality follows skill at 0.8; the rough team ratings lose a little.
-  assert.ok(corr > 0.6, `rank correlation ${corr}`);
-  // A player keeps one team for the event.
-  assert.equal(pick(eventTeamQuality(edges, ev, ev.players[0], C)), pick(eventTeamQuality(edges, ev, ev.players[0], C)));
+  const mean = xs => xs.reduce((a, b) => a + b) / xs.length;
+  const cov = (xs, ys) => { const mx = mean(xs), my = mean(ys); return mean(xs.map((x, i) => (x - mx) * (ys[i] - my))); };
+  const skill = [], rated = [], used = new Set();
+  // Every player of the world, over a few events.
+  for (const seed of [11, 12, 13]) for (const p of world.players) {
+    const t = pick(pickTeamQuality(edges, {seed}, p.id, C, pick.ratingSd), teamTieBreak({seed}, p.id));
+    skill.push(attributeStrength(p.battling));
+    rated.push(teamRating(t, ratings));
+    used.add(t.title);
+  }
+  // A team's true quality is its rating plus an error of the posterior SD.
+  const sdTrue = Math.sqrt(cov(rated, rated) + ratings.pool.posteriorSd ** 2);
+  const link = cov(skill, rated) / Math.sqrt(cov(skill, skill)) / sdTrue;
+  const r = C.quickResolve.teamSkillCorrelation, sd = STRENGTH_MODEL.teamSd;
+  assert.ok(Math.abs(sdTrue - sd) < 0.1 * sd, `true quality SD ${sdTrue.toFixed(1)} against ${sd}`);
+  assert.ok(Math.abs(link - r) < 0.05, `true-quality skill link ${link.toFixed(3)} against ${r}`);
+  assert.ok(used.size > 1000, `${used.size} different teams`);
+  // The engine picks the same way, and a player keeps one team for the event.
+  const engine = circuitEngine({world, config: C, teams: titles, ratings, battle: fakeBattle()});
+  const id = ev.players[0];
+  assert.equal(engine.teamOf(ev, id), pick(pickTeamQuality(edges, ev, id, C, pick.ratingSd), teamTieBreak(ev, id)));
+  assert.equal(engine.teamOf(ev, id), engine.teamOf(ev, id));
 });
 
 test('simulationRule: which matches of an event are fully simulated', async () => {
@@ -164,11 +197,9 @@ test('a hybrid season simulates the top cuts and keeps their replays', async () 
   }
 });
 
-test('a real circuit match: replica teams, battler profiles, best-of-1', async () => {
-  const {loadReplicaTeams} = await import('../src/teams/replica-teams.mjs');
+test('a real circuit match: pool teams, battler profiles, best-of-1', async () => {
   const {showdownBattle} = await import('../src/showdown.mjs');
-  const {teams} = loadReplicaTeams();
-  const engine = circuitEngine({world, config: C, teams, battle: showdownBattle, fidelity: 'full'});
+  const engine = circuitEngine({world, config: C, teams: loadCircuitTeams(), battle: showdownBattle, fidelity: 'full'});
   const s = createSeason(world, C, {seed: 2});
   const ev = openEvent(s, world, C);
   const [a, b] = ev.players;

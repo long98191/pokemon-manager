@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadTeamRatings} from '../src/circuit/teams.mjs';
+import {loadTeamRatings, loadCircuitTeams} from '../src/circuit/teams.mjs';
 import {CircuitController} from '../src/circuit/controller.mjs';
 import {installCircuitUI, renderCircuit, circuitClick, TABS} from '../public/circuit-ui.js';
 
 const ratings = loadTeamRatings();
-const titles = ratings.teams.map(r => ({title: r.title, text: 'team ' + r.title}));
+const titles = loadCircuitTeams().map(t => ({title: t.title, sets: t.sets, text: 'team ' + t.title}));
 
 // The circuit pages render from a real career view, and their buttons send
 // the controller's actions.

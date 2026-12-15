@@ -23,12 +23,12 @@
 // without the fully simulated matches that had finished.
 import {DEVELOPMENT_FORMAT} from '../teams/formats.mjs';
 import {initLibrary, libraryAction} from '../teams/library.mjs';
-import {loadReplicaTeams} from '../teams/replica-teams.mjs';
 import {DEFAULT_CIRCUIT} from './config.mjs';
 import {HUMAN_ID, advanceWorld, displayName, flag} from './world.mjs';
 import {createSeason, openEvent, closeEvent, register, humanEnters, seasonSummary} from './season.mjs';
 import {nextMatches, reportMatch} from './tournament.mjs';
 import {circuitEngine} from './simulate.mjs';
+import {loadCircuitTeams} from './teams.mjs';
 import {replayArchive, eventReplays} from './replays.mjs';
 import {eventFormat} from './formats.mjs';
 import {newCircuitCareer, checkCareer, seasonSeed, addNews, isHumanMatch, waveMatches, matchLabel, labelFromId,
@@ -41,7 +41,7 @@ const HEADLINE = new Set(['regional', 'international', 'japanChampionship', 'wor
 
 export class CircuitController {
   constructor({battle, battlePool = null, validate = () => {}, load = () => null, save = () => {}, replayDir = null,
-    config = DEFAULT_CIRCUIT, loadTeams = () => loadReplicaTeams().teams, ratings, startingTeam = () => '',
+    config = DEFAULT_CIRCUIT, loadTeams = loadCircuitTeams, ratings, startingTeam = () => '',
     formatId = DEVELOPMENT_FORMAT, concurrency = 8, fidelity = 'hybrid', saveEveryMs = 15000, debug = false} = {}) {
     Object.assign(this, {battle, battlePool, validate, save, replayDir, config, loadTeams, ratings, startingTeam,
       formatId, concurrency, fidelity, saveEveryMs, debug});
