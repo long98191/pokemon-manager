@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_CIRCUIT, championshipPoints, countedPoints} from '../src/circuit/config.mjs';
+import {DEFAULT_CIRCUIT, championshipPoints, countedPoints, validateCircuit} from '../src/circuit/config.mjs';
 import {generateWorld} from '../src/circuit/world.mjs';
 import {createTournament, runTournament} from '../src/circuit/tournament.mjs';
 import {seasonCalendar, createSeason, openEvent, closeEvent, runSeason, leaderboard, worldsField, seasonSummary,
@@ -15,13 +15,13 @@ const residence = new Map(world.players.map(p => [p.id, p.residence]));
 // One season played by hand, keeping every event's entrants.
 function playSeason(w, config, seed) {
   const season = createSeason(w, config, {seed});
-  const strength = playerStrengths(w);
+  const strength = playerStrengths(w, config);
   const entries = [];
   for (let ev; (ev = openEvent(season, w, config)); ) {
     assert.equal(openEvent(season, w, config), ev, 'an open event stays open until closed');
     entries.push(ev);
     const t = createTournament({id: ev.id, seed: ev.seed, players: ev.players.map(id => ({id})), format: ev.format});
-    runTournament(t, eventResolver(strength, ev));
+    runTournament(t, eventResolver(strength, ev, config));
     closeEvent(season, config, t);
   }
   return {season, entries};
@@ -189,4 +189,19 @@ test('strength rises with every attribute and decides who wins more', () => {
   for (let i = 0; i < 400; i++) if (resolve({a: 'a', b: 'b', bestOf: 3, seed: i}).winner === 'a') wins++;
   assert.ok(wins > 260, `strong player won ${wins} of 400`);
   assert.deepEqual(resolve({a: 'a', b: 'b', bestOf: 3, seed: 7}), resolve({a: 'a', b: 'b', bestOf: 3, seed: 7}));
+});
+
+test('stronger players bring better teams in quick resolve', () => {
+  const plain = playerStrengths(world), tied = playerStrengths(world, C);
+  for (const p of world.players.slice(0, 50)) assert.equal(plain.get(p.id), attributeStrength(p.battling));
+  const sd = m => { const xs = [...m.values()], mu = xs.reduce((a, b) => a + b) / xs.length; return Math.sqrt(xs.reduce((a, b) => a + (b - mu) ** 2, 0) / xs.length); };
+  // The team edge is r team-quality SDs per pool SD of skill, so the spread grows by r · teamSd.
+  const r = C.quickResolve.teamSkillCorrelation;
+  assert.ok(r > 0 && STRENGTH_MODEL.teamSd > 0);
+  assert.ok(Math.abs(sd(tied) - sd(plain) - r * STRENGTH_MODEL.teamSd) < 1e-6);
+  const [weak, strong] = [...world.players].sort((a, b) => plain.get(a.id) - plain.get(b.id)).filter((_, i, xs) => i === 0 || i === xs.length - 1);
+  assert.ok(tied.get(strong.id) - tied.get(weak.id) > plain.get(strong.id) - plain.get(weak.id));
+  const bad = structuredClone(C);
+  bad.quickResolve.teamSkillCorrelation = 1.5;
+  assert.throws(() => validateCircuit(bad), /correlation/);
 });
