@@ -20,7 +20,9 @@ import {matchLabel, droppedAfter} from './career.mjs';
 
 export const RECORD_VERSION = 1;
 // Columns of an event record's players.
-export const PLAYER_COLUMNS = Object.freeze(['id', 'place', 'w', 'l', 'd', 'team', 'dropped', 'rating']);
+// day2: whether they made Day 2 (null when the event has none); older
+// records lack it.
+export const PLAYER_COLUMNS = Object.freeze(['id', 'place', 'w', 'l', 'd', 'team', 'dropped', 'rating', 'day2']);
 
 const writeGz = (file, value) => {
   mkdirSync(join(file, '..'), {recursive: true});
@@ -35,11 +37,12 @@ const readGz = file => (existsSync(file) ? JSON.parse(gunzipSync(readFileSync(fi
 export function finalRecords(t) {
   const rec = new Map();
   if (t.ladder) {
-    for (const r of Object.values(t.ladder.rows)) rec.set(r.id, {w: r.w, l: r.l, d: r.d, dropped: null, rating: Math.round(r.rating)});
+    for (const r of Object.values(t.ladder.rows)) rec.set(r.id, {w: r.w, l: r.l, d: r.d, dropped: null, rating: Math.round(r.rating), day2: null});
     return rec;
   }
   const drops = droppedAfter(t.swiss);
-  for (const r of Object.values(t.swiss.rows)) rec.set(r.id, {w: r.w, l: r.l, d: r.d, dropped: drops.get(r.id) ?? null, rating: null});
+  const day2 = !!t.swiss.plan.day2;
+  for (const r of Object.values(t.swiss.rows)) rec.set(r.id, {w: r.w, l: r.l, d: r.d, dropped: drops.get(r.id) ?? null, rating: null, day2: day2 ? !!r.day2 : null});
   for (const m of t.bracket?.matches || []) {
     if (!m.result || m.skipped) continue;
     if (m.winner === null) { rec.get(m.a).d++; rec.get(m.b).d++; continue; }
@@ -56,7 +59,7 @@ export function eventRecord(t, ev, {team = () => null, poolSize = null, humanTea
   const rec = finalRecords(t);
   const players = tournamentPlacements(t).map(({id, place}) => {
     const r = rec.get(id);
-    return [id, place, r.w, r.l, r.d, team(id) ?? null, r.dropped, r.rating];
+    return [id, place, r.w, r.l, r.d, team(id) ?? null, r.dropped, r.rating, r.day2];
   });
   const bracket = t.bracket && {type: t.bracket.type, size: t.bracket.size, matches: t.bracket.matches.filter(m => m.a !== null && !m.skipped && m.result)
     .map(m => ({label: matchLabel(t, m), bracket: m.bracket, round: m.round, a: m.a, b: m.b, winner: m.winner, games: m.result.games ?? null}))};
@@ -67,6 +70,19 @@ export function eventRecord(t, ev, {team = () => null, poolSize = null, humanTea
 const eventFile = (dir, eventId) => join(dir, `${eventId}.field.json.gz`);
 export const writeEventRecord = (dir, record) => writeGz(eventFile(dir, record.event), record);
 export const readEventRecord = (dir, eventId) => readGz(eventFile(dir, eventId));
+
+// The event in progress as a usage record (usage.mjs): every entrant and
+// their team, who made Day 2 and who is in the top cut so far. live.day2 and
+// live.cut say whether those stages have started.
+export function liveEventRecord(t, ev, {team = () => null, poolSize = null, humanTeam = null} = {}) {
+  const swiss = t.swiss, rows = swiss?.rows || {};
+  const day2Started = !!swiss?.plan.day2 && (swiss.phase === 'day2' || !!t.bracket);
+  const cutIds = new Set((t.bracket?.seeds || []).filter(Boolean));
+  const players = ev.players.map(id => [id, null, null, null, null, team(id) ?? null, null, null,
+    swiss?.plan.day2 ? (day2Started ? !!rows[id]?.day2 : null) : null, cutIds.has(id)]);
+  return {version: RECORD_VERSION, event: ev.id, kind: ev.kind, field: ev.players.length, format: ev.format, pool: poolSize,
+    columns: [...PLAYER_COLUMNS, 'cut'], players, bracket: null, humanTeam, live: {day2: day2Started, cut: cutIds.size > 0}};
+}
 
 // Rows of an event record as objects.
 export const recordRows = record => record.players.map(row => Object.fromEntries(record.columns.map((k, i) => [k, row[i]])));

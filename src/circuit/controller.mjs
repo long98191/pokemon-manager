@@ -31,9 +31,9 @@ import {circuitEngine} from './simulate.mjs';
 import {loadCircuitTeams} from './teams.mjs';
 import {replayArchive, eventReplays} from './replays.mjs';
 import {eventFormat} from './formats.mjs';
-import {eventRecord, writeEventRecord, readEventRecord, recordRows, playerEvents, seasonArchive, writeSeasonArchive,
+import {eventRecord, liveEventRecord, writeEventRecord, readEventRecord, recordRows, playerEvents, seasonArchive, writeSeasonArchive,
   readSeasonArchive} from './archive.mjs';
-import {usageStats} from './usage.mjs';
+import {usageStats, usageStages} from './usage.mjs';
 import {leaderboard, worldsField} from './season.mjs';
 import {replayFrames} from '../battle/doubles-scene.mjs';
 import {championsDex, ChampionsTeams} from '../teams/champions-engine.mjs';
@@ -133,7 +133,7 @@ export class CircuitController {
       result: res.cancelled ? {cancelled: true, field: res.field} : {field: res.field, top: res.top.map((id, i) => ({place: i + 1, ...who(id)}))},
       payouts: payoutBands(this.config, ev.kind, res.field || 0),
       mine, matches: s.matches.filter(m => m.event === ev.id && m.year === year).map(m => ({...m, opponent: who(m.opponent)})),
-      standings: !!record, usage: !!record && record.pool != null,
+      standings: !!record, usage: !!record && record.pool != null, usageStages: record ? usageStages(record) : null,
       bracket: record?.bracket ? {...record.bracket, matches: record.bracket.matches.map(m => ({...m, a: who(m.a), b: who(m.b)}))} : null,
       games: games.map(({log, seed, ...g}) => this.describeGame(g, ev, res))};
   }
@@ -149,7 +149,34 @@ export class CircuitController {
     const {seed, ...visible} = g;
     // AI teams' titles are pool ids, so only the human's team keeps its name.
     if (visible.teams) visible.teams = visible.teams[HUMAN_ID] ? {[HUMAN_ID]: visible.teams[HUMAN_ID]} : {};
-    return {...this.describeGame(visible, ev, res), ...replayFrames(g.log, championsDex)};
+    return {...this.describeGame(visible, ev, res), ...replayFrames(g.log, championsDex), sheets: this.openSheets(eventId, year, [g.p1, g.p2])};
+  }
+
+  // The open team sheets of players at an event (species, item, ability,
+  // nature and moves, as both players see them), or null at a closed-sheet
+  // event or when the teams were not kept.
+  openSheets(eventId, year, ids) {
+    const teams = this.poolTeams();
+    let setsOf;
+    if (this.state.active?.event === eventId) {
+      const ev = this.state.season.open.find(e => e.id === eventId);
+      if (ev?.format?.sheets !== 'open') return null;
+      const {team, humanTeam} = this.teamFields(ev);
+      setsOf = id => { const i = team(id); return i === -1 ? this.teamSets(humanTeam?.text) : i != null ? teams?.[i]?.sets : null; };
+    } else {
+      const record = this.replayDir ? readEventRecord(this.seasonDir(year), eventId) : null;
+      if (record?.format?.sheets !== 'open') return null;
+      const rows = new Map(recordRows(record).map(r => [r.id, r]));
+      const samePool = record.pool == null || record.pool === teams?.length;
+      setsOf = id => { const r = rows.get(id); return r?.team === -1 ? this.teamSets(record.humanTeam?.text) : samePool && r?.team != null ? teams?.[r.team]?.sets : null; };
+    }
+    const dex = championsDex;
+    const sheet = sets => sets?.length ? sets.map(x => ({species: dex.species.get(x.species)?.name || x.species, types: dex.species.get(x.species)?.types || [],
+      item: x.item || '', ability: x.ability || '', nature: x.nature || '',
+      moves: (x.moves || []).map(m => ({name: dex.moves.get(m)?.name || m, type: dex.moves.get(m)?.type || null}))})) : null;
+    const out = {};
+    for (const id of ids) out[id] = sheet(setsOf(id));
+    return Object.values(out).some(Boolean) ? out : null;
   }
 
   describeGame(g, ev, res) {
@@ -271,15 +298,26 @@ export class CircuitController {
       rows: rows.slice(offset, offset + limit).map(row), me: at >= 0 ? row(rows[at]) : null};
   }
 
-  // Pokémon usage at a closed event (usage.mjs); scope 'all' or 'cut'.
-  usage(eventId, {scope = 'all'} = {}) {
+  // Pokémon usage at a closed event or the event in progress (usage.mjs):
+  // scope 'all', 'day2' or 'cut' (once that stage has started), megas to
+  // count only Mega Evolutions.
+  usage(eventId, {scope = 'all', megas = false} = {}) {
+    const s = this.needState();
+    const opts = {scope, megas: !!megas, teamSets: text => this.teamSets(text)};
+    if (s.active?.event === eventId) {
+      const ev = s.season.open.find(e => e.id === eventId);
+      const teams = this.poolTeams();
+      if (!ev || !teams) throw Error('Usage is not available for this event');
+      const record = liveEventRecord(s.active.tournament, ev, this.teamFields(ev));
+      return {...usageStats(record, teams, championsDex, opts), name: ev.name};
+    }
     const {year, ev} = this.closedEvent(eventId);
-    const key = `${eventId}|${scope}`;
+    const key = `${eventId}|${scope}|${!!megas}`;
     const cache = (this.cache.usage ??= new Map());
     if (!cache.has(key)) {
       const record = this.replayDir ? readEventRecord(this.seasonDir(year), ev.id) : null;
       if (!record) throw Error(`Usage at ${ev.name} was not kept`);
-      cache.set(key, {...usageStats(record, this.poolTeams() || [], championsDex, {scope, teamSets: text => this.teamSets(text)}), name: ev.name});
+      cache.set(key, {...usageStats(record, this.poolTeams() || [], championsDex, opts), name: ev.name});
     }
     return cache.get(key);
   }
@@ -542,14 +580,19 @@ export class CircuitController {
   // (archive.mjs) next to its replays.
   recordEvent(ev, t) {
     if (!this.replayDir) return;
+    writeEventRecord(this.archiveDir(), eventRecord(t, ev, this.teamFields(ev)));
+  }
+
+  // How an event's records name teams: team(id) is a pool index (-1 for the
+  // human's own team, kept as humanTeam), with the pool's size.
+  teamFields(ev) {
     const teams = this.poolTeams();
     const engine = teams ? this.engine() : null;
     const index = teams && (this.cache.teamIndex?.teams === teams ? this.cache.teamIndex.map
       : (this.cache.teamIndex = {teams, map: new Map(teams.map((x, i) => [x, i]))}).map);
     const mine = this.state.active?.event === ev.id ? this.state.active.team : null;
     const team = id => (id === HUMAN_ID && mine ? -1 : index ? index.get(engine.teamOf(ev, id)) ?? null : null);
-    writeEventRecord(this.archiveDir(), eventRecord(t, ev, {team, poolSize: teams?.length ?? null,
-      humanTeam: mine && {title: mine.name, text: mine.text}}));
+    return {team, poolSize: teams?.length ?? null, humanTeam: mine && {title: mine.name, text: mine.text}};
   }
 
   seasonOver() {

@@ -7,8 +7,8 @@ import {DEFAULT_CIRCUIT as C} from '../src/circuit/config.mjs';
 import {eventFormat} from '../src/circuit/formats.mjs';
 import {createTournament, runTournament, nextMatches, reportMatch, quickResolver} from '../src/circuit/tournament.mjs';
 import {payoutBands, cutLine, nextStageView} from '../src/circuit/career.mjs';
-import {eventRecord, finalRecords, recordRows, writeEventRecord, readEventRecord, playerEvents} from '../src/circuit/archive.mjs';
-import {usageStats} from '../src/circuit/usage.mjs';
+import {eventRecord, finalRecords, recordRows, writeEventRecord, readEventRecord, playerEvents, liveEventRecord} from '../src/circuit/archive.mjs';
+import {usageStats, usageStages} from '../src/circuit/usage.mjs';
 import {championsDex} from '../src/teams/champions-engine.mjs';
 
 const players = n => Array.from({length: n}, (_, i) => ({id: 'x' + i}));
@@ -87,6 +87,26 @@ test('event records keep every entrant\'s place, record, drop round and team', (
     assert.equal(cut.teams, 8);
     // Another pool size: teams are not known.
     assert.equal(usageStats(back, pool.slice(0, 2), championsDex).unknown, 300);
+    // Day 2: the players who made it.
+    assert.ok(ev.format.swiss.day2);
+    const madeDay2 = rows.filter(r => r.day2).length;
+    assert.ok(madeDay2 >= 8 && madeDay2 < 300);
+    assert.deepEqual(usageStages(back), {all: true, day2: true, cut: true});
+    assert.equal(usageStats(back, pool, championsDex, {scope: 'day2', teamSets: () => [{species: 'Pikachu'}]}).teams, madeDay2);
+    // Megas only: sets holding a Mega Stone, by their Mega forme.
+    const megaPool = [pool[0], pool[1], {sets: [{species: 'Charizard', item: 'Charizardite Y', ability: 'Blaze', moves: ['Heat Wave']}, {species: 'Pelipper', item: 'Focus Sash', moves: []}]}];
+    const megas = usageStats(back, megaPool, championsDex, {megas: true});
+    assert.deepEqual(megas.species.map(s => [s.name, s.count]), [['Charizard-Mega-Y', 100]]);
+    assert.equal(megas.teams, 299);
+    // The event in progress: no Day 2 or cut before they start.
+    const fresh = createTournament({id: ev.id, seed: 3, players: ev.players.map(id => ({id})), format: ev.format});
+    const early = liveEventRecord(fresh, ev, {team: id => Number(id.slice(1)) % 3, poolSize: 3});
+    assert.deepEqual(usageStages(early), {all: true, day2: false, cut: false});
+    assert.equal(usageStats(early, pool, championsDex).teams, 300);
+    const late = liveEventRecord(t, ev, {team: id => Number(id.slice(1)) % 3, poolSize: 3});
+    assert.deepEqual(usageStages(late), {all: true, day2: true, cut: true});
+    assert.equal(usageStats(late, pool, championsDex, {scope: 'day2'}).teams, madeDay2);
+    assert.equal(usageStats(late, pool, championsDex, {scope: 'cut'}).teams, 8);
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }

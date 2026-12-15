@@ -1,5 +1,12 @@
 # Changelog
 
+### Circuit UI.2 (usage and replay follow-ups)
+- Usage has a Day 2 view (players who made Day 2) next to the whole field and the top cut, and a "Megas only" filter that counts Mega Evolutions by their Mega forme (share of teams running each Mega). Event records now mark who made Day 2 (`day2` column); records written before this have no Day 2 view.
+- Usage is available while your event runs (Event tab, Usage): the whole field from the start, Day 2 and the top cut as soon as each starts (`liveEventRecord` in `src/circuit/archive.mjs`, `usageStages` in `src/circuit/usage.mjs`).
+- Replays: each board shows the commentary of the turn that led to it (the leads before turn 1, the last turn and the result at the end).
+- Replays of open-sheet events show both players' open team sheets (species, item, ability, nature, moves), and the scene fills each Pokémon's item, ability and moves from them.
+- Tests: `test/circuit-pages.test.mjs` covers Day 2 and Mega usage and live usage before and after each stage; `test/circuit-ui.test.mjs` renders live usage and the usage filters. Checked in Chromium (usage Megas, live usage, replay turns and sheets), no console errors.
+
 ### Memory.1 (battle worker memory)
 - Long reported the game using more than 6 GB. The main thread holds about 0.2 GB; the rest is the battle workers.
 - Two causes:

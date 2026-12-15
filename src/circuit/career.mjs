@@ -228,6 +228,8 @@ export function activeView(state, config = DEFAULT_CIRCUIT, byId = playerIndex(s
     complete: t.complete,
     me: me && {...me, inCut: bracket ? t.bracket.seeds.includes(HUMAN_ID) : null, eliminated: out ? out.has(HUMAN_ID) : null},
     nextStage: nextStageView(t, HUMAN_ID),
+    // Usage scopes (usage.mjs usageStages): true once that stage has started.
+    usageStages: {all: true, ...(t.swiss?.plan.day2 ? {day2: t.swiss.phase === 'day2' || !!t.bracket} : {}), ...(ev.format.cut?.size ? {cut: !!t.bracket} : {})},
     payouts: payoutBands(config, ev.kind, ev.players.length),
     pairing,
     matches: state.matches.filter(m => m.event === ev.id).map(m => ({...m, opponent: who(m.opponent)})),

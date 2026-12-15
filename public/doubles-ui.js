@@ -268,7 +268,8 @@ export function renderReplay(r, close) {
   const names = {p1: r.names?.[r.p1] || 'Player 1', p2: r.names?.[r.p2] || 'Player 2'};
   const side = s => {
     const d = f.sides[s];
-    const mons = d.mons.map((m, i) => ({...m, moves: (m.moves || []).map(name => ({name, type: r.moveTypes?.[name]})), active: d.active.includes(i)}));
+    const sheet = r.sheets?.[r[s]] || null;
+    const mons = d.mons.map((m, i) => withSheet({...m, moves: (m.moves || []).map(name => ({name, type: r.moveTypes?.[name]})), active: d.active.includes(i)}, sheet));
     const bench = mons.filter(m => !m.active && (m.seen || m.fainted));
     const unseen = mons.filter(m => !m.seen && !m.fainted).length;
     return `<div class="side ${s === 'p2' ? 'opp' : 'own'}"><div class="side-head"><strong>${E(names[s])}</strong>${r.teams?.[r[s]] ? `<span class="muted">${E(r.teams[r[s]])}</span>` : ''}${sideConditions(f.timers?.sides?.[s])}</div>
@@ -276,13 +277,38 @@ export function renderReplay(r, close) {
       <div class="bench">${bench.map(m => `<span class="bench-mon ${m.fainted ? 'fainted' : ''}">${E(m.species)}${m.fainted ? ' ✕' : m.hp != null && m.hp < 100 ? ' ' + m.hp + '%' : ''}${m.status ? ' ' + statusTag(m.status) : ''}</span>`).join('')}${unseen ? `<span class="bench-mon muted">${unseen} not shown</span>` : ''}</div></div>`;
   };
   const title = f.end ? 'End of the game' : f.turn === 0 ? 'Team preview' : `Start of turn ${f.turn}`;
-  const events = next ? r.log.slice(f.from, next.from) : r.log.slice(f.from);
+  // What led to this board: the previous frame's turn (the leads before
+  // turn 1, the last turn and the result at the end).
+  const prev = frames[replay.frame - 1];
+  const events = prev ? r.log.slice(prev.from, f.from) : [];
+  const heading = f.end ? `Turn ${prev?.turn ?? f.turn} and the result` : f.turn === 0 ? 'Team preview' : f.turn === 1 ? 'Leads' : `Turn ${f.turn - 1}`;
   const controls = `<div class="row replay-controls">${btn('⏮', 'rp:first', replay.frame === 0, 'small', 'First')}${btn('◀ Prev', 'rp:prev', replay.frame === 0, 'small')}
     ${btn(replay.playing ? 'Pause' : 'Play', 'rp:play', false, 'small primary')}${btn('Next ▶', 'rp:next', replay.frame >= frames.length - 1, 'small')}${btn('⏭', 'rp:last', replay.frame >= frames.length - 1, 'small', 'Last')}
     <input type="range" min="0" max="${frames.length - 1}" value="${replay.frame}" data-double="rp:seek" aria-label="Turn"><span class="tiny">${E(title)}</span></div>`;
   return `${controls}<div class="battle-layout section"><div><section class="card scene">${fieldBar(f.timers)}${side('p2')}${side('p1')}</section></div>
-    <aside class="battle-information"><section class="card"><div class="row between"><h2>${f.end ? 'Result' : f.turn === 0 ? 'Leads' : 'Turn ' + f.turn}</h2>${btn(replay.all ? 'This turn' : 'Whole game', 'rp:all', false, 'small')}</div>
-    ${f.end && !replay.all ? endSummary(r) : commentary(replay.all ? r.log : events, {names}, false)}</section>${close ? `<div class="section">${close}</div>` : ''}</aside></div>`;
+    <aside class="battle-information"><section class="card"><div class="row between"><h2>${replay.all ? 'Whole game' : E(heading)}</h2>${btn(replay.all ? 'This turn' : 'Whole game', 'rp:all', false, 'small')}</div>
+    ${replay.all ? commentary(r.log, {names}, false) : f.turn === 0 && !f.end ? `<p class="muted">${r.sheets ? 'Both players see each other\'s open team sheets below.' : 'The players pick their four.'} Step forward to see the leads.</p>`
+      : (f.end ? endSummary(r) : '') + commentary(events, {names}, false)}</section>${close ? `<div class="section">${close}</div>` : ''}</aside></div>
+    ${r.sheets ? `<section class="card section"><h2>Open team sheets</h2><div class="grid">${['p1', 'p2'].map(s => sheetList(names[s], r.sheets[r[s]])).join('')}</div></section>` : ''}`;
+}
+
+// A replay Pokémon with what its player's open team sheet shows filled in
+// (item, ability, all four moves), as both players see it.
+function withSheet(m, sheet) {
+  const base = name => String(name || '').replace(/-Mega(-[XY])?$/, '');
+  const entry = sheet?.find(x => x.species === m.species || base(x.species) === base(m.species));
+  if (!entry) return m;
+  const known = new Set((m.moves || []).map(x => x.name));
+  return {...m, item: m.item || entry.item, ability: m.ability || entry.ability,
+    moves: [...(m.moves || []), ...entry.moves.filter(x => !known.has(x.name))]};
+}
+
+// One player's open team sheet.
+function sheetList(name, sheet) {
+  if (!sheet) return `<div><h3>${E(name)}</h3><p class="muted">Not kept.</p></div>`;
+  return `<div><h3>${E(name)}</h3>${sheet.map(x => `<div class="sheet-mon"><div class="row between"><strong>${E(x.species)}</strong><span>${typeTags(x.types)}</span></div>
+    <small class="muted">${E([x.item && '@ ' + x.item, x.ability, x.nature && x.nature + ' nature'].filter(Boolean).join(' · '))}</small>
+    <div class="mon-moves">${x.moves.map(m => `<span style="--type:${TYPE_COLORS[m.type] || '#47637a'}">${E(m.name)}</span>`).join('')}</div></div>`).join('')}</div>`;
 }
 
 // The last frame's panel: who won and how the game ended.
