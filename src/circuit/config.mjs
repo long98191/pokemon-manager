@@ -76,7 +76,11 @@ export const DEFAULT_CIRCUIT = deepFreeze({
   // How each kind of event is played. `swiss` overrides the general rule in
   // formats.mjs; `cut.kind` is 'single' or 'double' elimination.
   eventKinds: {
-    local: {bestOf: 3, sheets: 'open', points: 'local', limit: 'local'},
+    // Locals cut to top 8, not the general top 4 (Long, 15 December): with
+    // 7 rounds a 6-1 then always makes the cut, as in Play! Pokémon events of
+    // 65-128 players. Simulated players stay in until 3 losses so that 5-2s
+    // can still make it.
+    local: {bestOf: 3, sheets: 'open', points: 'local', limit: 'local', swiss: {cut: 8, drop: {day1: 3, day2: null}}},
     regional: {bestOf: 3, sheets: 'open', points: 'regional', limit: 'premier', directInvites: 1},
     international: {bestOf: 3, sheets: 'open', points: 'international', limit: 'premier', directInvites: 4},
     // Ladder over `sessions` sessions, one game per active player each. Top

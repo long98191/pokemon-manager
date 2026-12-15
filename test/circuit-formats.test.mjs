@@ -69,6 +69,11 @@ test('the general rule matches the Swiss doc table', () => {
   const reg = eventFormat(DEFAULT_CIRCUIT, 'regional', 1000);
   assert.deepEqual([reg.bestOf, reg.swiss.rounds, reg.cut.kind, reg.cut.size, reg.cut.bestOf], [3, 9, 'single', 8, 3]);
   assert.equal(eventFormat(DEFAULT_CIRCUIT, 'local', 6).cut.size, 4);
+  // Locals cut to top 8 (Long, 15 December); players drop at 3 losses.
+  for (const [n, rounds] of [[100, 7], [60, 6]]) {
+    const local = eventFormat(DEFAULT_CIRCUIT, 'local', n);
+    assert.deepEqual([local.swiss.rounds, local.swiss.day2, local.cut.size, local.swiss.drop, local.cut.bestOf], [rounds, null, 8, {day1: 3, day2: null}, 3]);
+  }
   assert.equal(eventFormat(DEFAULT_CIRCUIT, 'japanQualifier', 640).qualify, 128);
 });
 
