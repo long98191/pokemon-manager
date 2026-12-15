@@ -1,5 +1,36 @@
 # Changelog
 
+### Team pool.1 (spread guesser and replay team pool)
+- First step of the AI team pool: real Regulation M-A team sheets from open-sheet Showdown replays, with the natures and Stat Points the sheets hide filled in by a spread guesser. Nothing uses the pool yet; the circuit still brings replica teams (`src/circuit/teams.mjs`). Long decided not to add a Team Building attribute for now (backlog).
+- `src/teams/spread-guesser.mjs`: `createSpreadGuesser({dex, mode})` and `guessTeam(sets, {seed})`.
+  - Natures: the sheet's own, else the most common nature among known sets with the same species, item, ability and moves, then the same species and moves, the same species and item, the same species, else a role default. Natures are guessed, never drawn.
+  - Stat Points: a real spread when a replica team registers the same set with the same nature, else the build model the AI uses to read opponents (`productionBuildPrior`), conditioned on the set and its teammates. `sample` (default) draws one of the model's listed spreads that spend at least 64 points (96% of replica sets spend all 66); `likely` takes the most probable. Each set draws from its own seeded stream, and sets that already carry Stat Points keep them.
+- Accuracy (`npm run benchmark:spread-guesser`): 5,688 sets of the 948 replica teams in 5 held-out folds, with any team sharing four or more sets with a test team removed from training.
+
+  | Mode | Nature on sheet | Nature right | Exact spread | Mean SP error per stat | Speed stat within 1 |
+  |---|---|---|---|---|---|
+  | sample | shown | 100% | 4.9% | 6.0 | 40.9% |
+  | likely | shown | 100% | 17.7% | 5.0 | 55.6% |
+  | sample | hidden | 39.5% | 5.5% | 6.2 | 21.3% |
+  | likely | hidden | 39.5% | 14.4% | 5.5 | 27.2% |
+
+  With replay sheets as nature evidence, as the pool builder uses them, natures are right more often: 61% on held-out M-A replay sheets that show natures (grouped by team, 5 folds), 66% when the whole set matched a known one.
+- Battle test: each of 400 random pairs of importable replica teams played twice, each team once with guessed sets against the other's real sets; Bo1, open sheets, primary AI at 12 in every attribute. A team against its own real sets would score 50% by symmetry.
+
+  | Guess | Games | Win rate vs real sets (95% CI) |
+  |---|---|---|
+  | Role spread (old fallback: 32 attack, 32 Speed or HP by base stats), real nature | 800 | 46.8% (43.5 to 50.1) |
+  | Model, likely spread, real nature | 800 | 47.5% (44.2 to 50.8) |
+  | Model, sampled spread, real nature | 800 | 49.6% (46.3 to 52.9) |
+  | Model, sampled spread, nature hidden and guessed | 800 | 49.6% (46.3 to 52.9) |
+
+  Natures and Stat Points are a small factor in this engine: missing ones do not stop real team sheets from being used.
+- `npm run build:team-pool -- --replays <ots-format.jsonl.gz>` builds the pool. Sources: Showdown tournament games and the top quarter of rated ladder games by rating (`--ladder-top`); unrated challenges are left out. Each distinct team (same species, items, abilities and moves) is kept once with how often it was seen and won. Natures shown on any sheet teach the guesser. Teams the pinned validator rejects are left out and counted.
+- Why tournament games too: Long asked for top-Elo open-sheet ladder teams, worried that ladder teams differ from tournament teams. 4,837 of the 7,295 M-A games in the replay files are Showdown tournament games, against 1,382 rated ladder games. Ladder species usage overlaps tournament usage by 84 to 86% at every M-A rating band, and top-Elo ladder play adds few teams: games rated 1500+ hold 238 distinct M-A teams. In M-C, 7,822 sheets rated 1500+ come from only 616 distinct teams, and their overlap with tournament usage falls to 68%.
+- The first pool, `data/competitive/reg-ma/team-pool.json` (one team a line): 4,723 teams from 10,345 sheets (ladder cutoff rating 1361). 4,191 were seen in tournament games, 588 in ladder games, and 1,923 more than once. 25 were rejected for moves the pinned Champions format does not allow, such as Delphox with Eruption. Natures: 26% from the sheet, 74% guessed. Stat Points: 62% borrowed from a replica set, 38% from the model. It took 184 s on a 4-core cloud container.
+- `src/teams/team-pool.mjs`: `loadTeamPool()` returns teams in the replica team shape (`{title, text, sets}`) plus games, wins, sources and each set's provenance.
+- `test/spread-guesser.test.mjs` covers borrowed spreads, legal and fully spent guesses, kept sheet data and seeds, the nature fallbacks, the pool script's parsing, and the committed pool.
+
 ### Circuit.5 (engine integration)
 - Fifth step of the competitive circuit: the matches people watch are now real battles. Every event mixes quick resolves with fully simulated best-of-1 and best-of-3 matches on the battle worker pool, and every simulated game keeps a replay. Nothing in the current career uses the circuit yet; the save and UI step connects the human player.
 - `src/circuit/simulate.mjs`:
