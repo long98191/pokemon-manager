@@ -24,7 +24,7 @@ test('circuit pages render every tab of a career', async () => {
       case '/events': return ctrl.events(n('year') || null);
       case '/my-games': return ctrl.myGames(n('year') || null);
       case '/final-standings': return ctrl.finalStandings(u.searchParams.get('event'), {offset: n('offset'), limit: n('limit') || 50});
-      case '/usage': return ctrl.usage(u.searchParams.get('event'), {scope: u.searchParams.get('scope')});
+      case '/usage': return ctrl.usage(u.searchParams.get('event'), {scope: u.searchParams.get('scope'), megas: u.searchParams.get('megas') === '1'});
       case '/player': return ctrl.player(u.searchParams.get('id'));
       case '/players': return ctrl.searchPlayers(u.searchParams.get('q'));
       default: throw Error('Unknown path ' + path);
@@ -58,6 +58,13 @@ test('circuit pages render every tab of a career', async () => {
   assert.match(html, /Drop/);
   assert.match(html, /Next stage/);
   assert.match(html, /CP payouts/);
+  // Usage of the event in progress, the top cut not open yet.
+  await circuitClick('c:live-view:usage');
+  html = await page();
+  assert.match(html, /Pokémon usage · whole field|Usage is not available/);
+  assert.match(html, /data-action="c:usage-scope:cut"[^>]*disabled/);
+  assert.doesNotMatch(html, /undefined|NaN|\[object Object\]/);
+  await circuitClick('c:live-view:event');
   await circuitClick('c:event');
   // After the event its final results stay on the Event page.
   html = await page();
@@ -72,6 +79,11 @@ test('circuit pages render every tab of a career', async () => {
   for (const view of ['standings', 'usage', 'replays', 'results']) {
     await circuitClick('c:ev-view:' + view);
     assert.doesNotMatch(await page(), /undefined|NaN|\[object Object\]/, view);
+    if (view !== 'usage') continue;
+    for (const action of ['c:usage-megas', 'c:usage-scope:cut', 'c:usage-megas', 'c:usage-scope:all']) {
+      await circuitClick(action);
+      assert.doesNotMatch(await page(), /undefined|NaN|\[object Object\]/, action);
+    }
   }
   await circuitClick('c:ev-close');
   for (const filter of ['mine', 'premier', 'all', 'games']) {

@@ -19,7 +19,9 @@ const ui = {tab: 'Home', manual: true, starting: false, form: {name: '', residen
   tournaments: {year: null, filter: 'mine', event: null},
   // The event page shown (Tournaments or Event): its view, standings page,
   // usage scope and whether every game is listed.
-  detail: {event: null, view: 'results', offset: 0, scope: 'all', games: false},
+  detail: {event: null, view: 'results', offset: 0, scope: 'all', megas: false, games: false},
+  // The event in progress: its page ('event') or usage ('usage').
+  liveView: 'event',
   // Players: the profile shown, recently viewed players and the search box.
   players: {id: null, recent: [], query: ''}};
 
@@ -229,12 +231,13 @@ function event(c, model) {
   const standing = r => a.phase === 'ladder' ? [r.standing, who(r), r.rating, record(r)] : [r.standing, who(r) + dropped(r), record(r), r.owp === undefined ? '' : (100 * r.owp).toFixed(1) + '%'];
   const pager = page ? `<div class="row">${button('Previous', 'standings:' + Math.max(0, ui.standingsOffset - 25), 'small', ui.standingsOffset === 0)}
     ${button('Next', 'standings:' + (ui.standingsOffset + 25), 'small', ui.standingsOffset + 25 >= page.total)}${me ? button('Find me', 'standings:' + Math.floor((me.standing - 1) / 25) * 25, 'small') : ''}</div>` : '';
+  const liveTabs = a.usageStages ? `<div class="row section">${button('Event', 'live-view:event', ui.liveView === 'usage' ? 'small' : 'small primary')}${button('Usage', 'live-view:usage', ui.liveView === 'usage' ? 'small primary' : 'small')}</div>` : '';
   const goal = a.nextStage ? `<div class="next-stage ${E(a.nextStage.stage)}"><span class="tiny">Next stage</span><strong>${E(a.nextStage.text)}</strong></div>` : '';
   return `${card(a.event.name, `<div class="row between"><div><div class="tiny green">${E(progressLine(a))}</div><p>${a.event.field} players · ${E(format)} · team: ${E(a.team)}</p><p><strong>${E(status)}</strong></p></div>${controls}</div>
-    ${goal}${a.wave ? `<p class="tiny">This round: ${a.wave.full} fully simulated matches (${a.wave.done} done) and ${a.wave.matches - a.wave.full} quick results.</p>` : ''}`)}
-    <div class="grid section">${card('Your matches', pairing + matches)}${card('Standings', table(cols, rows.map(r => tr(standing(r), r.id === 'p' ? 'me' : ''))) + pager)}</div>
+    ${goal}${a.wave ? `<p class="tiny">This round: ${a.wave.full} fully simulated matches (${a.wave.done} done) and ${a.wave.matches - a.wave.full} quick results.</p>` : ''}${liveTabs}`)}
+    ${ui.liveView === 'usage' && a.usageStages ? `<div class="section">${usageCard(a.event.id, a.usageStages, {live: true})}</div>` : `<div class="grid section">${card('Your matches', pairing + matches)}${card('Standings', table(cols, rows.map(r => tr(standing(r), r.id === 'p' ? 'me' : ''))) + pager)}</div>
     ${a.bracket ? `<div class="section">${bracketCard(a.bracket)}</div>` : ''}
-    <div class="section">${payoutsCard(a.event.kind, a.payouts, a.phase === 'ladder' ? null : me?.standing)}</div>`;
+    <div class="section">${payoutsCard(a.event.kind, a.payouts, a.phase === 'ladder' ? null : me?.standing)}</div>`}`;
 }
 
 // What an event pays in CP by placement; `standing` highlights the band of
@@ -300,7 +303,7 @@ function eventDetail(id, {close = true} = {}) {
     ${close ? button('All events', 'ev-close', 'small') : ''}</div><div class="spacer"></div>${tabs}`);
   let body;
   if (t.view === 'standings') body = finalStandingsCard(v);
-  else if (t.view === 'usage') body = usageCard(v);
+  else if (t.view === 'usage') body = usageCard(v.event.id, v.usage ? v.usageStages : null);
   else if (t.view === 'replays') body = replaysCard(v, id);
   else {
     const top = v.result?.top ? card('Top 8', table(['Place', 'Player'], v.result.top.map(p => tr([ord(p.place), who(p)], p.id === 'p' ? 'me' : '')))) : card('Results', '<p>Cancelled.</p>');
@@ -326,23 +329,34 @@ function finalStandingsCard(v) {
   return card('Final standings', table(cols, page.rows.map(row)) + pager);
 }
 
-function usageCard(v) {
-  if (!v.usage) return card('Usage', '<p>Usage was not kept for this event.</p>');
+// Pokémon usage at an event: the whole field, Day 2 and the top cut (each
+// once it has started), with a filter for Mega Evolutions. stages: which
+// scopes the event has; live: the event in progress.
+function usageCard(eventId, stages, {live = false} = {}) {
+  if (!stages) return card('Usage', '<p>Usage was not kept for this event.</p>');
   const t = ui.detail;
-  const u = fetched(`usage:${v.event.id}:${t.scope}`, `usage?event=${encodeURIComponent(v.event.id)}&scope=${t.scope}`);
-  const scopes = `<div class="row">${button('Whole field', 'usage-scope:all', t.scope === 'all' ? 'small primary' : 'small')}${button('Top cut', 'usage-scope:cut', t.scope === 'cut' ? 'small primary' : 'small')}</div>`;
+  const scope = stages[t.scope] ? t.scope : 'all';
+  const q = `event=${encodeURIComponent(eventId)}&scope=${scope}${t.megas ? '&megas=1' : ''}`;
+  const u = fetched(`usage:${q}`, `usage?${q}`);
+  const scopeNames = {all: 'Whole field', day2: 'Day 2', cut: 'Top cut'};
+  const scopes = `<div class="row">${Object.entries(scopeNames).filter(([k]) => k in stages).map(([k, label]) => button(label, 'usage-scope:' + k, scope === k ? 'small primary' : 'small', !stages[k])).join('')}
+    <span class="spacer-x"></span>${button('Megas only', 'usage-megas', t.megas ? 'small primary' : 'small')}</div>`;
+  const later = [stages.day2 === false ? 'Day 2' : null, stages.cut === false ? 'the top cut' : null].filter(Boolean);
   if (!u) return card('Usage', scopes + '<p>Loading…</p>');
   if (u.error) return card('Usage', scopes + `<p class="red">${E(u.error)}</p>`);
   const list = (items, n) => items.slice(0, n).map(x => `${E(x.name)} <span class="muted">${pct(x.share)}</span>`).join(', ');
+  const showCut = u.cut && scope !== 'cut';
   const rows = u.species.map((sp, i) => `<details class="usage-row"><summary><span class="muted">${i + 1}</span><span><strong>${E(sp.name)}</strong> ${sp.types.map(typeTag).join('')}</span>
-      <span>${pct(sp.share)}</span><span>${u.cut && t.scope === 'all' ? `${sp.cut} in top ${u.cut}` : ''}</span><span class="muted">${list(sp.items, 2)}</span></summary>
+      <span>${pct(sp.share)}</span><span>${showCut ? `${sp.cut} in top ${u.cut}` : ''}</span><span class="muted">${list(sp.items, 2)}</span></summary>
       <div class="usage-detail"><div><div class="tiny">Moves</div>${sp.moves.map(x => `<div>${E(x.name)} <span class="muted">${pct(x.share)}</span></div>`).join('')}</div>
       <div><div class="tiny">Items</div>${sp.items.map(x => `<div>${E(x.name)} <span class="muted">${pct(x.share)}</span></div>`).join('')}</div>
       <div><div class="tiny">Abilities</div>${sp.abilities.map(x => `<div>${E(x.name)} <span class="muted">${pct(x.share)}</span></div>`).join('')}
       <div class="tiny section">Natures</div>${sp.natures.map(x => `<div>${E(x.name)} <span class="muted">${pct(x.share)}</span></div>`).join('')}
       ${sp.averagePlace ? `<div class="tiny section">Average finish</div><div>${ord(Math.round(sp.averagePlace))} of ${u.field}</div>` : ''}</div></div></details>`).join('');
-  return card(`Pokémon usage · ${t.scope === 'cut' ? 'top ' + u.cut : 'whole field'}`, `${scopes}<p class="section">${u.teams} teams${u.unknown ? ` (${u.unknown} not known)` : ''}. Click a Pokémon for its moves, items, abilities and natures.</p>
-    <div class="usage-head"><span>#</span><span>Pokémon</span><span>Usage</span><span>${u.cut && t.scope === 'all' ? 'Top cut' : ''}</span><span>Items</span></div>${rows}`);
+  const what = {all: 'whole field', day2: 'Day 2', cut: 'top ' + u.cut}[scope] + (u.megas ? ' · Megas' : '');
+  const teamsLine = `${u.teams} teams${u.unknown ? ` (${u.unknown} not known)` : ''}${u.megas ? '; share of teams running each Mega' : ''}${live ? '; updates as the event goes on' : ''}.`;
+  return card(`Pokémon usage · ${what}`, `${scopes}${later.length ? `<p class="muted">Usage for ${later.join(' and ')} opens when ${later.length > 1 ? 'each' : 'it'} starts.</p>` : ''}<p class="section">${teamsLine} Click a Pokémon for its moves, items, abilities and natures.</p>
+    ${u.species.length ? `<div class="usage-head"><span>#</span><span>Pokémon</span><span>Usage</span><span>${showCut ? 'Top cut' : ''}</span><span>Items</span></div>${rows}` : '<p>No Pokémon to show.</p>'}`);
 }
 
 function replaysCard(v, id) {
@@ -479,7 +493,9 @@ export async function circuitClick(action) {
     case 'ev-view': ui.detail.view = rest[0]; ctx.render(true); return true;
     case 'ev-close': ui.tournaments.event = null; ctx.render(true); return true;
     case 'final': ui.detail.offset = Number(rest[0]) || 0; ctx.render(true); return true;
-    case 'usage-scope': ui.detail.scope = rest[0] === 'cut' ? 'cut' : 'all'; ctx.render(true); return true;
+    case 'usage-scope': ui.detail.scope = ['cut', 'day2'].includes(rest[0]) ? rest[0] : 'all'; ctx.render(true); return true;
+    case 'usage-megas': ui.detail.megas = !ui.detail.megas; ctx.render(true); return true;
+    case 'live-view': ui.liveView = rest[0] === 'usage' ? 'usage' : 'event'; ctx.render(true); return true;
     case 'new': {
       readForm();
       if (model.career && !confirm('Replace the current career? Its save will be overwritten.')) return true;
@@ -490,7 +506,7 @@ export async function circuitClick(action) {
         ui.history.event = null;
         ui.rankings = {region: null, offset: 0};
         ui.tournaments = {year: null, filter: 'mine', event: null};
-        ui.detail = {event: null, view: 'results', offset: 0, scope: 'all', games: false};
+        ui.detail = {event: null, view: 'results', offset: 0, scope: 'all', megas: false, games: false};
         ui.players = {id: null, recent: [], query: ''};
       }
       ctx.render(true);

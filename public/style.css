@@ -46,3 +46,6 @@ tr.highlight td{border-bottom:2px solid var(--warn)}.team-line{font-size:12px;co
 .fav-mon{display:inline-flex;gap:4px;align-items:center;padding:4px 8px;border:1px solid var(--line);border-radius:7px;background:#142029}
 #c-player-search{min-width:240px}
 @media(max-width:700px){.usage-head,.usage-row>summary{grid-template-columns:28px 1fr 56px}.usage-head span:nth-child(n+4),.usage-row>summary span:nth-child(n+4){display:none}.usage-detail{grid-template-columns:1fr;padding-left:12px}}
+.sheet-mon { padding: 8px 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); }
+.sheet-mon:last-child { border-bottom: 0; }
+.spacer-x { flex: 1; }
