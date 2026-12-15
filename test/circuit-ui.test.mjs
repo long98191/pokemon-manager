@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {loadTeamRatings} from '../src/circuit/teams.mjs';
+import {CircuitController} from '../src/circuit/controller.mjs';
+import {installCircuitUI, renderCircuit, circuitClick, TABS} from '../public/circuit-ui.js';
+
+const ratings = loadTeamRatings();
+const titles = ratings.teams.map(r => ({title: r.title, text: 'team ' + r.title}));
+
+// The circuit pages render from a real career view, and their buttons send
+// the controller's actions.
+test('circuit pages render every tab of a career', async () => {
+  const ctrl = new CircuitController({battle: async () => ({}), loadTeams: () => titles, ratings, startingTeam: () => 'team', fidelity: 'quick'});
+  let model = ctrl.view();
+  const sent = [];
+  const act = async (type, payload) => { sent.push(type); ctrl.action(type, payload); await ctrl.idle(); model = ctrl.view(); };
+  const get = async path => {
+    const u = new URL(path, 'http://x/');
+    const n = k => Number(u.searchParams.get(k)) || 0;
+    switch (u.pathname) {
+      case '/leaderboard': return ctrl.leaderboard(u.searchParams.get('region'), {offset: n('offset'), limit: n('limit') || 50});
+      case '/standings': return ctrl.standings({offset: n('offset'), limit: n('limit') || 50});
+      case '/event': return ctrl.event(u.searchParams.get('id'));
+      default: throw Error('Unknown path ' + path);
+    }
+  };
+  installCircuitUI({model: () => model, act, get, render: () => {}, battleView: () => '<battle>', team: () => '<team builder>', replayLog: () => '<log>'});
+  const settle = () => new Promise(r => setTimeout(r, 0));
+  const page = async () => { renderCircuit(model, ''); await settle(); return renderCircuit(model, ''); };
+
+  assert.match(await page(), /Enter the circuit/);
+  await act('new', {name: 'Long', residence: 'NA', seed: 4});
+  for (const tab of TABS) {
+    await circuitClick('c:nav:' + tab);
+    const html = await page();
+    assert.match(html, new RegExp(`<h1>${tab}</h1>`));
+    assert.doesNotMatch(html, /undefined|NaN|\[object Object\]/, tab);
+  }
+  // Register from the calendar and play the event.
+  await circuitClick('c:nav:Calendar');
+  assert.match(await page(), /data-action="c:enter:2027-NA-local-1:1"/);
+  await circuitClick('c:enter:2027-NA-local-1:1');
+  assert.match(await page(), /Registered/);
+  await circuitClick('c:advance');
+  await circuitClick('c:nav:Event');
+  let html = await page();
+  assert.match(html, /North America Local 1/);
+  assert.match(html, /Play round/);
+  await circuitClick('c:round');
+  html = await page();
+  assert.match(html, /Your matches/);
+  assert.match(html, /Drop/);
+  await circuitClick('c:event');
+  await circuitClick('c:nav:History');
+  await circuitClick('c:games:2027-NA-local-1');
+  html = await page();
+  assert.match(html, /North America Local 1/);
+  assert.match(html, /you finished/);
+  await circuitClick('c:nav:Rankings');
+  html = await page();
+  assert.match(html, /players with CP/);
+  assert.doesNotMatch(html, /undefined|NaN/);
+  await circuitClick('c:nav:Home');
+  html = await page();
+  assert.match(html, /Your season/);
+  assert.match(html, /North America Local 1/);
+  assert.deepEqual(sent, ['new', 'register', 'advance', 'round', 'event']);
+});
