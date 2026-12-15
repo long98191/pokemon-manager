@@ -15,11 +15,17 @@
 // The world is plain data for saves and is generated the same way from the
 // same seed and config. Residence sets the region (the Japan lock checks it);
 // nationality sets only the name.
+//
+// The human joins the world as one more player (addHuman, id HUMAN_ID) with
+// `human: true`. Generation and turnover never draw anything for them, so the
+// generated players are the same with or without a human.
 import {readFileSync} from 'node:fs';
 import {rng, hash} from '../util.mjs';
 import {BATTLER_PROFILE_VERSION, BATTLING_ATTRIBUTES, PERSONALITY_ATTRIBUTES} from '../ai/battler-profile.mjs';
 
 export const WORLD_VERSION = 1;
+// The human player's id, as in the Kanto career.
+export const HUMAN_ID = 'p';
 export const NAMES = deepFreeze(JSON.parse(readFileSync(new URL('../../data/circuit/names.json', import.meta.url), 'utf8')));
 
 const round = (x, places) => Math.round(x * 10 ** places) / 10 ** places;
@@ -142,6 +148,32 @@ export function generateWorld(config, {seed, year = 2027} = {}) {
   return world;
 }
 
+// Adds the human to the world, in place, and returns their player. They live
+// in `residence` (a region code), which decides their home events, leaderboard
+// and the Japan lock, exactly as for everyone else; nationality (a code from
+// the name tables, by default the region's most common) shows as their flag.
+// Until the human has battling attributes of their own, the AI that plays
+// their unattended matches has every battling attribute at `standIn` and every
+// personality attribute at 10.
+export function addHuman(world, config, {name, residence, nationality, standIn = 12} = {}) {
+  if (world.players.some(p => p.id === HUMAN_ID)) throw Error('The world already has a human player');
+  const region = config.regions[residence];
+  if (!region) throw Error('Unknown residence: ' + residence);
+  nationality ??= Object.entries(region.nationalities).sort((a, b) => b[1] - a[1])[0][0];
+  if (!NAMES.nationalities[nationality]) throw Error('Unknown nationality: ' + nationality);
+  const given = String(name ?? '').trim().replace(/\s+/g, ' ').slice(0, 32);
+  if (!given) throw Error('The human player needs a name');
+  if (!(Number.isInteger(standIn) && standIn >= 1 && standIn <= 20)) throw Error('Stand-in rating must be a whole number from 1 to 20');
+  const player = {id: HUMAN_ID, human: true, given, family: '', nationality, residence, joined: world.year,
+    talent: 0, aptitude: BATTLING_ATTRIBUTES.map(() => 0),
+    battling: Object.fromEntries(BATTLING_ATTRIBUTES.map(k => [k, standIn])),
+    personality: Object.fromEntries(PERSONALITY_ATTRIBUTES.map(k => [k, 10])), tier: 'human'};
+  world.players.push(player);
+  return player;
+}
+
+export const humanPlayers = world => world.players.filter(p => p.human);
+
 // Between seasons, in place: some players retire, everyone's skill drifts a
 // little, some players change tier, and newcomers refill each region's pool.
 // Returns the ids that retired and joined. world.year moves on by one.
@@ -151,6 +183,8 @@ export function advanceWorld(world, config) {
   const carry = (x, rho) => rho * x + Math.sqrt(1 - rho * rho) * normal(r);
   const stay = [], retired = [];
   for (const p of world.players) {
+    // The human never retires, drifts or changes tier, and draws nothing.
+    if (p.human) { stay.push(p); continue; }
     if (r() < turnover.retire) {
       retired.push(p.id);
       world.retired.push({id: p.id, given: p.given, family: p.family, nationality: p.nationality,
@@ -164,10 +198,11 @@ export function advanceWorld(world, config) {
   }
   world.players = stay;
   world.year++;
-  const taken = new Set(stay.map(nameKey));
+  const generated = stay.filter(p => !p.human);
+  const taken = new Set(generated.map(nameKey));
   const joined = [];
   for (const [code, region] of Object.entries(config.regions)) {
-    const residents = stay.filter(p => p.residence === code);
+    const residents = generated.filter(p => p.residence === code);
     const pct = percentiles(residents);
     residents.forEach((p, i) => { if (r() < turnover.tierChange) p.tier = drawTier(tiers, pct[i], r()); });
     const rn = rng(hash(world.seed, 'joined', world.year, code));
@@ -198,17 +233,19 @@ export function battlerProfile(player) {
 export function displayName(player, {familyFirst = false} = {}) {
   const langs = Object.keys(NAMES.nationalities[player.nationality]?.languages || {});
   const first = familyFirst && langs.length > 0 && langs.every(l => NAMES.languages[l].familyFirst);
-  return first ? `${player.family} ${player.given}` : `${player.given} ${player.family}`;
+  return (first ? [player.family, player.given] : [player.given, player.family]).filter(Boolean).join(' ');
 }
 
 // The flag emoji for a nationality code.
 export const flag = code => String.fromCodePoint(...[...code.toUpperCase()].map(c => 0x1F1E6 + c.charCodeAt(0) - 65));
 
-// Counts and attribute quantiles per region and for the whole pool. `abroad`
-// counts residents whose nationality is not one of their region's own.
+// Counts and attribute quantiles per region and for the whole generated pool
+// (the human left out). `abroad` counts residents whose nationality is not one
+// of their region's own.
 export function worldSummary(world, config) {
-  const groups = {all: world.players};
-  for (const p of world.players) (groups[p.residence] ??= []).push(p);
+  const generated = world.players.filter(p => !p.human);
+  const groups = {all: generated};
+  for (const p of generated) (groups[p.residence] ??= []).push(p);
   const out = {};
   for (const [name, players] of Object.entries(groups)) {
     const values = players.flatMap(p => BATTLING_ATTRIBUTES.map(k => p.battling[k])).sort((a, b) => a - b);

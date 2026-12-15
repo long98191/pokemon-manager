@@ -26,6 +26,13 @@
 // whatever order they finish in (playSeason uses this to keep the battle
 // workers busy with several top cuts at once).
 //
+// The human (world players with `human: true`) picks their own events:
+// register(season, world, config, id, eventId) before the event opens, under
+// the same rules as everyone else (entryStatus says which events are open to
+// them and why not). They enter the Japan Championships and Worlds by
+// qualifying, unless they decline. Nothing is drawn for them, so the other
+// players' entries are the same whatever the human does.
+//
 // Rules (design doc, "Circuit by region" and "Worlds"):
 // - Attendance comes from the player's tier (config.players.tiers). Locals
 //   are home only; Regionals and Internationals take foreign players up to
@@ -43,7 +50,7 @@ import {ladderQualifiers} from './ladder.mjs';
 import {createTournament, runTournament, tournamentPlacements} from './tournament.mjs';
 import {attributeStrength, strengthResolver, teamQuality, STRENGTH_MODEL} from './strength.mjs';
 
-export const SEASON_VERSION = 2;
+export const SEASON_VERSION = 3;
 // An event with fewer entrants than this is cancelled.
 export const MIN_FIELD = 4;
 const PREMIER = new Set(['regional', 'international']);
@@ -113,6 +120,9 @@ export function createSeason(world, config, {seed} = {}) {
     lastWeek: {}, travel: {}, attended: {}, finishes: {},
     // Direct invites: player -> {event: calendar index, place}.
     invites: {},
+    // The human's registrations: player -> {event id: true}. For the Japan
+    // Championships and Worlds, false means they decline the place.
+    entries: {},
     japan: {qualifiers: null, worlds: null},
     results: [], worlds: null, complete: false};
 }
@@ -130,7 +140,8 @@ export function openEvent(season, world, config, {ahead = false} = {}) {
   while (season.next < season.calendar.length) {
     const ev = season.calendar[season.next];
     if (FROM_RESULTS.has(ev.kind) && season.open.length) return null;
-    const players = ev.kind === 'worlds' ? openWorlds(season, world, config) : entrants(season, world, config, ev);
+    let players = ev.kind === 'worlds' ? openWorlds(season, world, config) : entrants(season, world, config, ev);
+    if (FROM_RESULTS.has(ev.kind)) players = players.filter(id => season.entries[id]?.[ev.id] !== false);
     // Registration order is the last Swiss tiebreak, so it is drawn at random
     // (Japan Championships players keep their qualifier ranking).
     if (ev.kind !== 'japanChampionship') shuffle(players, rng(hash(season.seed, 'order', ev.id)));
@@ -161,6 +172,11 @@ function entrants(season, world, config, ev) {
   const r = rng(hash(season.seed, 'entry', ev.id));
   const out = [];
   for (const p of world.players) {
+    // The human enters what they registered for, if the rules still allow it.
+    if (p.human) {
+      if (season.entries[p.id]?.[ev.id] === true && !entryBlock(season, config, p, ev)) out.push(p.id);
+      continue;
+    }
     const home = p.residence === ev.region;
     if (!home && (host.regionLocked || ev.kind === 'local' || ev.kind === 'japanQualifier')) continue;
     const a = config.players.tiers[p.tier].attendance;
@@ -174,6 +190,92 @@ function entrants(season, world, config, ev) {
     out.push(p.id);
   }
   return out;
+}
+
+// Why player p may not enter calendar event ev, or null if they may: the
+// region lock, home-only events (Locals, the Japan qualifier), a weekend
+// already taken (one event a weekend; online events take none) and the travel
+// cap. With `planned`, the player's registrations for events not yet open
+// count too, so registering never promises more than the rules allow later.
+function entryBlock(season, config, p, ev, {planned = false} = {}) {
+  const host = config.regions[ev.region];
+  const home = p.residence === ev.region;
+  if (!home && host.regionLocked) return 'region-locked';
+  if (!home && (ev.kind === 'local' || ev.kind === 'japanQualifier')) return 'home-only';
+  const mine = planned ? registeredAhead(season, p.id).filter(e => e.id !== ev.id) : [];
+  if (!ev.online && (season.lastWeek[p.id] === ev.week || mine.some(e => !e.online && e.week === ev.week))) return 'weekend';
+  if (PREMIER.has(ev.kind) && !home) {
+    const travel = (season.travel[p.id] || 0) + mine.filter(e => PREMIER.has(e.kind) && e.region !== p.residence).length;
+    if (travel >= config.travelCap) return 'travel-cap';
+  }
+  return null;
+}
+
+// Calendar events not yet open that player id has registered for.
+function registeredAhead(season, id) {
+  const mine = season.entries[id] || {};
+  return season.calendar.filter(e => e.index >= season.next && mine[e.id] === true && !FROM_RESULTS.has(e.kind));
+}
+
+// Whether player id (the human) can register for calendar event ev:
+// {state, registered, reason}. state is 'open' (they may register or
+// withdraw), 'blocked' (reason: 'region-locked', 'home-only', 'weekend' or
+// 'travel-cap'), 'qualification' (Japan Championships and Worlds: entered by
+// qualifying; registered false means they declined) or 'closed' (the event
+// has opened or is over; registered says whether they asked to enter).
+export function entryStatus(season, world, config, id, ev) {
+  const p = world.players.find(x => x.id === id);
+  if (!p) throw Error('Unknown player: ' + id);
+  const mine = season.entries[id]?.[ev.id];
+  if (FROM_RESULTS.has(ev.kind)) {
+    // Only a region-locked region's residents can qualify for its championship.
+    const host = ev.region && config.regions[ev.region];
+    if (host && host.regionLocked && p.residence !== ev.region) return {state: 'blocked', registered: false, reason: 'region-locked'};
+    return {state: ev.index < season.next ? 'closed' : 'qualification', registered: mine !== false, reason: null};
+  }
+  if (ev.index < season.next) return {state: 'closed', registered: mine === true, reason: null};
+  const reason = entryBlock(season, config, p, ev, {planned: true});
+  return {state: reason && mine !== true ? 'blocked' : 'open', registered: mine === true, reason};
+}
+
+// Registers player id (the human) for an event that has not opened, or
+// withdraws them (enter false). For the Japan Championships and Worlds, enter
+// false declines a place they qualify for and enter true takes it back.
+export function register(season, world, config, id, eventId, enter = true) {
+  const ev = season.calendar.find(e => e.id === eventId);
+  if (!ev) throw Error('Unknown event: ' + eventId);
+  const p = world.players.find(x => x.id === id);
+  if (!p?.human) throw Error('Only the human player registers for events');
+  const status = entryStatus(season, world, config, id, ev);
+  if (status.state === 'closed') throw Error(`${ev.name} has already started`);
+  const mine = (season.entries[id] ??= {});
+  if (status.state === 'qualification') {
+    if (enter) delete mine[ev.id]; else mine[ev.id] = false;
+    return entryStatus(season, world, config, id, ev);
+  }
+  if (!enter) { delete mine[ev.id]; return entryStatus(season, world, config, id, ev); }
+  if (status.reason) throw Error(`Cannot enter ${ev.name}: ${BLOCK_REASONS[status.reason]}`);
+  mine[ev.id] = true;
+  return entryStatus(season, world, config, id, ev);
+}
+
+export const BLOCK_REASONS = Object.freeze({
+  'region-locked': 'the region\'s events are for its residents only',
+  'home-only': 'this event is for residents of the region only',
+  'weekend': 'you already have an event that weekend',
+  'travel-cap': 'you have reached the cap on Regionals and Internationals outside your region',
+});
+
+// Whether the human will enter calendar event ev when it opens, as far as is
+// known before it opens: registered (and still allowed), or qualified for the
+// Japan Championships or Worlds (not declined). Qualification for those is
+// known only once every earlier event has closed.
+export function humanEnters(season, world, config, id, ev) {
+  const p = world.players.find(x => x.id === id);
+  const mine = season.entries[id]?.[ev.id];
+  if (ev.kind === 'japanChampionship') return mine !== false && (season.japan.qualifiers || []).includes(id);
+  if (ev.kind === 'worlds') return mine !== false && worldsField(season, world, config).some(e => e.id === id);
+  return mine === true && !entryBlock(season, config, p, ev);
 }
 
 // Records a finished event (the tournament made from an open event), in
@@ -263,14 +365,16 @@ function shuffle(xs, r) {
 // config's team skill correlation r, a player whose attribute strength is z
 // standard deviations above the pool's mean brings teams r·z team-quality SDs
 // better on average (none without a config).
+// The human brings their own team, so their edge is 0 and they are left out of
+// the pool's mean and spread.
 export function teamEdges(world, config) {
-  const skill = new Map(world.players.map(p => [p.id, attributeStrength(p.battling)]));
+  const skill = new Map(world.players.filter(p => !p.human).map(p => [p.id, attributeStrength(p.battling)]));
   const r = teamSkillCorrelation(config);
   if (!r || !STRENGTH_MODEL.teamSd || !skill.size) return new Map(world.players.map(p => [p.id, 0]));
   const xs = [...skill.values()];
   const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
   const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length) || 1;
-  return new Map([...skill].map(([id, s]) => [id, r * STRENGTH_MODEL.teamSd * (s - mean) / sd]));
+  return new Map(world.players.map(p => [p.id, p.human ? 0 : r * STRENGTH_MODEL.teamSd * (skill.get(p.id) - mean) / sd]));
 }
 
 // Elo strength of every player, for quick resolve: their battling attributes
