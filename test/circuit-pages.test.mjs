@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DEFAULT_CIRCUIT as C} from '../src/circuit/config.mjs';
+import {eventFormat} from '../src/circuit/formats.mjs';
+import {createTournament, runTournament, nextMatches, reportMatch, quickResolver} from '../src/circuit/tournament.mjs';
+import {payoutBands, cutLine, nextStageView} from '../src/circuit/career.mjs';
+import {eventRecord, finalRecords, recordRows, writeEventRecord, readEventRecord, playerEvents} from '../src/circuit/archive.mjs';
+import {usageStats} from '../src/circuit/usage.mjs';
+import {championsDex} from '../src/teams/champions-engine.mjs';
+
+const players = n => Array.from({length: n}, (_, i) => ({id: 'x' + i}));
+const strength = id => -Number(id.slice(1));
+
+test('CP payouts follow the event\'s table and kickers at its field size', () => {
+  const big = payoutBands(C, 'regional', 1000);
+  assert.deepEqual(big.slice(0, 4), [{from: 1, to: 1, cp: 350}, {from: 2, to: 2, cp: 325}, {from: 3, to: 4, cp: 300}, {from: 5, to: 8, cp: 280}]);
+  assert.deepEqual(big.at(-1), {from: 129, to: 256, cp: 60});
+  // At 100 players the 33rd-64th band (kicker 129) pays nothing.
+  assert.deepEqual(payoutBands(C, 'regional', 100).at(-1), {from: 17, to: 32, cp: 160});
+  assert.deepEqual(payoutBands(C, 'local', 40).map(b => [b.from, b.to, b.cp]), [[1, 1, 30], [2, 2, 16], [3, 4, 12], [5, 8, 8]]);
+  assert.deepEqual(payoutBands(C, 'worlds', 300), []);
+});
+
+test('the cut line counts players finishing on each record at even odds', () => {
+  // 256 players, 8 rounds, top 8: 8-0 is safe and 7-1 on the bubble.
+  const t = createTournament({id: 't', seed: 1, players: players(256), format: eventFormat(C, 'regional', 256)});
+  assert.equal(t.swiss.plan.rounds, 8);
+  assert.deepEqual(cutLine(t.swiss, 8), {safe: 8, bubble: 7, rounds: 8});
+  const v = nextStageView(t, 'x0');
+  assert.equal(v.stage, 'cut');
+  assert.match(v.text, /Top 8 cut: likely 8–0 or better, 7–1 on tiebreakers/);
+});
+
+test('next stage: Day 2 wins, then out of reach, then the bracket', () => {
+  const t = createTournament({id: 't', seed: 2, players: players(600), format: eventFormat(C, 'regional', 600), keep: ['x599']});
+  assert.match(nextStageView(t, 'x599').text, /Day 2 needs 7 wins \(7–2 or better\): win 7 of your last 9 rounds \(you can afford 2 more losses\)/);
+  const resolve = quickResolver(strength);
+  // The weakest player loses three times and is out of Day 2.
+  for (let i = 0; i < 3; i++) for (const m of nextMatches(t)) reportMatch(t, m.id, resolve(m));
+  assert.equal(t.swiss.rows.x599.l, 3);
+  assert.match(nextStageView(t, 'x599').text, /Day 2 is out of reach/);
+  runTournament(t, resolve);
+  assert.equal(nextStageView(t, 'x599').text, 'You did not make the top 8 cut.');
+  assert.equal(nextStageView(t, t.bracket.champion).text, 'You won the event!');
+  const runnerUp = t.bracket.matches.at(-1).loser;
+  assert.equal(nextStageView(t, runnerUp).text, 'You are out of the top cut.');
+});
+
+test('event records keep every entrant\'s place, record, drop round and team', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'records-'));
+  try {
+    const ev = {id: '2027-NA-regional-1', kind: 'regional', players: players(300).map(p => p.id)};
+    ev.format = eventFormat(C, ev.kind, ev.players.length);
+    const t = createTournament({id: ev.id, seed: 3, players: ev.players.map(id => ({id})), format: ev.format});
+    runTournament(t, quickResolver(strength));
+    const rec = finalRecords(t);
+    // Every match counted once for each side.
+    const all = [...rec.values()];
+    assert.equal(all.reduce((s, r) => s + r.w, 0) - t.swiss.log.filter(([, , b]) => b === null).length, all.reduce((s, r) => s + r.l, 0));
+    const record = eventRecord(t, ev, {team: id => (id === 'x1' ? -1 : Number(id.slice(1)) % 3), poolSize: 3, humanTeam: {title: 'Mine', text: 'Pikachu'}});
+    writeEventRecord(dir, record);
+    const back = readEventRecord(dir, ev.id);
+    const rows = recordRows(back);
+    assert.equal(rows.length, 300);
+    assert.deepEqual(rows.map(r => r.place), Array.from({length: 300}, (_, i) => i + 1));
+    assert.equal(rows[0].id, t.bracket.champion);
+    assert.equal(rows[0].w, rec.get(rows[0].id).w);
+    const dropped = rows.filter(r => r.dropped != null);
+    assert.ok(dropped.length > 100);
+    assert.ok(dropped.every(r => r.l >= 3 && r.dropped >= 3));
+    assert.equal(back.bracket.matches.length, 7);
+    const index = playerEvents(dir);
+    assert.deepEqual(index.get('x1')[0], {event: ev.id, kind: 'regional', field: 300, place: rows.find(r => r.id === 'x1').place,
+      w: rec.get('x1').w, l: rec.get('x1').l, d: 0, team: -1, pool: 3, teamTitle: 'Mine', teamText: 'Pikachu'});
+    // Usage over the three pool teams and the human's own.
+    const pool = [[['Incineroar', 'Fake Out'], ['Rillaboom', 'Fake Out']], [['Incineroar', 'Knock Off']], [['Pelipper', 'Hurricane']]]
+      .map(sets => ({sets: sets.map(([species, move]) => ({species, item: 'Sitrus Berry', ability: 'X', nature: 'Adamant', moves: [move]}))}));
+    const u = usageStats(back, pool, championsDex, {teamSets: () => [{species: 'Pikachu', moves: ['Thunderbolt']}]});
+    assert.equal(u.teams, 300);
+    assert.deepEqual(u.species.map(s => [s.name, s.count]), [['Incineroar', 199], ['Pelipper', 100], ['Rillaboom', 100], ['Pikachu', 1]]);
+    assert.equal(u.species[0].moves[0].name, 'Fake Out');
+    assert.deepEqual(u.species[0].types, ['Fire', 'Dark']);
+    const cut = usageStats(back, pool, championsDex, {scope: 'cut'});
+    assert.equal(cut.teams, 8);
+    // Another pool size: teams are not known.
+    assert.equal(usageStats(back, pool.slice(0, 2), championsDex).unknown, 300);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});

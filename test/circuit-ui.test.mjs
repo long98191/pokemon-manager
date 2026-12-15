@@ -21,6 +21,12 @@ test('circuit pages render every tab of a career', async () => {
       case '/leaderboard': return ctrl.leaderboard(u.searchParams.get('region'), {offset: n('offset'), limit: n('limit') || 50});
       case '/standings': return ctrl.standings({offset: n('offset'), limit: n('limit') || 50});
       case '/event': return ctrl.event(u.searchParams.get('id'));
+      case '/events': return ctrl.events(n('year') || null);
+      case '/my-games': return ctrl.myGames(n('year') || null);
+      case '/final-standings': return ctrl.finalStandings(u.searchParams.get('event'), {offset: n('offset'), limit: n('limit') || 50});
+      case '/usage': return ctrl.usage(u.searchParams.get('event'), {scope: u.searchParams.get('scope')});
+      case '/player': return ctrl.player(u.searchParams.get('id'));
+      case '/players': return ctrl.searchPlayers(u.searchParams.get('q'));
       default: throw Error('Unknown path ' + path);
     }
   };
@@ -50,12 +56,37 @@ test('circuit pages render every tab of a career', async () => {
   html = await page();
   assert.match(html, /Your matches/);
   assert.match(html, /Drop/);
+  assert.match(html, /Next stage/);
+  assert.match(html, /CP payouts/);
   await circuitClick('c:event');
+  // After the event its final results stay on the Event page.
+  html = await page();
+  assert.match(html, /Your last event/);
+  assert.match(html, /North America Local 1/);
   await circuitClick('c:nav:History');
   await circuitClick('c:games:2027-NA-local-1');
   html = await page();
+  assert.match(html, /<h1>Tournaments<\/h1>/);
   assert.match(html, /North America Local 1/);
-  assert.match(html, /you finished/);
+  assert.match(html, /You finished/);
+  for (const view of ['standings', 'usage', 'replays', 'results']) {
+    await circuitClick('c:ev-view:' + view);
+    assert.doesNotMatch(await page(), /undefined|NaN|\[object Object\]/, view);
+  }
+  await circuitClick('c:ev-close');
+  for (const filter of ['mine', 'premier', 'all', 'games']) {
+    await circuitClick('c:tour-filter:' + filter);
+    assert.doesNotMatch(await page(), /undefined|NaN|\[object Object\]/, filter);
+  }
+  // Names link to profiles.
+  const winner = /data-action="c:player:([^"]+)"/.exec(html)?.[1];
+  assert.ok(winner);
+  await circuitClick('c:player:' + winner);
+  html = await page();
+  assert.match(html, /<h1>Players<\/h1>/);
+  assert.match(html, /Battling attributes/);
+  assert.match(html, /CP by season/);
+  assert.doesNotMatch(html, /undefined|NaN|\[object Object\]/);
   await circuitClick('c:nav:Rankings');
   html = await page();
   assert.match(html, /players with CP/);

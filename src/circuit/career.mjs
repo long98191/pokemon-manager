@@ -203,7 +203,8 @@ export function activeView(state, config = DEFAULT_CIRCUIT, byId = playerIndex(s
   if (t.ladder) {
     rows = ladderStandings(t.ladder).map(r => ({id: r.id, rating: Math.round(r.rating), w: r.w, l: r.l, d: r.d, games: r.games}));
   } else {
-    rows = swissStandings(t.swiss).map(r => ({id: r.id, w: r.w, l: r.l, d: r.d, mp: r.mp, owp: r.owp, dropped: r.dropped, day2: r.day2}));
+    const drops = droppedAfter(t.swiss);
+    rows = swissStandings(t.swiss).map(r => ({id: r.id, w: r.w, l: r.l, d: r.d, mp: r.mp, owp: r.owp, dropped: drops.has(r.id), droppedAfter: drops.get(r.id) ?? null, day2: r.day2}));
   }
   const at = rows.findIndex(r => r.id === HUMAN_ID);
   if (at >= 0) me = {standing: at + 1, ...rows[at]};
@@ -226,6 +227,8 @@ export function activeView(state, config = DEFAULT_CIRCUIT, byId = playerIndex(s
     wave: a.wave ? {n: a.wave.n, matches: a.wave.ids.length, full: a.wave.full.length, done: Object.keys(a.results).length} : null,
     complete: t.complete,
     me: me && {...me, inCut: bracket ? t.bracket.seeds.includes(HUMAN_ID) : null, eliminated: out ? out.has(HUMAN_ID) : null},
+    nextStage: nextStageView(t, HUMAN_ID),
+    payouts: payoutBands(config, ev.kind, ev.players.length),
     pairing,
     matches: state.matches.filter(m => m.event === ev.id).map(m => ({...m, opponent: who(m.opponent)})),
     standings: rows.slice(0, 8).map((r, i) => ({standing: i + 1, ...who(r.id), ...r})),
@@ -246,6 +249,134 @@ function bracketView(t, who) {
     matches: t.bracket.matches.filter(m => m.a !== null && !m.skipped).map(m => ({id: m.id, label: matchLabel(t, m),
       bracket: m.bracket, round: m.round, index: m.index, bestOf: m.bestOf, a: who(m.a), b: who(m.b),
       winner: m.result ? m.winner : null, games: m.result?.games ?? null}))};
+}
+
+// The last Swiss round each dropped player played: they dropped after it.
+// A player whose drop came after the last round of their day (Day 1, or Day
+// 2 for those who made it) missed nothing and is left out.
+export function droppedAfter(swiss) {
+  const last = new Map();
+  for (const [round, a, b] of swiss.log) {
+    last.set(a, round);
+    if (b) last.set(b, round);
+  }
+  const plan = swiss.plan;
+  const end = r => plan.rounds + (r.day2 && plan.day2 ? plan.day2.rounds : 0);
+  return new Map(Object.values(swiss.rows).filter(r => r.dropped && (last.get(r.id) ?? 0) < end(r)).map(r => [r.id, last.get(r.id) ?? 0]));
+}
+
+// The CP an event pays by placement at its field size: [{from, to, cp}],
+// best first; empty for events without CP.
+export function payoutBands(config, kind, field) {
+  const points = config.eventKinds[kind]?.points;
+  const table = points ? config.championshipPoints[points] : null;
+  const out = [];
+  let from = 1;
+  for (const b of table || []) {
+    if (from > field) break;
+    const to = Math.min(b.to, field);
+    if (field >= b.kicker && b.points > 0) out.push({from, to, cp: b.points});
+    from = b.to + 1;
+  }
+  return out;
+}
+
+// P(X >= k) for X ~ Binomial(n, 1/2), for k = 0..n.
+function binomialTail(n) {
+  const pmf = [1];
+  for (let i = 0; i < n; i++) {
+    const next = new Array(pmf.length + 1).fill(0);
+    pmf.forEach((p, j) => { next[j] += p / 2; next[j + 1] += p / 2; });
+    pmf.splice(0, pmf.length, ...next);
+  }
+  const tail = new Array(n + 2).fill(0);
+  for (let k = n; k >= 0; k--) tail[k] = tail[k + 1] + pmf[k];
+  return tail;
+}
+
+// The wins a Swiss top cut is likely to need, from the standings as they are:
+// each player still in plays out their rounds at even odds. {safe, bubble}:
+// players with `safe` wins should make it; those with `bubble` (one fewer)
+// are on the bubble and need tiebreakers.
+export function cutLine(swiss, cut) {
+  const plan = swiss.plan;
+  const total = plan.rounds + (swiss.phase === 'day2' ? plan.day2.rounds : 0);
+  const tails = new Map();
+  const counts = [];
+  for (const r of Object.values(swiss.rows)) {
+    const playing = !r.dropped && (swiss.phase === 'day1' || r.day2);
+    if (swiss.phase === 'day2' && !r.day2) continue;
+    const left = playing ? Math.max(0, total - (r.w + r.l + r.d)) : 0;
+    if (!tails.has(left)) tails.set(left, binomialTail(left));
+    const tail = tails.get(left);
+    for (let k = 0; k <= left; k++) counts[r.w + k] = (counts[r.w + k] || 0) + tail[k] - tail[k + 1];
+  }
+  // Expected number of players with at least k wins.
+  let atLeast = 0, line = 0;
+  for (let k = counts.length - 1; k >= 0; k--) {
+    atLeast += counts[k] || 0;
+    if (atLeast >= cut) { line = k; break; }
+  }
+  return {safe: line + 1, bubble: line, rounds: total};
+}
+
+// What the human needs to reach the next stage of their event: Day 2, the
+// top cut, the title, or a qualifying place on the Japan ladder. text says it
+// in a line; the other fields give the numbers.
+export function nextStageView(t, id) {
+  if (t.ladder) {
+    const rows = ladderStandings(t.ladder);
+    const at = rows.findIndex(r => r.id === id);
+    const q = t.format.qualify;
+    const line = rows[Math.min(q, rows.length) - 1];
+    const left = t.ladder.sessions - t.ladder.session;
+    const rank = at + 1;
+    return {stage: 'qualify', target: `Top ${q}`, rank, line: line ? Math.round(line.rating) : null, left,
+      text: `Top ${q} qualify for the Japan Championships. You are #${rank}` + (line ? `; #${q} has a rating of ${Math.round(line.rating)}` : '')
+        + `. ${left} session${left === 1 ? '' : 's'} left.`};
+  }
+  if (t.phase === 'cut' || t.complete) {
+    const b = t.bracket;
+    if (!b) return null;
+    const size = b.size;
+    if (!b.seeds.includes(id)) return {stage: 'out', text: `You did not make the top ${size} cut.`};
+    const lost = b.matches.filter(m => m.result && m.loser === id).length;
+    const lives = b.type === 'double' ? 2 : 1;
+    if (b.champion === id) return {stage: 'won', text: 'You won the event!'};
+    if (lost >= lives || b.complete) return {stage: 'out', text: 'You are out of the top cut.'};
+    const won = b.matches.filter(m => m.result && m.winner === id).length;
+    if (b.type === 'single') {
+      const need = Math.log2(size) - won;
+      return {stage: 'title', need, text: `Win ${need} more match${need === 1 ? '' : 'es'} to take the title.`};
+    }
+    return {stage: 'title', text: lost ? 'You are in the losers bracket: one more loss and you are out.' : 'You are unbeaten in the winners bracket: a loss drops you to the losers bracket.'};
+  }
+  const s = t.swiss, row = s.rows[id];
+  if (!row) return null;
+  if (row.dropped) return {stage: 'out', text: 'You dropped from the event.'};
+  const plan = s.plan, played = row.w + row.l + row.d;
+  if (s.phase === 'day1' && plan.day2) {
+    const need = Math.max(0, plan.day2.advanceWins - row.w), left = Math.max(0, plan.rounds - played);
+    const spare = plan.rounds - plan.day2.advanceWins - row.l;
+    const base = {stage: 'day2', target: `${plan.day2.advanceWins}–${plan.rounds - plan.day2.advanceWins}`, need, left};
+    if (need === 0) return {...base, text: 'You have made Day 2.'};
+    if (need > left) return {...base, text: `Day 2 is out of reach: it needs ${plan.day2.advanceWins} wins in ${plan.rounds} rounds.`};
+    return {...base, text: `Day 2 needs ${plan.day2.advanceWins} wins (${base.target} or better): win ${need === left ? (left === 1 ? 'your last round' : `all ${left} rounds left`) : `${need} of your last ${left} rounds`}`
+      + (spare > 0 ? ` (you can afford ${spare} more loss${spare === 1 ? '' : 'es'}).` : ' without another loss.')};
+  }
+  if (s.phase === 'day2' && !row.day2) return {stage: 'out', text: 'You did not make Day 2.'};
+  const cut = t.format.cut?.size;
+  if (!cut) return null;
+  const {safe, bubble, rounds} = cutLine(s, cut);
+  const left = Math.max(0, rounds - played);
+  const record = w => `${w}–${rounds - w}`;
+  const base = {stage: 'cut', target: `Top ${cut}`, safe, bubble, left, need: Math.max(0, safe - row.w)};
+  if (row.w >= safe) return {...base, text: `Top ${cut} cut: ${record(safe)} should be safe, and you have ${row.w} wins.`};
+  if (row.w + left < bubble) return {...base, text: `The top ${cut} cut is out of reach: it looks like ${record(safe)} (${record(bubble)} on tiebreakers).`};
+  const need = safe - row.w;
+  return {...base, text: `Top ${cut} cut: likely ${record(safe)} or better, ${record(bubble)} on tiebreakers. `
+    + (need < left ? `Win ${need} of your last ${left} rounds.` : need === left ? `Win ${left === 1 ? 'your last round' : `all ${left} rounds left`}.`
+      : `Win all ${left} left and hope the tiebreakers fall your way.`)};
 }
 
 // How the human stands for Worlds: on their region's CP leaderboard (rank,
@@ -290,9 +421,11 @@ export function standingsView(state, {offset = 0, limit = 50} = {}) {
   if (!a) throw Error('No event in progress');
   const byId = playerIndex(state.world);
   const t = a.tournament;
+  const drops = t.swiss ? droppedAfter(t.swiss) : null;
   const rows = t.ladder
     ? ladderStandings(t.ladder).map(r => ({id: r.id, rating: Math.round(r.rating), w: r.w, l: r.l, d: r.d, games: r.games}))
-    : swissStandings(t.swiss).map(r => ({id: r.id, w: r.w, l: r.l, d: r.d, mp: r.mp, owp: r.owp, oowp: r.oowp, dropped: r.dropped, day2: r.day2}));
+    : swissStandings(t.swiss).map(r => ({id: r.id, w: r.w, l: r.l, d: r.d, mp: r.mp, owp: r.owp, oowp: r.oowp, dropped: drops.has(r.id),
+      droppedAfter: drops.get(r.id) ?? null, day2: r.day2}));
   return {total: rows.length, offset,
     rows: rows.slice(offset, offset + limit).map((r, i) => ({standing: offset + i + 1, ...person(byId, r.id), ...r}))};
 }
