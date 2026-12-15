@@ -93,7 +93,9 @@ export function productionBuildPrior(dex){
  if(models.has(dex))return models.get(dex);
  const {audit,legalSpecies,archive,ladder}=productionCompetitiveSources(dex);
  const database=buildJointPriorDatabase({dex,teams:audit.accepted,legalSpecies,archive,ladder});
- const model=createBuildConditioningModel({dex,database,config:{cacheLimit:256}});
+ // 32 results: each holds ~1.5 MB of build rows, and a battle reuses its own
+ // opponents' results; 256 kept ~0.4 GB per battle worker for no speed gain.
+ const model=createBuildConditioningModel({dex,database,config:{cacheLimit:32}});
  models.set(dex,model);return model;
 }
 
