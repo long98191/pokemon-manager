@@ -405,20 +405,17 @@ export function fit(blocks) {
 }
 
 if (isEntryModule(import.meta.url)) {
-  const args = process.argv.slice(2), o = {in: 'reports/circuit-strength.json', out: 'data/circuit/strength-fit.json', teams: 'data/circuit/team-ratings.json'};
+  const args = process.argv.slice(2), o = {in: 'reports/circuit-strength.json', out: 'data/circuit/strength-fit.json'};
   for (let i = 0; i < args.length; i += 2) {
     const k = args[i].replace(/^--/, '');
-    if (!(k in o) || args[i + 1] === undefined) throw Error('Usage: --in <report or checkpoint> [--out <fit json>] [--teams <team ratings json>]');
+    if (!(k in o) || args[i + 1] === undefined) throw Error('Usage: --in <report or checkpoint> [--out <fit json>]');
     o[k] = args[i + 1];
   }
   const {header, blocks, meta} = readResults(o.in);
   const started = performance.now();
+  // Circuit players' teams are rated by fit-team-pool-ratings.mjs; the
+  // per-team ratings here only measure the team quality swing.
   const {teamRatings, ...result} = fit(blocks);
-  // Team ratings by replica team title, for picking AI players' teams
-  // (src/circuit/teams.mjs). Teams the games never used are left out.
-  writeFileSync(o.teams, JSON.stringify({revision: CIRCUIT_STRENGTH_FIT_REVISION, benchmark: header.revision, seed: header.seed,
-    note: 'Elo of each Regulation M-A replica team for the primary AI (shrunk estimates; teamSd in strength-fit.json is the spread of true quality)',
-    teams: teamRatings.map(t => ({title: header.teamTitles[t.team], elo: t.elo, games: t.games}))}, null, 0).replace(/},{/g, '},\n{') + '\n');
   const out = {revision: CIRCUIT_STRENGTH_FIT_REVISION,
     benchmark: {revision: header.revision, seed: header.seed, policy: header.policy, format: header.format, sheets: header.sheets,
       blocksPlanned: header.blocks, ...(meta || {})},

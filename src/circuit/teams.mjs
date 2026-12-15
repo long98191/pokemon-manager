@@ -1,42 +1,78 @@
-// Teams for fully simulated circuit matches (build step 5), until the AI
-// team pool exists.
+// Teams for fully simulated circuit matches.
 //
-// A player brings one Regulation M-A replica team to an event and keeps it
-// for the whole event. Stronger players bring better teams (Long, 15
-// December): quick resolve gives each player a team quality in the event
-// (eventTeamQuality in season.mjs), and the player brings the replica team at
-// the same percentile of the team ratings fitted to the calibration games
-// (data/circuit/team-ratings.json, written by `npm run fit:circuit-strength`).
-// So a fully simulated match and a quick resolve agree on who has the better
-// team. Ratings of teams seen in few games are shrunk towards 0, so the order
-// is rough; teams the games never used are left out.
+// AI players bring teams from the AI team pool (src/teams/team-pool.mjs: open
+// sheets of Showdown tournament and top ladder games of Regulation M-A) and
+// keep one team for a whole event. Stronger players bring better teams (Long,
+// 15 December): quick resolve gives each player a team quality in the event
+// (eventTeamQuality in season.mjs), and the player brings the pool team whose
+// rating matches it (pickTeamQuality), so a fully simulated match and a quick
+// resolve agree on who has the better team, and the teams' true quality has
+// quick resolve's spread and skill link.
+//
+// A team's rating is the sum of a rating per species, fitted to rating games
+// of pool teams played by the primary AI (`npm run benchmark:team-pool`, then
+// `npm run fit:team-pool-ratings`, which writes
+// data/circuit/team-pool-ratings.json). Each pool team plays too few games to
+// be rated on its own, but every species is seen in many.
 import {existsSync, readFileSync} from 'node:fs';
 import {STRENGTH_MODEL} from './strength.mjs';
+import {battleSpecies, loadTeamPool} from '../teams/team-pool.mjs';
 
-const RATINGS = new URL('../../data/circuit/team-ratings.json', import.meta.url);
+const RATINGS = new URL('../../data/circuit/team-pool-ratings.json', import.meta.url);
 
+// The species ratings ({species: {id: {elo}}, center, pool: {posteriorSd}}),
+// or null when they have not been fitted.
 export function loadTeamRatings(path = RATINGS) {
   if (!existsSync(path)) return null;
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
-// Standard normal CDF (Abramowitz and Stegun 7.1.26, error below 1.5e-7).
-export function normalCdf(x) {
-  const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2);
-  const y = 1 - t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-x * x / 2);
-  return x >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+// The pool's teams as circuit players bring them ({title, text, sets, ...}).
+export function loadCircuitTeams() {
+  const pool = loadTeamPool();
+  if (!pool) throw Error('No team pool: run npm run build:team-pool');
+  return pool.teams;
 }
 
-// pick(quality) -> the replica team ({title, text, sets}) at the quality's
-// percentile among the rated teams. quality is in Elo with SD teamSd.
+// A team's rating (Elo, 0 for the pool's average team): the sum of its
+// species' ratings. A species the ratings lack counts as average.
+export function teamRating(team, ratings) {
+  let elo = -(ratings.center || 0);
+  for (const s of team.sets) elo += ratings.species[battleSpecies(s.species)]?.elo || 0;
+  return elo;
+}
+
+// pick(target, u) -> the team ({title, text, sets}) whose rating is nearest
+// target (Elo). Teams with the same rating (the same six species) share the
+// pick by u in [0, 1). pick.ratingSd is the SD the targets should have
+// (pickTeamQuality in season.mjs): ratings are estimates, so a team's true
+// quality spreads around its rating by the ratings' posterior SD, and picks
+// aim at a spread of ratings that leaves the true quality of the picked teams
+// at quick resolve's team quality SD.
 export function teamPicker(teams, {ratings = loadTeamRatings(), teamSd = STRENGTH_MODEL.teamSd} = {}) {
-  if (!ratings) throw Error('No team ratings: run npm run fit:circuit-strength');
+  if (!ratings) throw Error('No team ratings: run npm run fit:team-pool-ratings');
   if (!(teamSd > 0)) throw Error('Team picking needs a team quality SD');
-  const byTitle = new Map(teams.map(t => [t.title, t]));
-  const ranked = ratings.teams.filter(r => byTitle.has(r.title))
-    .sort((a, b) => a.elo - b.elo || (a.title < b.title ? -1 : 1)).map(r => byTitle.get(r.title));
-  if (!ranked.length) throw Error('None of the rated teams is loaded');
-  const pick = quality => ranked[Math.min(ranked.length - 1, Math.floor(normalCdf(quality / teamSd) * ranked.length))];
-  pick.teams = ranked;
+  if (!teams.length) throw Error('No teams to pick from');
+  // Rounded, so teams with the same species in another order tie exactly.
+  const ranked = teams.map(t => ({t, elo: Math.round(teamRating(t, ratings) * 1000) / 1000}))
+    .sort((a, b) => a.elo - b.elo || (a.t.title < b.t.title ? -1 : a.t.title > b.t.title ? 1 : 0));
+  // Groups of equal rating, in rating order.
+  const groups = [];
+  for (const x of ranked) {
+    if (groups.length && groups.at(-1).elo === x.elo) groups.at(-1).teams.push(x.t);
+    else groups.push({elo: x.elo, teams: [x.t]});
+  }
+  const pick = (target, u = 0) => {
+    let lo = 0, hi = groups.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (groups[mid].elo < target) lo = mid + 1; else hi = mid;
+    }
+    if (lo > 0 && target - groups[lo - 1].elo <= groups[lo].elo - target) lo--;
+    const g = groups[lo].teams;
+    return g[Math.min(g.length - 1, Math.floor(u * g.length))];
+  };
+  pick.teams = ranked.map(x => x.t);
+  pick.ratingSd = Math.sqrt(Math.max(0, teamSd ** 2 - (ratings.pool?.posteriorSd || 0) ** 2));
   return pick;
 }

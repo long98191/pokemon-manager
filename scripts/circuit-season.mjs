@@ -48,9 +48,9 @@ const out = [];
 
 let pool = null, teams = null;
 if (opts.simulate !== 'quick') {
-  const {loadReplicaTeams} = await import('../src/teams/replica-teams.mjs');
+  const {loadCircuitTeams} = await import('../src/circuit/teams.mjs');
   const {createBattlePool} = await import('../src/battle/battle-pool.mjs');
-  teams = loadReplicaTeams().teams;
+  teams = loadCircuitTeams();
   pool = createBattlePool({workers: opts.workers});
 }
 

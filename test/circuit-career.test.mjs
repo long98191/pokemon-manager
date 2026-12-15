@@ -7,15 +7,15 @@ import {DEFAULT_CIRCUIT as C} from '../src/circuit/config.mjs';
 import {generateWorld, addHuman, advanceWorld, worldSummary, displayName, HUMAN_ID} from '../src/circuit/world.mjs';
 import {createSeason, openEvent, closeEvent, entryStatus, register, humanEnters, teamEdges, eventResolver, playerStrengths} from '../src/circuit/season.mjs';
 import {createTournament, runTournament} from '../src/circuit/tournament.mjs';
-import {loadTeamRatings} from '../src/circuit/teams.mjs';
+import {loadTeamRatings, loadCircuitTeams} from '../src/circuit/teams.mjs';
 import {CircuitController} from '../src/circuit/controller.mjs';
 import {checkCareer, newCircuitCareer, matchLabel} from '../src/circuit/career.mjs';
 import {readReplays} from '../src/circuit/replays.mjs';
 import {initLibrary, libraryAction} from '../src/teams/library.mjs';
 
 const ratings = loadTeamRatings();
-// Team titles are all the picker needs; the fake battle never reads a team.
-const titles = ratings.teams.map(r => ({title: r.title, text: 'team ' + r.title}));
+// Titles and species are all the picker needs; the fake battle never reads a team.
+const titles = loadCircuitTeams().map(t => ({title: t.title, sets: t.sets, text: 'team ' + t.title}));
 const canon = x => Array.isArray(x) ? x.map(canon)
   : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map(k => [k, canon(x[k])])) : x;
 const same = (x, y) => JSON.stringify(canon(x)) === JSON.stringify(canon(y));

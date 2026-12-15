@@ -22,7 +22,7 @@
 // is running.
 import {createTournament, nextMatches, reportMatch, tournamentPlacements} from './tournament.mjs';
 import {playMatch} from './match.mjs';
-import {createSeason, openEvent, closeEvent, playerStrengths, teamEdges, eventResolver, eventTeamQuality} from './season.mjs';
+import {createSeason, openEvent, closeEvent, playerStrengths, teamEdges, eventResolver, pickTeamQuality, teamTieBreak} from './season.mjs';
 import {battlerProfile, displayName} from './world.mjs';
 import {teamPicker} from './teams.mjs';
 import {DEVELOPMENT_FORMAT} from '../teams/formats.mjs';
@@ -73,15 +73,16 @@ export async function simulateMatch(m, {battle, side, sheetMode = 'open', onGame
 }
 
 // Plays events for a season with the world's players.
-// - teams: the replica teams (loadReplicaTeams().teams); battle: plays one
-//   game (see simulateMatch). Not needed for fidelity 'quick'.
+// - teams: the AI team pool's teams (loadCircuitTeams() in teams.mjs) and
+//   ratings their species ratings (default: loadTeamRatings()); battle: plays
+//   one game (see simulateMatch). Not needed for fidelity 'quick'.
 // - fidelity: 'quick', 'hybrid' (default) or 'full'. followed: the human's
 //   id(s); in hybrid, the events they are in use the 'entered' rule, and they
 //   never drop out of a Swiss on their own.
 // - onGame(record): every fully simulated game, with the event id, the wave
 //   and index of its match and both players' team titles.
 // - ownTeam(ev, id): a player's own team for the event ({title, text}), or
-//   null to pick a replica team (the human's registered team, say).
+//   null to pick a pool team (the human's registered team, say).
 // - battleOf(m, ev): the battle function for one match, or null for `battle`
 //   (the human's manual matches are played on this thread).
 // playEvent(ev) returns the finished tournament; stats counts what was
@@ -96,7 +97,7 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
   const share = config.simulation?.featuredShare ?? 0;
   const stats = {events: 0, quickMatches: 0, fullMatches: 0, games: 0, errors: []};
 
-  const teamOf = (ev, id) => ownTeam?.(ev, id) || pick(eventTeamQuality(edges, ev, id, config));
+  const teamOf = (ev, id) => ownTeam?.(ev, id) || pick(pickTeamQuality(edges, ev, id, config, pick.ratingSd), teamTieBreak(ev, id));
   const tournament = ev => createTournament({id: ev.id, seed: ev.seed, players: ev.players.map(id => ({id})), format: ev.format,
     keep: followed.filter(id => ev.players.includes(id))});
 
