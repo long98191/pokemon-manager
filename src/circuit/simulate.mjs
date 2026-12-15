@@ -76,13 +76,19 @@ export async function simulateMatch(m, {battle, side, sheetMode = 'open', onGame
 // - teams: the replica teams (loadReplicaTeams().teams); battle: plays one
 //   game (see simulateMatch). Not needed for fidelity 'quick'.
 // - fidelity: 'quick', 'hybrid' (default) or 'full'. followed: the human's
-//   id(s); in hybrid, the events they are in use the 'entered' rule.
+//   id(s); in hybrid, the events they are in use the 'entered' rule, and they
+//   never drop out of a Swiss on their own.
 // - onGame(record): every fully simulated game, with the event id, the wave
 //   and index of its match and both players' team titles.
+// - ownTeam(ev, id): a player's own team for the event ({title, text}), or
+//   null to pick a replica team (the human's registered team, say).
+// - battleOf(m, ev): the battle function for one match, or null for `battle`
+//   (the human's manual matches are played on this thread).
 // playEvent(ev) returns the finished tournament; stats counts what was
 // simulated, and errors lists matches whose battles failed and were
-// quick-resolved instead.
-export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid', followed = [], onGame, ratings}) {
+// quick-resolved instead. To play an event a wave at a time (the human's
+// event, with saves in between), use tournament(ev) and eventPlan(ev, t).
+export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid', followed = [], onGame, ratings, ownTeam, battleOf}) {
   if (!FIDELITIES.includes(fidelity)) throw Error('Unknown fidelity: ' + fidelity);
   const strength = playerStrengths(world, config), edges = teamEdges(world, config);
   const byId = new Map(world.players.map(p => [p.id, p]));
@@ -90,8 +96,15 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
   const share = config.simulation?.featuredShare ?? 0;
   const stats = {events: 0, quickMatches: 0, fullMatches: 0, games: 0, errors: []};
 
-  async function playEvent(ev) {
-    const t = createTournament({id: ev.id, seed: ev.seed, players: ev.players.map(id => ({id})), format: ev.format});
+  const teamOf = (ev, id) => ownTeam?.(ev, id) || pick(eventTeamQuality(edges, ev, id, config));
+  const tournament = ev => createTournament({id: ev.id, seed: ev.seed, players: ev.players.map(id => ({id})), format: ev.format,
+    keep: followed.filter(id => ev.players.includes(id))});
+
+  // How to play event ev's tournament t: quick resolve, which matches are
+  // fully simulated (full(m), asked when the match is handed out) and how
+  // (play(m, {wave, index}), which falls back to quick resolve if the battle
+  // fails).
+  function eventPlan(ev, t) {
     const resolve = eventResolver(strength, ev, config);
     const entered = followed.some(id => ev.players.includes(id));
     const rule = fidelity === 'hybrid' ? (entered ? 'entered' : 'skipped') : fidelity;
@@ -101,8 +114,8 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
       featured = new Set([...ev.players].sort((x, y) => strength.get(y) - strength.get(x) || (x < y ? -1 : 1)).slice(0, n));
     }
     const full = simulationRule(t, ev, {rule, followed, featured});
-    const teamOf = new Map();
-    const team = id => teamOf.get(id) || teamOf.set(id, pick(eventTeamQuality(edges, ev, id, config))).get(id);
+    const chosen = new Map();
+    const team = id => chosen.get(id) || chosen.set(id, teamOf(ev, id)).get(id);
     const side = id => {
       const p = byId.get(id);
       return {id, name: displayName(p), team: team(id).text, battlerProfile: battlerProfile(p)};
@@ -110,19 +123,24 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
     const play = async (m, at) => {
       stats.fullMatches++;
       try {
-        return await simulateMatch(m, {battle, side, sheetMode: ev.format.sheets,
+        return await simulateMatch(m, {battle: battleOf?.(m, ev) || battle, side, sheetMode: ev.format.sheets,
           onGame: g => { stats.games++; onGame?.({event: ev.id, ...at, ...g, teams: {[m.a]: team(m.a).title, [m.b]: team(m.b).title}}); }});
       } catch (e) {
         stats.errors.push({event: ev.id, match: m.id, error: String(e.message || e).slice(0, 500)});
         return resolve(m);
       }
     };
-    const counted = m => { stats.quickMatches++; return resolve(m); };
-    await playTournament(t, {resolve: counted, full, play});
+    const quick = m => { stats.quickMatches++; return resolve(m); };
+    return {resolve: quick, full, play, team, featured};
+  }
+
+  async function playEvent(ev) {
+    const t = tournament(ev);
+    await playTournament(t, eventPlan(ev, t));
     stats.events++;
     return t;
   }
-  return {playEvent, stats, teamOf: (ev, id) => pick(eventTeamQuality(edges, ev, id, config))};
+  return {playEvent, tournament, eventPlan, stats, strength, teamOf};
 }
 
 // Plays a whole season with playEvent(ev) -> Promise of the finished

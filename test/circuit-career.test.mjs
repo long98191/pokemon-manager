@@ -1,0 +1,328 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, readdirSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DEFAULT_CIRCUIT as C} from '../src/circuit/config.mjs';
+import {generateWorld, addHuman, advanceWorld, worldSummary, displayName, HUMAN_ID} from '../src/circuit/world.mjs';
+import {createSeason, openEvent, closeEvent, entryStatus, register, humanEnters, teamEdges, eventResolver, playerStrengths} from '../src/circuit/season.mjs';
+import {createTournament, runTournament} from '../src/circuit/tournament.mjs';
+import {loadTeamRatings} from '../src/circuit/teams.mjs';
+import {CircuitController} from '../src/circuit/controller.mjs';
+import {checkCareer, newCircuitCareer, matchLabel} from '../src/circuit/career.mjs';
+import {readReplays} from '../src/circuit/replays.mjs';
+import {initLibrary, libraryAction} from '../src/teams/library.mjs';
+
+const ratings = loadTeamRatings();
+// Team titles are all the picker needs; the fake battle never reads a team.
+const titles = ratings.teams.map(r => ({title: r.title, text: 'team ' + r.title}));
+const canon = x => Array.isArray(x) ? x.map(canon)
+  : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map(k => [k, canon(x[k])])) : x;
+const same = (x, y) => JSON.stringify(canon(x)) === JSON.stringify(canon(y));
+const withoutHuman = w => ({...w, players: w.players.filter(p => !p.human)});
+
+// A stand-in for the battle engine: p1 wins odd seeds, p2 even ones. A manual
+// player is asked once per game and wins unless they forfeit.
+const fakeBattle = async ({a, b, seed, manualId, onChoice}) => {
+  if (manualId) {
+    const choice = await onChoice({turn: 1, actions: [{id: 'move 1'}, {id: 'move 2'}], canForfeit: true});
+    const other = manualId === a.id ? b.id : a.id;
+    return choice === '__forfeit__' ? {winner: other, turns: 1, log: ['|forfeit'], forfeit: true} : {winner: manualId, turns: 2, log: ['|win']};
+  }
+  const winner = seed % 2 ? a.id : b.id;
+  return {winner, turns: 3, log: ['|start', `|win|${winner}`]};
+};
+
+function controller(extra = {}) {
+  return new CircuitController({battle: fakeBattle, loadTeams: () => titles, ratings, startingTeam: () => 'starting team',
+    saveEveryMs: 0, ...extra});
+}
+
+const calendarOf = ctrl => ctrl.view().career.calendar;
+const first = (ctrl, region, kind) => calendarOf(ctrl).find(e => e.region === region && e.kind === kind);
+
+test('the human joins the world without changing anyone else', () => {
+  const plain = generateWorld(C, {seed: 11});
+  const world = generateWorld(C, {seed: 11});
+  const me = addHuman(world, C, {name: '  Long  ', residence: 'JP'});
+  assert.equal(me.id, HUMAN_ID);
+  assert.equal(displayName(me), 'Long');
+  assert.equal(me.nationality, 'JP');
+  assert.ok(Object.values(me.battling).every(v => v === 12));
+  assert.throws(() => addHuman(world, C, {name: 'Again', residence: 'NA'}), /already has a human/);
+  assert.throws(() => addHuman(generateWorld(C, {seed: 1}), C, {name: 'X', residence: 'XX'}), /Unknown residence/);
+  assert.deepEqual(worldSummary(world, C), worldSummary(plain, C));
+  // Between seasons the human stays as they are and everyone else changes
+  // exactly as in a world without them.
+  advanceWorld(plain, C);
+  advanceWorld(world, C);
+  assert.ok(same(withoutHuman(world), plain));
+  assert.equal(world.players.filter(p => p.human).length, 1);
+  assert.equal(world.players.find(p => p.human).tier, 'human');
+  // Their team edge is 0 and the rest of the pool keeps its edges.
+  const edges = teamEdges(world, C), plainEdges = teamEdges(plain, C);
+  assert.equal(edges.get(HUMAN_ID), 0);
+  for (const p of plain.players.slice(0, 200)) assert.equal(edges.get(p.id), plainEdges.get(p.id));
+});
+
+test('registration follows the circuit rules', () => {
+  const world = generateWorld(C, {seed: 12});
+  addHuman(world, C, {name: 'Long', residence: 'NA'});
+  const s = createSeason(world, C, {seed: 1});
+  const find = (region, kind, n = 1) => s.calendar.filter(e => e.region === region && e.kind === kind)[n - 1];
+  const status = ev => entryStatus(s, world, C, HUMAN_ID, ev);
+  assert.equal(status(find('NA', 'local')).state, 'open');
+  assert.equal(status(find('EU', 'local')).reason, 'home-only');
+  assert.equal(status(find('JP', 'japanQualifier')).reason, 'region-locked');
+  assert.equal(status(find('JP', 'japanChampionship')).reason, 'region-locked');
+  assert.throws(() => register(s, world, C, HUMAN_ID, find('EU', 'local').id), /residents of the region only/);
+  assert.throws(() => register(s, world, C, 'w1', find('NA', 'local').id), /Only the human/);
+  // Travel cap: three foreign Regionals or Internationals.
+  for (let n = 1; n <= 3; n++) register(s, world, C, HUMAN_ID, find('EU', 'regional', n).id);
+  assert.equal(status(find('EU', 'regional', 4)).reason, 'travel-cap');
+  assert.equal(status(find('LA', 'international')).reason, 'travel-cap');
+  assert.equal(status(find('NA', 'regional')).state, 'open', 'home events do not count');
+  register(s, world, C, HUMAN_ID, find('EU', 'regional', 3).id, false);
+  assert.equal(status(find('EU', 'regional', 4)).state, 'open');
+  // One event a weekend.
+  const eu = find('EU', 'regional', 1);
+  const clash = s.calendar.find(e => e.region === 'NA' && e.kind === 'local' && e.week === eu.week);
+  assert.ok(clash, 'an NA Local shares the weekend of the first EU Regional');
+  assert.equal(status(clash).reason, 'weekend');
+  // Worlds by qualification; declining is allowed.
+  const worlds = s.calendar.at(-1);
+  assert.equal(register(s, world, C, HUMAN_ID, worlds.id, false).registered, false);
+  assert.equal(register(s, world, C, HUMAN_ID, worlds.id, true).registered, true);
+  assert.equal(humanEnters(s, world, C, HUMAN_ID, worlds), false, 'not qualified yet');
+  // A Japan resident may travel but not enter other regions' Locals.
+  const jw = generateWorld(C, {seed: 12});
+  addHuman(jw, C, {name: 'Aki', residence: 'JP'});
+  const js = createSeason(jw, C, {seed: 1});
+  assert.equal(entryStatus(js, jw, C, HUMAN_ID, js.calendar.find(e => e.kind === 'japanQualifier')).state, 'open');
+  assert.equal(entryStatus(js, jw, C, HUMAN_ID, js.calendar.find(e => e.kind === 'japanChampionship')).state, 'qualification');
+  assert.equal(entryStatus(js, jw, C, HUMAN_ID, js.calendar.find(e => e.region === 'NA' && e.kind === 'regional')).state, 'open');
+  assert.equal(entryStatus(js, jw, C, HUMAN_ID, js.calendar.find(e => e.region === 'NA' && e.kind === 'local')).reason, 'home-only');
+});
+
+test('the human enters only what they registered for, and nobody else changes', () => {
+  const plain = generateWorld(C, {seed: 13});
+  const world = generateWorld(C, {seed: 13});
+  addHuman(world, C, {name: 'Long', residence: 'EU'});
+  const a = createSeason(plain, C, {seed: 2}), b = createSeason(world, C, {seed: 2});
+  const regional = b.calendar.find(e => e.region === 'EU' && e.kind === 'regional');
+  register(b, world, C, HUMAN_ID, regional.id);
+  const strengthA = playerStrengths(plain, C), strengthB = playerStrengths(world, C);
+  for (let i = 0; i < 12; i++) {
+    const x = openEvent(a, plain, C), y = openEvent(b, world, C);
+    assert.equal(x.id, y.id);
+    const mine = y.players.includes(HUMAN_ID);
+    assert.equal(mine, y.id === regional.id);
+    assert.deepEqual([...y.players].filter(id => id !== HUMAN_ID).sort(), [...x.players].sort());
+    if (!mine) assert.deepEqual(y.players, x.players);
+    for (const [s, ev, w, st] of [[a, x, plain, strengthA], [b, y, world, strengthB]]) {
+      const t = createTournament({id: ev.id, seed: ev.seed, players: ev.players.map(id => ({id})), format: ev.format});
+      runTournament(t, eventResolver(st, ev, C));
+      closeEvent(s, C, t);
+    }
+  }
+  assert.ok(b.results[regional.index].field === a.results[regional.index].field + 1);
+});
+
+test('a career: register, advance, play manual and auto, results, replays, next season', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'circuit-career-'));
+  try {
+    const saves = [];
+    const ctrl = controller({replayDir: dir, save: s => saves.push(s)});
+    assert.throws(() => ctrl.action('advance'), /Start a career first/);
+    ctrl.action('new', {name: 'Long', residence: 'NA', seed: 7});
+    checkCareer(saves.at(-1));
+    const local = first(ctrl, 'NA', 'local'), regional = first(ctrl, 'NA', 'regional');
+    ctrl.action('register', {event: local.id});
+    ctrl.action('register', {event: regional.id});
+    assert.equal(calendarOf(ctrl).find(e => e.id === local.id).entry.registered, true);
+
+    ctrl.action('advance');
+    assert.throws(() => ctrl.action('register', {event: regional.id}), /Simulation is running/);
+    await ctrl.idle();
+    assert.equal(ctrl.error, '');
+    let view = ctrl.view().career;
+    assert.equal(view.active.event.id, local.id);
+    assert.equal(ctrl.state.season.open.length, 1, 'nothing else is open during the human\'s event');
+    assert.throws(() => ctrl.action('advance'), /Play your event first/);
+    assert.throws(() => ctrl.action('library-register', {id: ctrl.state.teamLibrary.activeId}), /locked/);
+
+    // Round 1 by hand: forfeit game 1, win the rest.
+    ctrl.action('round', {manual: true});
+    let asked = 0;
+    while (ctrl.busy) {
+      await new Promise(r => setTimeout(r, 2));
+      const b = ctrl.view().battle;
+      if (!b) continue;
+      assert.equal(b.event, local.name);
+      assert.equal(b.label, 'Round 1');
+      if (asked++ === 0) ctrl.action('forfeit', {token: b.token});
+      else {
+        assert.throws(() => ctrl.action('choice', {token: b.token, choice: 'move 9'}), /not available/);
+        ctrl.action('choice', {token: b.token, choice: 'move 1'});
+      }
+    }
+    await ctrl.idle();
+    assert.equal(ctrl.error, '');
+    assert.equal(asked, 3, 'a Bo3 that goes to game 3');
+    const [m1] = ctrl.state.matches;
+    assert.equal(m1.winner, HUMAN_ID);
+    assert.deepEqual(m1.games, [m1.opponent, HUMAN_ID, HUMAN_ID]);
+    view = ctrl.view().career;
+    assert.equal(view.active.me.w, 1);
+    assert.equal(view.active.round, 1);
+    // A wave's replays are written as a part until the event closes.
+    assert.ok(readdirSync(join(dir, ctrl.state.id, '2027')).some(f => f.startsWith(local.id + '.w0')));
+
+    ctrl.action('event');
+    await ctrl.idle();
+    assert.equal(ctrl.error, '');
+    assert.equal(ctrl.state.active, null);
+    const finish = ctrl.state.results[0];
+    assert.equal(finish.event, local.id);
+    assert.ok(finish.place >= 1 && finish.place <= finish.field);
+    const games = readReplays(join(dir, ctrl.state.id, '2027', local.id + '.jsonl.gz'));
+    assert.ok(games.some(g => g.match === m1.id && g.game === 0));
+    assert.ok(!readdirSync(join(dir, ctrl.state.id, '2027')).some(f => f.includes('.w')), 'parts merged');
+    assert.equal(ctrl.replay(local.id, m1.id, 1).winner, HUMAN_ID);
+    const listed = ctrl.event(local.id).games;
+    assert.ok(listed.length >= 3 && listed.every(g => !g.log && g.names[g.p1] && g.names[g.p2]));
+    assert.equal(listed.find(g => g.match === m1.id).label, 'Round 1');
+    assert.ok(listed.some(g => /final/i.test(g.label)), 'the top cut is labelled');
+
+    // On to the Regional, played automatically.
+    ctrl.action('advance');
+    await ctrl.idle();
+    assert.equal(ctrl.state.active.event, regional.id);
+    assert.ok(ctrl.state.season.results[local.index].field > 0);
+    const before = ctrl.state.matches.length;
+    ctrl.action('event', {manual: false});
+    await ctrl.idle();
+    assert.equal(ctrl.error, '');
+    const mine = ctrl.state.matches.slice(before);
+    assert.ok(mine.length >= 3 && mine.every(m => m.event === regional.id && m.full));
+    assert.equal(ctrl.state.results.length, 2);
+
+    // The rest of the season.
+    ctrl.action('advance');
+    await ctrl.idle();
+    assert.equal(ctrl.error, '');
+    assert.equal(ctrl.state.season.complete, true);
+    assert.equal(ctrl.state.active, null);
+    assert.throws(() => ctrl.action('advance'), /season is over/);
+    view = ctrl.view().career;
+    assert.equal(view.qualification.path, 'leaderboard');
+    assert.equal(view.qualification.cp, ctrl.leaderboard('NA').me?.cp ?? 0);
+    assert.ok(view.news.some(n => n.includes('wins World Championships')));
+    assert.ok(JSON.stringify(ctrl.view()).length < 120000, 'the view stays small');
+
+    ctrl.action('season');
+    assert.equal(ctrl.state.season.year, 2028);
+    assert.equal(ctrl.state.seasons[0].year, 2027);
+    assert.ok(ctrl.state.world.players.some(p => p.id === HUMAN_ID));
+    assert.deepEqual(ctrl.state.season.entries, {});
+    assert.ok(saves.length > 10);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('a saved career picks up where it stopped, mid-event and mid-advance', async () => {
+  // Uninterrupted.
+  const plan = ctrl => {
+    ctrl.action('new', {name: 'Long', residence: 'EU', seed: 21});
+    ctrl.action('register', {event: first(ctrl, 'EU', 'regional').id});
+  };
+  const a = controller();
+  plan(a);
+  a.action('advance'); await a.idle();
+  a.action('event'); await a.idle();
+  a.action('advance'); await a.idle();
+  assert.equal(a.error, '');
+
+  // Mid-event: reload after two rounds. The last save is the live state once
+  // the controller is idle, so it is copied only when loaded.
+  let saved = null, midWave = null;
+  const b = controller({save: s => {
+    saved = s;
+    if (!midWave && s.active?.wave && Object.keys(s.active.results).length >= 2) midWave = JSON.stringify(s);
+  }});
+  plan(b);
+  b.action('advance'); await b.idle();
+  b.action('round'); await b.idle();
+  b.action('round'); await b.idle();
+  const c = controller({load: () => JSON.parse(JSON.stringify(saved)), save: s => { saved = s; }});
+  c.action('event'); await c.idle();
+  // Mid-advance: keep a save made while events were in flight and play on
+  // from it.
+  let inFlight = null;
+  const d = controller({load: () => JSON.parse(JSON.stringify(saved)), save: s => {
+    if (!inFlight && s.season.open.length > 2) inFlight = JSON.stringify(s);
+  }});
+  d.action('advance'); await d.idle();
+  assert.ok(inFlight, 'a save with events in flight');
+  const e = controller({load: () => JSON.parse(inFlight)});
+  e.action('advance'); await e.idle();
+  assert.equal(e.error, '');
+  // Mid-wave: some of the round's simulated matches had finished.
+  assert.ok(midWave, 'a save in the middle of a round');
+  const f = controller({load: () => JSON.parse(midWave)});
+  f.action('event'); await f.idle();
+  f.action('advance'); await f.idle();
+  for (const x of [d, e, f]) {
+    assert.ok(same(x.state.season, a.state.season));
+    assert.ok(same(x.state.results, a.state.results));
+    assert.ok(same(x.state.matches, a.state.matches));
+  }
+});
+
+test('dropping, quick fidelity and the Japan path', async () => {
+  const ctrl = controller({fidelity: 'quick'});
+  ctrl.action('new', {name: 'Aki', residence: 'JP', seed: 7});
+  const view = ctrl.view().career;
+  assert.equal(view.leaderboard, null);
+  assert.equal(view.qualification.path, 'japan');
+  const naRegional = first(ctrl, 'NA', 'regional');
+  ctrl.action('register', {event: naRegional.id});
+  ctrl.action('register', {event: first(ctrl, 'JP', 'japanQualifier').id});
+  ctrl.action('advance'); await ctrl.idle();
+  assert.equal(ctrl.state.active.event, naRegional.id);
+  ctrl.action('round'); await ctrl.idle();
+  ctrl.action('drop');
+  assert.equal(ctrl.state.active.tournament.swiss.rows[HUMAN_ID].dropped, true);
+  assert.throws(() => ctrl.action('drop'), /already dropped/);
+  ctrl.action('event'); await ctrl.idle();
+  const r = ctrl.state.results[0];
+  assert.equal(r.record.w + r.record.l + r.record.d, 1, 'one round played before dropping');
+  ctrl.action('advance'); await ctrl.idle();
+  assert.equal(ctrl.state.active.tournament.phase, 'ladder');
+  assert.equal(matchLabel(ctrl.state.active.tournament, {session: 4}), 'Session 4');
+  ctrl.action('event'); await ctrl.idle();
+  assert.equal(ctrl.error, '');
+  const ladder = ctrl.state.results.at(-1);
+  assert.equal(ladder.kind, 'japanQualifier');
+  assert.ok(ladder.record.w + ladder.record.l >= 20, 'the human plays every session they are paired');
+  const q = ctrl.view().career.qualification;
+  assert.equal(q.qualifier, ctrl.state.season.japan.qualifiers.includes(HUMAN_ID));
+  ctrl.action('advance'); await ctrl.idle();
+  // Qualified for the Japan Championships: it is their next event.
+  assert.equal(q.qualifier, true, 'with this seed the stand-in makes the top 128');
+  assert.equal(ctrl.state.active?.event, ctrl.state.season.calendar.find(e => e.kind === 'japanChampionship').id);
+});
+
+test('team library and save checks for the circuit career', () => {
+  const s = newCircuitCareer({name: 'Long', residence: 'LA', seed: 3, team: 'starting team'});
+  initLibrary(s);
+  assert.equal(s.teamLibrary.entries[0].text, 'starting team');
+  const copy = libraryAction(s, 'library-copy', {id: s.teamLibrary.activeId, name: 'Rain'}, () => {});
+  libraryAction(s, 'library-save', {id: copy.id, text: 'rain team'}, () => {});
+  libraryAction(s, 'library-register', {id: copy.id}, () => {});
+  assert.equal(s.human.team, 'rain team');
+  assert.throws(() => checkCareer({...s, version: 1}), /incompatible/);
+  assert.throws(() => checkCareer({...s, circuit: 99}), /another circuit config/);
+  assert.throws(() => new CircuitController({load: () => ({version: 1, mode: 'showdown', trainers: []})}), /incompatible/);
+});
