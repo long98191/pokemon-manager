@@ -85,5 +85,5 @@ export function checkResult(match, result) {
     const score = matchScore(match.a, match.b, games, match.bestOf);
     if (!result.forfeit && (!score.decided || score.winner !== winner)) throw Error(`Games do not add up to the result of ${match.id}`);
   }
-  return {winner, ...(games ? {games: [...games]} : {}), ...(result.forfeit ? {forfeit: true} : {})};
+  return {winner, ...(games ? {games: [...games]} : {}), ...(result.forfeit ? {forfeit: true} : {}), ...(result.full ? {full: true} : {})};
 }

@@ -21,9 +21,9 @@
 //
 //   npm run fit:circuit-strength -- --in reports/circuit-strength.json [--out data/circuit/strength-fit.json]
 import {readFileSync, writeFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
 import {BATTLING_ATTRIBUTES, PERSONALITY_ATTRIBUTES} from '../src/ai/battler-profile.mjs';
 import {PROVISIONAL_STRENGTH, attributeStrength} from '../src/circuit/strength.mjs';
+import {isEntryModule} from './parallel-games.mjs';
 
 export const CIRCUIT_STRENGTH_FIT_REVISION = 'circuit-strength-fit-2';
 const ELO = 400 / Math.LN10; // Elo points per logit
@@ -295,7 +295,13 @@ export function teamQuality(rows, grid = [0, 20, 40, 60, 80, 100, 120, 140]) {
   const a = (x2 * (y1 - y0) + x1 * (y0 - y2) + x0 * (y2 - y1)) / denom;
   const b = (x2 * x2 * (y0 - y1) + x1 * x1 * (y2 - y0) + x0 * x0 * (y1 - y2)) / denom;
   const sq = a > 0 ? Math.min(x2, Math.max(x0, -b / (2 * a))) : grid[losses.indexOf(Math.min(...losses))];
-  return {sq, grid: grid.map((g, k) => ({teamQualityElo: g, logLoss: +losses[k].toFixed(5)}))};
+  // Each team's rating at the chosen σq, from every game: the shrunk estimate
+  // (a team seen in few games stays near 0).
+  const all = fitAt(rows, sq), games = new Map();
+  for (const r of rows) for (const t of r.teams) games.set(t, (games.get(t) || 0) + 1);
+  const ratings = teams.map(t => ({team: t, elo: +(all[d + col.get(t)] * ELO).toFixed(1), games: games.get(t)}))
+    .sort((x, y) => x.team - y.team);
+  return {sq, grid: grid.map((g, k) => ({teamQualityElo: g, logLoss: +losses[k].toFixed(5)})), ratings};
 }
 
 // Solves A x = b for a symmetric positive definite A.
@@ -379,6 +385,7 @@ export function fit(blocks) {
   const team = teamQuality(rows);
   const split = splitTeamSwing(team.sq / ELO, swings.su, swings.sv);
   return {
+    teamRatings: team.ratings,
     games: rows.length, blocks: rows.length / 4, shape: best, crossValidatedLogLoss: cv,
     provisionalScale: +scale[0].toFixed(3),
     coefficients: Object.fromEntries(shape.names.map((n, i) => [n, +swings.beta[i].toFixed(4)])),
@@ -397,16 +404,21 @@ export function fit(blocks) {
   };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const args = process.argv.slice(2), o = {in: 'reports/circuit-strength.json', out: 'data/circuit/strength-fit.json'};
+if (isEntryModule(import.meta.url)) {
+  const args = process.argv.slice(2), o = {in: 'reports/circuit-strength.json', out: 'data/circuit/strength-fit.json', teams: 'data/circuit/team-ratings.json'};
   for (let i = 0; i < args.length; i += 2) {
     const k = args[i].replace(/^--/, '');
-    if (!(k in o) || args[i + 1] === undefined) throw Error('Usage: --in <report or checkpoint> [--out <fit json>]');
+    if (!(k in o) || args[i + 1] === undefined) throw Error('Usage: --in <report or checkpoint> [--out <fit json>] [--teams <team ratings json>]');
     o[k] = args[i + 1];
   }
   const {header, blocks, meta} = readResults(o.in);
   const started = performance.now();
-  const result = fit(blocks);
+  const {teamRatings, ...result} = fit(blocks);
+  // Team ratings by replica team title, for picking AI players' teams
+  // (src/circuit/teams.mjs). Teams the games never used are left out.
+  writeFileSync(o.teams, JSON.stringify({revision: CIRCUIT_STRENGTH_FIT_REVISION, benchmark: header.revision, seed: header.seed,
+    note: 'Elo of each Regulation M-A replica team for the primary AI (shrunk estimates; teamSd in strength-fit.json is the spread of true quality)',
+    teams: teamRatings.map(t => ({title: header.teamTitles[t.team], elo: t.elo, games: t.games}))}, null, 0).replace(/},{/g, '},\n{') + '\n');
   const out = {revision: CIRCUIT_STRENGTH_FIT_REVISION,
     benchmark: {revision: header.revision, seed: header.seed, policy: header.policy, format: header.format, sheets: header.sheets,
       blocksPlanned: header.blocks, ...(meta || {})},

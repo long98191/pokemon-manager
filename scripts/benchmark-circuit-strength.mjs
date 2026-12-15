@@ -22,7 +22,7 @@ import {BATTLING_ATTRIBUTES, PERSONALITY_ATTRIBUTES, normalizeBattlerProfile} fr
 import {PRIMARY_DOUBLES_POLICY} from '../src/ai/doubles-policies.mjs';
 import {DEVELOPMENT_FORMAT} from '../src/teams/formats.mjs';
 import {hash, rng} from '../src/util.mjs';
-import {loadReplicaTeams} from './benchmark-team-selection.mjs';
+import {loadReplicaTeams} from '../src/teams/replica-teams.mjs';
 import {isEntryModule, parseWorkers} from './parallel-games.mjs';
 import {createPool} from '../src/parallel/pool.mjs';
 
