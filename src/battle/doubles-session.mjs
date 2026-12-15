@@ -10,6 +10,7 @@ import {showdownValidate} from '../teams/validator.mjs';
 import {DEVELOPMENT_FORMAT} from '../teams/formats.mjs';
 import {rng,hash} from '../util.mjs';
 import {DoublesObservation} from './doubles-observation.mjs';
+import {manualDetails} from './doubles-scene.mjs';
 import {doublesActions,trappedSlotsFromError,knownShadowTagTrap} from './doubles-requests.mjs';
 import {battlerProfileFor} from '../ai/battler-profile.mjs';
 import {chooseDoubles} from '../ai/doubles-agent.mjs';
@@ -71,7 +72,7 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  if(!actions.length)throw Error('No legal doubles actions');
  Object.assign(view,{actions,slots,choiceError:error,formatId:DEVELOPMENT_FORMAT,sheetMode:viewSheet==='full'?'full':sheetMode,names:{p1:a.name,p2:b.name},canForfeit:true,debug:diagnostics?traces.filter(t=>t.turn<view.turn).slice(-30):null});
  let choice;
- if(player.id===manualId){waiting++;touch();try{choice=await Promise.race([Promise.resolve().then(()=>onChoice(view)),cancelled]);}finally{waiting--;touch();}}
+ if(player.id===manualId){Object.assign(view,manualDetails(req,view,championsDex));waiting++;touch();try{choice=await Promise.race([Promise.resolve().then(()=>onChoice(view)),cancelled]);}finally{waiting--;touch();}}
  else{
  const policy=view.phase==='preview'?(previewByPlayer[player.id]||requestedPolicy):requestedPolicy,spec=doublesPolicy(policy);
  // The oracle waits for the opponent's choice outside its own decision time.

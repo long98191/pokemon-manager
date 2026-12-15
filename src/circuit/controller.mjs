@@ -31,9 +31,17 @@ import {circuitEngine} from './simulate.mjs';
 import {loadCircuitTeams} from './teams.mjs';
 import {replayArchive, eventReplays} from './replays.mjs';
 import {eventFormat} from './formats.mjs';
+import {eventRecord, writeEventRecord, readEventRecord, recordRows, playerEvents, seasonArchive, writeSeasonArchive,
+  readSeasonArchive} from './archive.mjs';
+import {usageStats} from './usage.mjs';
+import {leaderboard, worldsField} from './season.mjs';
+import {replayFrames} from '../battle/doubles-scene.mjs';
+import {championsDex, ChampionsTeams} from '../teams/champions-engine.mjs';
+import {existsSync, readdirSync} from 'node:fs';
 import {newCircuitCareer, checkCareer, seasonSeed, addNews, isHumanMatch, waveMatches, matchLabel, labelFromId,
-  recordHumanMatch, humanFinish, ordinal, careerView, leaderboardView, standingsView, eventView, regionChoices,
-  qualificationView, seasonRecord} from './career.mjs';
+  recordHumanMatch, humanFinish, ordinal, careerView, leaderboardView, standingsView, regionChoices,
+  qualificationView, seasonRecord, payoutBands} from './career.mjs';
+import {BATTLING_ATTRIBUTES, PERSONALITY_ATTRIBUTES} from '../ai/battler-profile.mjs';
 import {join} from 'node:path';
 
 // Events whose winners make the news.
@@ -110,33 +118,275 @@ export class CircuitController {
   // Longer lists for the game's pages.
   leaderboard(region, options) { return leaderboardView(this.needState(), this.config, region, options); }
   standings(options) { return standingsView(this.needState(), options); }
-  // A closed event of the current season with its fully simulated games
-  // (no logs), each with a label and the players' names.
+  // A closed event of any kept season: its result, top 8 and bracket, the
+  // CP it paid, the human's finish and matches there, whether its final
+  // standings and usage are kept, and its fully simulated games (no logs),
+  // each with a label and the players' names.
   event(eventId) {
-    const view = eventView(this.needState(), eventId);
-    const games = this.replayDir ? eventReplays(this.archiveDir(), eventId) : [];
-    return {...view, games: games.map(({log, seed, ...g}) => this.describeGame(g, view.event))};
+    const s = this.needState();
+    const {year, ev, res} = this.closedEvent(eventId);
+    const who = id => this.person(id);
+    const record = this.replayDir ? readEventRecord(this.seasonDir(year), ev.id) : null;
+    const games = this.replayDir ? eventReplays(this.seasonDir(year), ev.id) : [];
+    const mine = s.results.find(r => r.event === ev.id && r.year === year) ?? null;
+    return {event: ev, year,
+      result: res.cancelled ? {cancelled: true, field: res.field} : {field: res.field, top: res.top.map((id, i) => ({place: i + 1, ...who(id)}))},
+      payouts: payoutBands(this.config, ev.kind, res.field || 0),
+      mine, matches: s.matches.filter(m => m.event === ev.id && m.year === year).map(m => ({...m, opponent: who(m.opponent)})),
+      standings: !!record, usage: !!record && record.pool != null,
+      bracket: record?.bracket ? {...record.bracket, matches: record.bracket.matches.map(m => ({...m, a: who(m.a), b: who(m.b)}))} : null,
+      games: games.map(({log, seed, ...g}) => this.describeGame(g, ev, res))};
   }
 
-  // One fully simulated game of the current season, with its battle log.
+  // One fully simulated game of any kept season, with its battle log and the
+  // board at the start of every turn (replayFrames).
   replay(eventId, match, game) {
     this.needState();
     if (!this.replayDir) throw Error('Replays are not kept');
-    const g = eventReplays(this.archiveDir(), eventId).find(x => x.match === match && x.game === Number(game));
+    const {year, ev, res} = this.closedEvent(eventId, {open: true});
+    const g = eventReplays(this.seasonDir(year), ev.id).find(x => x.match === match && x.game === Number(game));
     if (!g) throw Error('Replay not found');
     const {seed, ...visible} = g;
-    return this.describeGame(visible, this.state.season.calendar.find(e => e.id === eventId));
+    // AI teams' titles are pool ids, so only the human's team keeps its name.
+    if (visible.teams) visible.teams = visible.teams[HUMAN_ID] ? {[HUMAN_ID]: visible.teams[HUMAN_ID]} : {};
+    return {...this.describeGame(visible, ev, res), ...replayFrames(g.log, championsDex)};
   }
 
-  describeGame(g, ev) {
-    const res = this.state.season.results[ev.index];
+  describeGame(g, ev, res) {
     const cut = res?.field ? eventFormat(this.config, ev.kind, res.field).cut : null;
     const names = {};
     for (const id of [g.p1, g.p2]) {
-      const p = this.state.world.players.find(x => x.id === id);
-      names[id] = p ? `${flag(p.nationality)} ${displayName(p)}` : id;
+      const p = this.person(id);
+      names[id] = `${p.flag} ${p.name}`.trim();
     }
-    return {...g, label: labelFromId(g.match, cut), names};
+    return {...g, eventName: ev.name, label: labelFromId(g.match, cut), names};
+  }
+
+  // ---- Past seasons, final standings, usage and player profiles ----
+
+  seasonDir(year) { return join(this.replayDir, this.state.id, String(year)); }
+
+  // The calendar and results of a season: the current one from the state,
+  // a past one from its archive (null if it was not kept).
+  seasonData(year) {
+    const s = this.needState();
+    if (year === s.season.year) return s.season;
+    if (!this.replayDir) return null;
+    const cache = (this.cache.seasons ??= {});
+    if (!(year in cache)) cache[year] = readSeasonArchive(this.seasonDir(year));
+    return cache[year];
+  }
+
+  // Seasons with pages: the current one and past ones with an archive.
+  years() {
+    const s = this.needState();
+    const past = s.seasons.map(x => x.year).filter(y => this.seasonData(y));
+    return [s.season.year, ...past.sort((a, b) => b - a)];
+  }
+
+  // A calendar event that has closed (or, with open, is being played).
+  closedEvent(eventId, {open = false} = {}) {
+    const year = Number(String(eventId).slice(0, 4));
+    const data = Number.isInteger(year) ? this.seasonData(year) : null;
+    const ev = data?.calendar.find(e => e.id === eventId);
+    if (!ev) throw Error('Unknown event: ' + eventId);
+    const res = data.results[ev.index] ?? null;
+    if (!res && !(open && this.state.active?.event === eventId)) throw Error(`${ev.name} has not finished`);
+    const {index, id, name, kind, region, date, week, online} = ev;
+    return {year, ev: {index, id, name, kind, region, date, week, online: !!online}, res: res || {}};
+  }
+
+  // A player (or a retired one) as the pages show them.
+  person(id) {
+    const people = this.people();
+    const p = people.get(id);
+    if (!p) return {id, name: id, flag: '', region: null};
+    return {id, name: displayName(p), flag: p.nationality ? flag(p.nationality) : '', region: p.residence, ...(p.retired ? {retired: p.retired} : {})};
+  }
+
+  people() {
+    const w = this.needState().world;
+    if (this.cache.people?.world !== w || this.cache.people.size !== w.players.length + w.retired.length) {
+      const map = new Map();
+      for (const p of w.retired) map.set(p.id, p);
+      for (const p of w.players) map.set(p.id, p);
+      this.cache.people = {world: w, size: w.players.length + w.retired.length, map};
+    }
+    return this.cache.people.map;
+  }
+
+  // The closed events of a season, newest first, with their winners and the
+  // human's finishes.
+  events(year) {
+    const s = this.needState();
+    year = Number(year) || s.season.year;
+    const data = this.seasonData(year);
+    const years = this.years();
+    if (!data) return {year, years, kept: false, events: []};
+    const mine = new Map(s.results.filter(r => r.year === year).map(r => [r.event, r]));
+    const events = data.calendar.filter(ev => data.results[ev.index]).map(ev => {
+      const res = data.results[ev.index];
+      const r = mine.get(ev.id);
+      return {id: ev.id, name: ev.name, kind: ev.kind, region: ev.region, date: ev.date,
+        result: res.cancelled ? {cancelled: true, field: res.field} : {field: res.field, winner: this.person(res.winner)},
+        mine: r ? {place: r.place, field: r.field, record: r.record, cp: r.cp} : null};
+    }).reverse();
+    return {year, years, kept: true, events};
+  }
+
+  // The human's fully simulated games in a season, newest event first.
+  myGames(year) {
+    const s = this.needState();
+    year = Number(year) || s.season.year;
+    if (!this.replayDir) return {year, games: []};
+    const data = this.seasonData(year);
+    const events = s.results.filter(r => r.year === year).map(r => r.event);
+    if (s.active && year === s.season.year) events.push(s.active.event);
+    const games = [];
+    for (const id of [...new Set(events)].reverse()) {
+      const ev = data?.calendar.find(e => e.id === id);
+      if (!ev) continue;
+      const res = data.results[ev.index] ?? {};
+      for (const g of eventReplays(this.seasonDir(year), id)) {
+        if (g.p1 !== HUMAN_ID && g.p2 !== HUMAN_ID) continue;
+        const {log, seed, ...visible} = g;
+        games.push({...this.describeGame(visible, ev, res), event: id, date: ev.date});
+      }
+    }
+    return {year, games};
+  }
+
+  // A page of an event's final standings: every entrant's place, record, the
+  // round they dropped after and the team they brought.
+  finalStandings(eventId, {offset = 0, limit = 50} = {}) {
+    const {year, ev} = this.closedEvent(eventId);
+    const record = this.replayDir ? readEventRecord(this.seasonDir(year), ev.id) : null;
+    if (!record) throw Error(`Final standings of ${ev.name} were not kept`);
+    const rows = recordRows(record);
+    const teams = record.pool != null && record.pool === this.poolTeams()?.length ? this.poolTeams() : null;
+    const row = r => ({...r, ...this.person(r.id), species: r.team === -1 ? this.teamSpecies(record.humanTeam?.text)
+      : teams && r.team != null ? teams[r.team].sets.map(x => x.species) : null});
+    const at = rows.findIndex(r => r.id === HUMAN_ID);
+    return {event: ev, total: rows.length, offset, ladder: record.format?.format === 'ladder',
+      rows: rows.slice(offset, offset + limit).map(row), me: at >= 0 ? row(rows[at]) : null};
+  }
+
+  // Pokémon usage at a closed event (usage.mjs); scope 'all' or 'cut'.
+  usage(eventId, {scope = 'all'} = {}) {
+    const {year, ev} = this.closedEvent(eventId);
+    const key = `${eventId}|${scope}`;
+    const cache = (this.cache.usage ??= new Map());
+    if (!cache.has(key)) {
+      const record = this.replayDir ? readEventRecord(this.seasonDir(year), ev.id) : null;
+      if (!record) throw Error(`Usage at ${ev.name} was not kept`);
+      cache.set(key, {...usageStats(record, this.poolTeams() || [], championsDex, {scope, teamSets: text => this.teamSets(text)}), name: ev.name});
+    }
+    return cache.get(key);
+  }
+
+  poolTeams() {
+    if (this.fidelity === 'quick' && !this.cache.teams) return null;
+    return (this.cache.teams ??= this.loadTeams());
+  }
+
+  teamSets(text) {
+    if (!text) return [];
+    try { return ChampionsTeams.import(text) || []; } catch { return []; }
+  }
+
+  teamSpecies(text) { return this.teamSets(text).map(x => x.species); }
+
+  // player id -> their events in a season (playerEvents), cached; the current
+  // season's cache is rebuilt when an event closes.
+  seasonPlayers(year) {
+    if (!this.replayDir) return new Map();
+    const dir = this.seasonDir(year);
+    const files = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.field.json.gz')).length : 0;
+    const cache = (this.cache.players ??= {});
+    if (cache[year]?.files !== files) cache[year] = {files, index: playerEvents(dir)};
+    return cache[year].index;
+  }
+
+  // Players whose name contains q (case and accents ignored), active
+  // players first, at most `limit`.
+  searchPlayers(q, limit = 20) {
+    const fold = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const needle = fold(q).trim();
+    if (needle.length < 2) return {players: []};
+    const out = [];
+    for (const p of this.people().values()) {
+      if (!fold(displayName(p)).includes(needle)) continue;
+      out.push(this.person(p.id));
+      if (out.length >= limit) break;
+    }
+    return {players: out.sort((a, b) => !!a.retired - !!b.retired || (a.name < b.name ? -1 : 1))};
+  }
+
+  // A player's profile: who they are, their attributes, this season's CP,
+  // rank and events, past seasons and the teams and Pokémon they bring most.
+  player(id) {
+    const s = this.needState(), config = this.config;
+    const p = this.people().get(id);
+    if (!p) throw Error('Unknown player: ' + id);
+    const retired = !!p.retired;
+    const region = config.regions[p.residence];
+    const teams = this.poolTeams();
+    const teamOf = e => {
+      if (e.team === -1) return {own: true, title: e.teamTitle || 'Own team', species: this.teamSpecies(e.teamText)};
+      if (!teams || e.team == null || (e.pool != null && e.pool !== teams.length)) return null;
+      return {title: teams[e.team].title, index: e.team, species: teams[e.team].sets.map(x => x.species)};
+    };
+    const seasonView = year => {
+      const data = this.seasonData(year);
+      if (!data) return null;
+      const byEvent = new Map(data.calendar.map(e => [e.id, e]));
+      const events = (this.seasonPlayers(year).get(id) || []).map(e => {
+        const ev = byEvent.get(e.event);
+        return {event: e.event, name: ev?.name || e.event, kind: e.kind, date: ev?.date || null, place: e.place, field: e.field,
+          record: {w: e.w, l: e.l, d: e.d}, team: teamOf(e)};
+      }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      const finishes = (data.finishes?.[id] || []).map(([index, place, cp]) => ({event: data.calendar[index].id, name: data.calendar[index].name,
+        kind: data.calendar[index].kind, date: data.calendar[index].date, place, cp}));
+      let cp = null, rank = null;
+      if (region?.worlds.from === 'leaderboard') {
+        const rows = year === s.season.year ? leaderboard(s.season, s.world, config, p.residence).map(r => [r.id, r.cp]) : data.leaderboards?.[p.residence] || [];
+        const at = rows.findIndex(r => r[0] === id);
+        if (at >= 0) { rank = at + 1; cp = rows[at][1]; }
+      }
+      const field = year === s.season.year ? (s.season.worlds?.field || worldsField(s.season, s.world, config)) : data.worlds?.field || [];
+      const worlds = field.find(e => e.id === id)?.path ?? null;
+      const worldsEvent = data.calendar.find(e => e.kind === 'worlds');
+      const worldsFinish = worldsEvent ? finishes.find(f => f.event === worldsEvent.id)?.place ?? events.find(e => e.event === worldsEvent.id)?.place ?? null : null;
+      // worldsFinal: the Worlds field is settled (a past season, or this one once it is drawn).
+      const worldsFinal = year !== s.season.year || !!s.season.worlds?.field;
+      return {year, cp, rank, worlds, worldsFinal, worldsFinish, finishes, events,
+        wins: events.filter(e => e.place === 1).length || finishes.filter(f => f.place === 1).length};
+    };
+    const seasons = this.years().map(seasonView).filter(Boolean);
+    // Favourite teams and Pokémon over every kept event.
+    const teamCount = new Map(), speciesCount = new Map();
+    let counted = 0;
+    for (const season of seasons) {
+      for (const e of season.events) {
+        if (!e.team?.species?.length) continue;
+        counted++;
+        const key = e.team.species.join(' / ');
+        const t = teamCount.get(key) || {species: e.team.species, title: e.team.title, own: !!e.team.own, events: 0, best: null};
+        t.events++;
+        t.best = t.best == null ? e.place : Math.min(t.best, e.place);
+        teamCount.set(key, t);
+        for (const sp of e.team.species) speciesCount.set(sp, (speciesCount.get(sp) || 0) + 1);
+      }
+    }
+    return {id, ...this.person(id), human: !!p.human, retired: retired ? p.retired : null, residence: p.residence,
+      regionName: region?.name || p.residence, nationality: p.nationality, joined: p.joined ?? null, tier: p.tier || null,
+      battling: p.battling ? BATTLING_ATTRIBUTES.map(k => ({key: k, value: p.battling[k]})) : null,
+      personality: p.personality ? PERSONALITY_ATTRIBUTES.map(k => ({key: k, value: p.personality[k]})) : null,
+      seasons,
+      favourites: {events: counted,
+        teams: [...teamCount.values()].sort((a, b) => b.events - a.events || a.best - b.best).slice(0, 3),
+        species: [...speciesCount].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 8)
+          .map(([name, n]) => ({name, events: n, types: championsDex.species.get(name)?.types || []}))}};
   }
 
   needState() {
@@ -280,11 +530,26 @@ export class CircuitController {
     const s = this.state;
     const result = closeEvent(s.season, this.config, t);
     this.archive().flush(ev.id);
+    this.recordEvent(ev, t);
     if (HEADLINE.has(ev.kind)) {
       const w = s.world.players.find(p => p.id === result.winner);
       addNews(s, `${flag(w.nationality)} ${displayName(w)} wins ${ev.name} (${result.field} players).`);
     }
     return result;
+  }
+
+  // Keeps the final standings, records and teams of a closed event
+  // (archive.mjs) next to its replays.
+  recordEvent(ev, t) {
+    if (!this.replayDir) return;
+    const teams = this.poolTeams();
+    const engine = teams ? this.engine() : null;
+    const index = teams && (this.cache.teamIndex?.teams === teams ? this.cache.teamIndex.map
+      : (this.cache.teamIndex = {teams, map: new Map(teams.map((x, i) => [x, i]))}).map);
+    const mine = this.state.active?.event === ev.id ? this.state.active.team : null;
+    const team = id => (id === HUMAN_ID && mine ? -1 : index ? index.get(engine.teamOf(ev, id)) ?? null : null);
+    writeEventRecord(this.archiveDir(), eventRecord(t, ev, {team, poolSize: teams?.length ?? null,
+      humanTeam: mine && {title: mine.name, text: mine.text}}));
   }
 
   seasonOver() {
@@ -405,6 +670,7 @@ export class CircuitController {
     const s = this.state, config = this.config;
     if (!s.season.complete) throw Error('Finish the season first');
     s.seasons.push(seasonRecord(s, seasonSummary(s.season, s.world, config), qualificationView(s, config)));
+    if (this.replayDir) writeSeasonArchive(this.archiveDir(), seasonArchive(s.season, s.world, config));
     const {retired, joined} = advanceWorld(s.world, config);
     s.season = createSeason(s.world, config, {seed: seasonSeed(s.seed, s.world.year)});
     this.cache.engine = null;

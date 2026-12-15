@@ -1,5 +1,8 @@
 // Screens of the circuit career (Champions mode, circuit build step 6b): the
-// new-career form, Home, Calendar, Event, Team, Rankings and History.
+// new-career form, Home, Calendar, Event, Tournaments (closed events of any
+// kept season: results, final standings, usage, replays, the human's own
+// games), Players (profiles; any player's name links to theirs), Team,
+// Rankings and History.
 //
 // app.js owns polling, actions and the battle and team-builder modules; this
 // module renders the circuit pages from the server's view (model.career) and
@@ -11,9 +14,16 @@ const E = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&l
 let ctx = null;
 const ui = {tab: 'Home', manual: true, starting: false, form: {name: '', residence: 'NA', nationality: ''},
   calendar: {scope: 'mine', kind: 'all'}, rankings: {region: null, offset: 0}, standingsOffset: 0,
-  history: {event: null, all: false}, replay: null, revision: -1, cache: {}, loading: new Set()};
+  history: {event: null, all: false}, replay: null, revision: -1, cache: {}, loading: new Set(),
+  // Tournaments: the season shown, which events and the event open there.
+  tournaments: {year: null, filter: 'mine', event: null},
+  // The event page shown (Tournaments or Event): its view, standings page,
+  // usage scope and whether every game is listed.
+  detail: {event: null, view: 'results', offset: 0, scope: 'all', games: false},
+  // Players: the profile shown, recently viewed players and the search box.
+  players: {id: null, recent: [], query: ''}};
 
-export const TABS = ['Home', 'Calendar', 'Event', 'Team', 'Rankings', 'History'];
+export const TABS = ['Home', 'Calendar', 'Event', 'Tournaments', 'Players', 'Team', 'Rankings', 'History'];
 const KINDS = {local: 'Local', regional: 'Regional', international: 'International', japanQualifier: 'Qualifier ladder',
   japanChampionship: 'Japan Championships', worlds: 'World Championships'};
 const PATHS = {cp: 'Championship Points', invite: 'Direct invite', japan: 'Japan Championships'};
@@ -30,7 +40,15 @@ const card = (title, body, extra = '') => `<section class="card ${extra}"><h2>${
 const table = (headers, rows) => `<div class="tablewrap"><table><thead><tr>${headers.map(h => `<th>${E(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 const tr = (cells, cls = '') => `<tr class="${cls}">${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
 const stat = (label, value, sub = '') => `<div class="card"><div class="tiny">${E(label)}</div><div class="metric">${E(value)}</div><p>${E(sub)}</p></div>`;
-const who = p => p ? `${E(p.flag)} ${E(p.name)}` : '–';
+// A player's name, linking to their profile.
+const who = p => p ? (p.id ? `<button class="linklike" data-action="c:player:${E(p.id)}">${E(p.flag)} ${E(p.name)}</button>` : `${E(p.flag)} ${E(p.name)}`) : '–';
+const TYPE_COLORS = {Normal: '#8a8f86', Fire: '#d0612e', Water: '#3d7fd0', Electric: '#c9a21c', Grass: '#4d9a3c', Ice: '#3fa3b4',
+  Fighting: '#b8423d', Poison: '#9150a8', Ground: '#a7783a', Flying: '#7a73c8', Psychic: '#d1487a', Bug: '#86982a', Rock: '#9c8640',
+  Ghost: '#6a5a9c', Dragon: '#6a4bd0', Dark: '#5b5260', Steel: '#6f8a99', Fairy: '#c46ea6'};
+const typeTag = t => `<span class="battle-type" style="background:${TYPE_COLORS[t] || '#47637a'}">${E(t)}</span>`;
+const pct = x => (100 * x).toFixed(x >= 0.1 ? 0 : 1) + '%';
+const team = species => (species?.length ? `<span class="team-line">${species.map(E).join(' · ')}</span>` : '<span class="muted">–</span>');
+const places = (from, to) => (from === to ? ord(from) : `${ord(from)}–${ord(to)}`);
 const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const record = r => r ? `${r.w}–${r.l}${r.d ? '–' + r.d : ''}` : '–';
 const day = date => new Date(date + 'T00:00:00Z').toLocaleDateString(undefined, {month: 'short', day: 'numeric', timeZone: 'UTC'});
@@ -76,7 +94,8 @@ export function renderCircuit(model, notices) {
   if (!c || ui.starting) return renderStart(model, notices);
   if (model.battle) ui.tab = 'Event';
   const page = model.battle ? ctx.battleView(model.battle) : ui.replay ? replayPage() : ({Home: home, Calendar: calendar,
-    Event: event, Team: () => ctx.team() || card('Team', '<p>Loading the team builder…</p>'), Rankings: rankings, History: history}[ui.tab])(c, model);
+    Event: event, Tournaments: tournaments, Players: players, Team: () => ctx.team() || card('Team', '<p>Loading the team builder…</p>'),
+    Rankings: rankings, History: history}[ui.tab])(c, model);
   const busy = model.busy && !model.battle ? `<div class="notice">${E(model.progress || 'Working')}<div class="progress"><i></i></div></div>` : '';
   return `<div class="shell"><aside class="sidebar"><div class="brand"><div class="mark"></div><div>POKÉMON<br>MANAGER<div class="tiny">${E(c.human.regionName)} circuit</div></div></div>
     ${TABS.map(t => `<button class="${ui.tab === t ? 'active' : ''}" data-action="c:nav:${t}" ${model.battle ? 'disabled' : ''}>${E(t)}${t === 'Event' && c.active ? ' ●' : ''}</button>`).join('')}
@@ -186,7 +205,11 @@ const blockLabel = reason => ({'region-locked': 'Residents only', 'home-only': '
 
 function event(c, model) {
   const a = c.active;
-  if (!a) return card('No event in progress', `<p>${c.season.complete ? 'The season is over.' : 'Register for events in the calendar, then advance to your next one from Home.'}</p><div class="spacer"></div>${button('Home', 'nav:Home', 'primary')}`);
+  if (!a) {
+    const none = card('No event in progress', `<p>${c.season.complete ? 'The season is over.' : 'Register for events in the calendar, then advance to your next one from Home.'}</p><div class="spacer"></div>${button('Home', 'nav:Home', 'primary')}`);
+    const last = c.results.at(-1);
+    return last ? `${none}<div class="section"><div class="tiny">Your last event: final results</div></div>${eventDetail(last.event, {close: false})}` : none;
+  }
   const f = a.event.format;
   const format = f.format === 'ladder' ? `${f.sessions} sessions, best of ${f.bestOf}, top ${f.qualify} qualify`
     : `${f.swiss.rounds} Swiss rounds${f.swiss.day2 ? ` + ${f.swiss.day2.rounds} on Day 2 (X-2 advance)` : ''}, top ${f.cut.size} cut (${f.cut.kind} elimination), best of ${f.bestOf}`;
@@ -202,13 +225,28 @@ function event(c, model) {
   const page = fetched('standings:' + ui.standingsOffset, `standings?offset=${ui.standingsOffset}&limit=25`);
   const rows = page?.rows || a.standings;
   const cols = a.phase === 'ladder' ? ['#', 'Player', 'Rating', 'W–L'] : ['#', 'Player', 'Record', 'OWP'];
-  const standing = r => a.phase === 'ladder' ? [r.standing, who(r), r.rating, record(r)] : [r.standing, who(r) + (r.dropped ? ' <span class="muted">(drop)</span>' : ''), record(r), r.owp === undefined ? '' : (100 * r.owp).toFixed(1) + '%'];
+  const dropped = r => (r.dropped ? ` <span class="muted">dropped after R${E(r.droppedAfter ?? '?')}</span>` : '');
+  const standing = r => a.phase === 'ladder' ? [r.standing, who(r), r.rating, record(r)] : [r.standing, who(r) + dropped(r), record(r), r.owp === undefined ? '' : (100 * r.owp).toFixed(1) + '%'];
   const pager = page ? `<div class="row">${button('Previous', 'standings:' + Math.max(0, ui.standingsOffset - 25), 'small', ui.standingsOffset === 0)}
     ${button('Next', 'standings:' + (ui.standingsOffset + 25), 'small', ui.standingsOffset + 25 >= page.total)}${me ? button('Find me', 'standings:' + Math.floor((me.standing - 1) / 25) * 25, 'small') : ''}</div>` : '';
+  const goal = a.nextStage ? `<div class="next-stage ${E(a.nextStage.stage)}"><span class="tiny">Next stage</span><strong>${E(a.nextStage.text)}</strong></div>` : '';
   return `${card(a.event.name, `<div class="row between"><div><div class="tiny green">${E(progressLine(a))}</div><p>${a.event.field} players · ${E(format)} · team: ${E(a.team)}</p><p><strong>${E(status)}</strong></p></div>${controls}</div>
-    ${a.wave ? `<p class="tiny">This round: ${a.wave.full} fully simulated matches (${a.wave.done} done) and ${a.wave.matches - a.wave.full} quick results.</p>` : ''}`)}
+    ${goal}${a.wave ? `<p class="tiny">This round: ${a.wave.full} fully simulated matches (${a.wave.done} done) and ${a.wave.matches - a.wave.full} quick results.</p>` : ''}`)}
     <div class="grid section">${card('Your matches', pairing + matches)}${card('Standings', table(cols, rows.map(r => tr(standing(r), r.id === 'p' ? 'me' : ''))) + pager)}</div>
-    ${a.bracket ? `<div class="section">${bracketCard(a.bracket)}</div>` : ''}`;
+    ${a.bracket ? `<div class="section">${bracketCard(a.bracket)}</div>` : ''}
+    <div class="section">${payoutsCard(a.event.kind, a.payouts, a.phase === 'ladder' ? null : me?.standing)}</div>`;
+}
+
+// What an event pays in CP by placement; `standing` highlights the band of
+// the human's place as things stand.
+function payoutsCard(kind, payouts, standing = null) {
+  if (!payouts?.length) {
+    const why = {japanQualifier: 'The top 128 qualify for the Japan Championships.', japanChampionship: 'The top 64 qualify for Worlds.',
+      worlds: 'The World Championships pay no CP.'}[kind] || 'This event pays no Championship Points.';
+    return card('CP payouts', `<p>${E(why)}</p>`);
+  }
+  return card('CP payouts', table(['Place', 'CP'], payouts.map(b => tr([places(b.from, b.to), b.cp],
+    standing && standing >= b.from && standing <= b.to ? 'me' : ''))) + (standing ? '<p class="tiny section">Highlighted: your place as things stand.</p>' : ''));
 }
 
 function bracketCard(b) {
@@ -234,12 +272,11 @@ function rankings(c) {
 }
 
 function history(c) {
-  const seasons = c.seasons.length ? table(['Season', 'World champion', 'Your CP', 'Rank', 'Events', 'Wins', 'Worlds'], [...c.seasons].reverse().map(s => tr([s.year, who(s.champion),
-    s.human.cp ?? '–', s.human.rank ? '#' + s.human.rank : '–', s.human.events, s.human.wins, s.human.worlds ? (s.human.worldsFinish ? ord(s.human.worldsFinish) : 'Qualified') : '–'])))
+  const seasons = c.seasons.length ? table(['Season', 'World champion', 'Your CP', 'Rank', 'Events', 'Wins', 'Worlds', ''], [...c.seasons].reverse().map(s => tr([s.year, who(s.champion),
+    s.human.cp ?? '–', s.human.rank ? '#' + s.human.rank : '–', s.human.events, s.human.wins, s.human.worlds ? (s.human.worldsFinish ? ord(s.human.worldsFinish) : 'Qualified') : '–',
+    button('Tournaments', 'tour-year:' + s.year, 'small')])))
     : '<p>Finish a season to see it here.</p>';
-  const ev = ui.history.event;
-  const detail = ev ? eventDetail(ev) : '';
-  return `${detail}<div class="grid ${detail ? 'section' : ''}">${resultsCardWithGames(c)}${card('Past seasons', seasons)}</div>`;
+  return `<div class="grid">${resultsCardWithGames(c)}${card('Past seasons', seasons)}</div>`;
 }
 
 function resultsCardWithGames(c) {
@@ -248,25 +285,174 @@ function resultsCardWithGames(c) {
     : '<p>No events played yet this season.</p>');
 }
 
-function eventDetail(id) {
+// A closed event: its results, final standings, usage and replays.
+// close: show a Close button (back to the season's events).
+function eventDetail(id, {close = true} = {}) {
   const v = fetched('event:' + id, 'event?id=' + encodeURIComponent(id));
   if (!v) return card('Event', '<p>Loading…</p>');
   if (v.error) return card('Event', `<p class="red">${E(v.error)}</p>`);
-  const top = v.result?.top ? table(['Place', 'Player'], v.result.top.map(p => tr([ord(p.place), who(p)], p.id === 'p' ? 'me' : ''))) : '';
-  const shown = ui.history.all ? v.games : v.games.filter(g => g.p1 === 'p' || g.p2 === 'p' || /-cut-/.test(g.match));
-  const toggle = v.games.length > shown.length || ui.history.all
-    ? `<div class="row">${button('Yours and the top cut', 'games-all:0', ui.history.all ? 'small' : 'small primary')}${button(`All ${v.games.length} games`, 'games-all:1', ui.history.all ? 'small primary' : 'small')}</div><div class="spacer"></div>` : '';
-  const games = shown.length ? toggle + table(['Match', 'Game', 'Players', 'Winner', 'Turns', ''], shown.map(g => tr([E(g.label || g.match), g.game + 1,
-    `${E(g.names[g.p1])} vs ${E(g.names[g.p2])}`, E(g.winner ? g.names[g.winner] : 'Draw'), g.turns, button('Watch', `watch:${id}:${g.match}:${g.game}`, 'small')], g.p1 === 'p' || g.p2 === 'p' ? 'me' : '')))
-    : toggle + '<p>No fully simulated games were kept for this event.</p>';
-  return `<div class="grid">${card(v.event.name + ' · ' + day(v.event.date), (v.result?.field ? `<p>${v.result.field} players${v.mine ? ` · you finished ${ord(v.mine.place)}` : ''}</p>` : '') + top + `<div class="spacer"></div>${button('Close', 'games:', 'small')}`)}${card('Replays', games)}</div>`;
+  const t = ui.detail;
+  if (t.event !== id) ui.detail = Object.assign(t, {event: id, view: 'results', offset: 0, scope: 'all', games: false});
+  const views = [['results', 'Results'], ['standings', 'Final standings'], ['usage', 'Usage'], ['replays', `Replays (${v.games.length})`]];
+  const tabs = `<div class="row">${views.map(([k, label]) => button(label, 'ev-view:' + k, t.view === k ? 'small primary' : 'small')).join('')}</div>`;
+  const mine = v.mine ? `<p>You finished <strong>${ord(v.mine.place)}</strong> of ${v.mine.field} · ${record(v.mine.record)}${v.mine.cp ? ` · +${v.mine.cp} CP` : ''}</p>` : '';
+  const head = card(`${v.event.name} · ${day(v.event.date)}`, `<div class="row between"><div>${v.result?.field ? `<p>${v.result.field} players · ${E(KINDS[v.event.kind])}${v.result.top ? ` · won by ${who(v.result.top[0])}` : ''}</p>` : ''}${mine}</div>
+    ${close ? button('All events', 'ev-close', 'small') : ''}</div><div class="spacer"></div>${tabs}`);
+  let body;
+  if (t.view === 'standings') body = finalStandingsCard(v);
+  else if (t.view === 'usage') body = usageCard(v);
+  else if (t.view === 'replays') body = replaysCard(v, id);
+  else {
+    const top = v.result?.top ? card('Top 8', table(['Place', 'Player'], v.result.top.map(p => tr([ord(p.place), who(p)], p.id === 'p' ? 'me' : '')))) : card('Results', '<p>Cancelled.</p>');
+    const yours = v.matches.length ? card('Your matches', table(['Match', 'Opponent', 'Result', 'Games'], v.matches.map(m => tr([E(m.label), who(m.opponent),
+      m.winner === 'p' ? '<span class="green">Won</span>' : m.winner === null ? 'Draw' : '<span class="red">Lost</span>',
+      m.games ? m.games.map(g => g === 'p' ? 'W' : g === null ? 'D' : 'L').join(' ') : '–'])))) : '';
+    body = `<div class="grid">${top}${payoutsCard(v.event.kind, v.payouts)}</div>${v.bracket ? `<div class="section">${bracketCard(v.bracket)}</div>` : ''}${yours ? `<div class="section">${yours}</div>` : ''}`;
+  }
+  return `${head}<div class="section">${body}</div>`;
+}
+
+function finalStandingsCard(v) {
+  if (!v.standings) return card('Final standings', '<p>Final standings were not kept for this event (it finished before they were recorded).</p>');
+  const t = ui.detail;
+  const page = fetched(`final:${v.event.id}:${t.offset}`, `final-standings?event=${encodeURIComponent(v.event.id)}&offset=${t.offset}&limit=50`);
+  if (!page) return card('Final standings', '<p>Loading…</p>');
+  if (page.error) return card('Final standings', `<p class="red">${E(page.error)}</p>`);
+  const cols = page.ladder ? ['Place', 'Player', 'Rating', 'W–L', 'Team'] : ['Place', 'Player', 'Record', 'Team'];
+  const row = r => tr(page.ladder ? [ord(r.place), who(r), r.rating ?? '–', record(r), team(r.species)]
+    : [ord(r.place), who(r) + (r.dropped != null ? ` <span class="muted">dropped after R${E(r.dropped)}</span>` : ''), record(r), team(r.species)], r.id === 'p' ? 'me' : '');
+  const pager = `<div class="row">${button('Previous', 'final:' + Math.max(0, t.offset - 50), 'small', t.offset === 0)}${button('Next', 'final:' + (t.offset + 50), 'small', t.offset + 50 >= page.total)}
+    ${page.me ? button('Find me', 'final:' + Math.floor((page.me.place - 1) / 50) * 50, 'small') : ''}<span class="tiny">${page.total} players</span></div>`;
+  return card('Final standings', table(cols, page.rows.map(row)) + pager);
+}
+
+function usageCard(v) {
+  if (!v.usage) return card('Usage', '<p>Usage was not kept for this event.</p>');
+  const t = ui.detail;
+  const u = fetched(`usage:${v.event.id}:${t.scope}`, `usage?event=${encodeURIComponent(v.event.id)}&scope=${t.scope}`);
+  const scopes = `<div class="row">${button('Whole field', 'usage-scope:all', t.scope === 'all' ? 'small primary' : 'small')}${button('Top cut', 'usage-scope:cut', t.scope === 'cut' ? 'small primary' : 'small')}</div>`;
+  if (!u) return card('Usage', scopes + '<p>Loading…</p>');
+  if (u.error) return card('Usage', scopes + `<p class="red">${E(u.error)}</p>`);
+  const list = (items, n) => items.slice(0, n).map(x => `${E(x.name)} <span class="muted">${pct(x.share)}</span>`).join(', ');
+  const rows = u.species.map((sp, i) => `<details class="usage-row"><summary><span class="muted">${i + 1}</span><span><strong>${E(sp.name)}</strong> ${sp.types.map(typeTag).join('')}</span>
+      <span>${pct(sp.share)}</span><span>${u.cut && t.scope === 'all' ? `${sp.cut} in top ${u.cut}` : ''}</span><span class="muted">${list(sp.items, 2)}</span></summary>
+      <div class="usage-detail"><div><div class="tiny">Moves</div>${sp.moves.map(x => `<div>${E(x.name)} <span class="muted">${pct(x.share)}</span></div>`).join('')}</div>
+      <div><div class="tiny">Items</div>${sp.items.map(x => `<div>${E(x.name)} <span class="muted">${pct(x.share)}</span></div>`).join('')}</div>
+      <div><div class="tiny">Abilities</div>${sp.abilities.map(x => `<div>${E(x.name)} <span class="muted">${pct(x.share)}</span></div>`).join('')}
+      <div class="tiny section">Natures</div>${sp.natures.map(x => `<div>${E(x.name)} <span class="muted">${pct(x.share)}</span></div>`).join('')}
+      ${sp.averagePlace ? `<div class="tiny section">Average finish</div><div>${ord(Math.round(sp.averagePlace))} of ${u.field}</div>` : ''}</div></div></details>`).join('');
+  return card(`Pokémon usage · ${t.scope === 'cut' ? 'top ' + u.cut : 'whole field'}`, `${scopes}<p class="section">${u.teams} teams${u.unknown ? ` (${u.unknown} not known)` : ''}. Click a Pokémon for its moves, items, abilities and natures.</p>
+    <div class="usage-head"><span>#</span><span>Pokémon</span><span>Usage</span><span>${u.cut && t.scope === 'all' ? 'Top cut' : ''}</span><span>Items</span></div>${rows}`);
+}
+
+function replaysCard(v, id) {
+  const t = ui.detail;
+  const shown = t.games ? v.games : v.games.filter(g => g.p1 === 'p' || g.p2 === 'p' || /-cut-/.test(g.match));
+  const toggle = v.games.length > shown.length || t.games
+    ? `<div class="row">${button('Yours and the top cut', 'games-all:0', t.games ? 'small' : 'small primary')}${button(`All ${v.games.length} games`, 'games-all:1', t.games ? 'small primary' : 'small')}</div><div class="spacer"></div>` : '';
+  return card('Replays', shown.length ? toggle + gamesTable(shown, id) : toggle + '<p>No fully simulated games were kept for this event.</p>');
+}
+
+const gamesTable = (games, eventId) => table(['Match', 'Game', 'Players', 'Winner', 'Turns', ''], games.map(g => tr([E(g.label || g.match), g.game + 1,
+  `${E(g.names[g.p1])} vs ${E(g.names[g.p2])}`, E(g.winner ? g.names[g.winner] : 'Draw'), g.turns,
+  button('Watch', `watch:${eventId || g.event}:${g.match}:${g.game}`, 'small')], g.p1 === 'p' || g.p2 === 'p' ? 'me' : '')));
+
+// ---- Tournaments ----
+
+function tournaments(c) {
+  const t = ui.tournaments;
+  if (t.event) return eventDetail(t.event);
+  const year = t.year || c.year;
+  const v = fetched('events:' + year, 'events?year=' + year);
+  const years = v?.years || [c.year];
+  const yearTabs = `<div class="row">${years.map(y => button(String(y), 'tour-year:' + y, y === year ? 'small primary' : 'small')).join('')}</div>`;
+  const filters = `<div class="row">${[['mine', 'Mine'], ['premier', 'Premier'], ['all', 'All events'], ['games', 'My games']]
+    .map(([k, label]) => button(label, 'tour-filter:' + k, t.filter === k ? 'small primary' : 'small')).join('')}</div>`;
+  const head = `<div class="row between">${yearTabs}${filters}</div><div class="spacer"></div>`;
+  if (t.filter === 'games') {
+    const g = fetched('mygames:' + year, 'my-games?year=' + year);
+    if (!g) return card('My games', head + '<p>Loading…</p>');
+    if (g.error) return card('My games', head + `<p class="red">${E(g.error)}</p>`);
+    return card(`My games · ${year}`, head + (g.games.length ? table(['Event', 'Match', 'Game', 'Opponent', 'Result', 'Turns', ''], g.games.map(x => {
+      const opp = x.p1 === 'p' ? x.p2 : x.p1;
+      return tr([E(x.eventName), E(x.label || x.match), x.game + 1, E(x.names[opp]), x.winner === 'p' ? '<span class="green">Won</span>' : x.winner ? '<span class="red">Lost</span>' : 'Draw',
+        x.turns, button('Watch', `watch:${x.event}:${x.match}:${x.game}`, 'small')]);
+    })) : '<p>No games of yours were kept this season.</p>'));
+  }
+  if (!v) return card('Tournaments', head + '<p>Loading…</p>');
+  if (v.error) return card('Tournaments', head + `<p class="red">${E(v.error)}</p>`);
+  if (!v.kept) return card('Tournaments', head + '<p>This season finished before past tournaments were kept.</p>');
+  const rows = v.events.filter(e => t.filter === 'all' || (t.filter === 'mine' ? e.mine : e.kind !== 'local'));
+  return card(`Tournaments · ${year}`, head + (rows.length ? table(['Date', 'Event', 'Region', 'Type', 'Winner', 'You', ''], rows.map(e => tr([E(day(e.date)), E(e.name),
+    E(e.region || 'World'), E(KINDS[e.kind]), e.result.cancelled ? '<span class="muted">Cancelled</span>' : `${who(e.result.winner)} <span class="muted">(${e.result.field})</span>`,
+    e.mine ? `${ord(e.mine.place)} · ${record(e.mine.record)}` : '', e.result.cancelled ? '' : button('Open', 'games:' + e.id, 'small')], e.mine ? 'me' : '')))
+    : `<p>${t.filter === 'mine' ? 'You have not played an event this season yet.' : 'No events have finished yet.'}</p>`));
+}
+
+// ---- Players ----
+
+const ATTRIBUTE_NAMES = {damageCalculation: 'Damage Calculation', battleKnowledge: 'Battle Knowledge', prediction: 'Prediction',
+  teamSelection: 'Team Selection', tacticalCoordination: 'Tactical Coordination', aggression: 'Aggression', riskTolerance: 'Risk Tolerance',
+  predictionTendency: 'Prediction Tendency', switchingTendency: 'Switching Tendency', setupPreference: 'Setup Preference'};
+const TIERS = {grinder: 'Grinder: plays most events', regular: 'Regular', casual: 'Casual', human: 'You'};
+
+function players(c) {
+  const p = ui.players;
+  const id = p.id || 'p';
+  const search = `<div class="row"><input id="c-player-search" placeholder="Find a player by name" value="${E(p.query)}">${button('Search', 'player-search', 'small')}
+    ${id !== 'p' ? button('My profile', 'player:p', 'small') : ''}</div>`;
+  let found = '';
+  if (p.query.trim().length >= 2) {
+    const r = fetched('search:' + p.query.trim().toLowerCase(), 'players?q=' + encodeURIComponent(p.query.trim()));
+    found = !r ? '<p>Searching…</p>' : r.error ? `<p class="red">${E(r.error)}</p>`
+      : r.players.length ? `<div class="row wrap section">${r.players.map(x => who(x) + ` <span class="muted">${E(x.region)}</span>`).join(' · ')}</div>` : '<p class="section">No players found.</p>';
+  }
+  const recent = p.recent.filter(x => x.id !== id);
+  const top = card('Players', search + found + (recent.length ? `<div class="row wrap section"><span class="tiny">Recently viewed</span>${recent.map(who).join(' · ')}</div>` : ''));
+  const v = fetched('player:' + id, 'player?id=' + encodeURIComponent(id));
+  if (!v) return top + '<div class="section">' + card('Profile', '<p>Loading…</p>') + '</div>';
+  if (v.error) return top + '<div class="section">' + card('Profile', `<p class="red">${E(v.error)}</p>`) + '</div>';
+  if (!p.recent.some(x => x.id === v.id)) p.recent = [{id: v.id, name: v.name, flag: v.flag}, ...p.recent].slice(0, 8);
+  return top + '<div class="section">' + profile(v, c) + '</div>';
+}
+
+const bar20 = n => `<span class="attr-bar"><i style="width:${Math.max(0, Math.min(20, n)) * 5}%"></i></span>`;
+
+function profile(v, c) {
+  const now = v.seasons.find(s => s.year === c.year) || v.seasons[0];
+  const attrs = (title, list, note = '') => card(title, list ? list.map(a => `<div class="attr"><span>${E(ATTRIBUTE_NAMES[a.key] || a.key)}</span>${bar20(a.value)}<strong>${a.value}</strong></div>`).join('') + note : '<p>Not known.</p>');
+  const facts = [`${E(v.regionName)}`, v.nationality ? `nationality ${E(v.flag)} ${E(v.nationality)}` : '', v.tier ? E(TIERS[v.tier] || v.tier) : '',
+    v.joined ? `on the circuit since ${v.joined}` : '', v.retired ? `<span class="amber">retired after ${v.retired}</span>` : ''].filter(Boolean).join(' · ');
+  const worlds = (path, final = true) => (path ? `<span class="green">${E(PATHS[path] || path)}</span>${final ? '' : ' <span class="muted">so far</span>'}` : '–');
+  const head = card(`${v.flag} ${v.name}`, `<p>${facts}</p>` + (now ? `<div class="stats section">${stat('CP this season', now.cp ?? '–', now.rank ? '#' + now.rank + ' in ' + v.regionName : 'No CP yet')}
+    ${stat('Worlds', now.worlds ? (now.worldsFinal ? 'Qualified' : 'In a spot') : 'Not yet', now.worlds ? (PATHS[now.worlds] || now.worlds) + (now.worldsFinal ? '' : ', as things stand') : '')}${stat('Events this season', now.events.length || now.finishes.length, now.wins ? now.wins + ' won' : '')}
+    ${stat('Seasons kept', v.seasons.length, '')}</div>` : ''));
+  const human = v.human ? '<p class="tb-hint">Your unattended matches are played by a stand-in AI with these attributes.</p>' : '';
+  const history = v.seasons.flatMap(s => s.events.map(e => ({...e, year: s.year})));
+  const finishes = v.seasons.flatMap(s => s.events.length ? [] : s.finishes.map(f => ({...f, year: s.year})));
+  const histRows = [...history.map(e => tr([e.year, E(day(e.date)), `<button class="linklike" data-action="c:games:${E(e.event)}">${E(e.name)}</button>`,
+    `${ord(e.place)} of ${e.field}`, record(e.record), team(e.team?.species)], e.place === 1 ? 'highlight' : '')),
+    ...finishes.map(f => tr([f.year, E(day(f.date)), E(f.name), ord(f.place), '–', '–']))];
+  const cpRows = v.seasons.map(s => tr([s.year, s.cp ?? '–', s.rank ? '#' + s.rank : '–', worlds(s.worlds, s.worldsFinal), s.worldsFinish ? ord(s.worldsFinish) : '–', s.wins || 0]));
+  const fav = v.favourites;
+  const favs = fav.events ? `<div class="row wrap">${fav.species.map(x => `<span class="fav-mon">${E(x.name)} ${x.types.map(typeTag).join('')} <span class="muted">${x.events}×</span></span>`).join('')}</div>
+    <h3 class="section">Teams</h3>${fav.teams.map(t => `<div class="listitem">${team(t.species)}<p>${t.own ? E(t.title) + ' · ' : ''}${t.events} event${t.events === 1 ? '' : 's'} · best ${ord(t.best)}</p></div>`).join('')}`
+    : '<p>No teams recorded yet.</p>';
+  return `${head}<div class="grid section">${attrs('Battling attributes', v.battling, human)}${attrs('Personality', v.personality)}</div>
+    <div class="grid section">${card('CP by season', table(['Season', 'CP', 'Rank', 'Worlds', 'Worlds finish', 'Titles'], cpRows))}${card(`Favourite Pokémon${fav.events ? ` (${fav.events} event${fav.events === 1 ? '' : 's'})` : ''}`, favs)}</div>
+    <div class="section">${card('Tournament history', histRows.length ? table(['Season', 'Date', 'Event', 'Finish', 'Record', 'Team'], histRows) : '<p>No events recorded yet.</p>')}</div>`;
 }
 
 function replayPage() {
   const r = ui.replay;
   const names = {p1: r.names[r.p1], p2: r.names[r.p2]};
-  return card(`${r.label || r.match} · game ${r.game + 1}`, `<div class="row between"><p>${E(names.p1)} vs ${E(names.p2)} · Winner: ${E(r.winner ? r.names[r.winner] : 'Draw')} · ${r.turns} turns</p>${button('Close replay', 'close-replay', 'small')}</div><div class="spacer"></div>${ctx.replayLog(r.log, names)}`);
+  const title = `${r.eventName ? r.eventName + ' · ' : ''}${r.label || r.match} · game ${r.game + 1}`;
+  const viewer = ctx.replayView && r.frames ? ctx.replayView(r) : `<div class="spacer"></div>${ctx.replayLog(r.log, names)}`;
+  return card(title, `<div class="row between"><p>${E(names.p1)} vs ${E(names.p2)} · Winner: ${E(r.winner ? r.names[r.winner] : 'Draw')} · ${r.turns} turns</p>${button('Close replay', 'close-replay', 'small')}</div><div class="spacer"></div>${viewer}`);
 }
+
+// The replay being shown (for the replay viewer's controls).
+export const currentReplay = () => ui.replay;
 
 // ---- Buttons ----
 
@@ -276,7 +462,24 @@ export async function circuitClick(action) {
   const [kind, ...rest] = action.slice(2).split(':');
   const model = ctx.model();
   switch (kind) {
-    case 'nav': ui.tab = rest[0]; ui.replay = null; ctx.render(true); return true;
+    case 'nav':
+      if (ui.tab === rest[0] && rest[0] === 'Tournaments') ui.tournaments.event = null;
+      if (rest[0] === 'Players' && ui.tab !== 'Players') ui.players.id = ui.players.id || 'p';
+      ui.tab = rest[0]; ui.replay = null; ctx.render(true); return true;
+    case 'player':
+      ui.players.id = rest.join(':'); ui.tab = 'Players'; ui.replay = null; ctx.render(true); return true;
+    case 'player-search': {
+      const el = document.getElementById('c-player-search');
+      if (el) ui.players.query = el.value;
+      ctx.render(true);
+      return true;
+    }
+    case 'tour-year': Object.assign(ui.tournaments, {year: Number(rest[0]), event: null}); ui.tab = 'Tournaments'; ui.replay = null; ctx.render(true); return true;
+    case 'tour-filter': ui.tournaments.filter = rest[0]; ctx.render(true); return true;
+    case 'ev-view': ui.detail.view = rest[0]; ctx.render(true); return true;
+    case 'ev-close': ui.tournaments.event = null; ctx.render(true); return true;
+    case 'final': ui.detail.offset = Number(rest[0]) || 0; ctx.render(true); return true;
+    case 'usage-scope': ui.detail.scope = rest[0] === 'cut' ? 'cut' : 'all'; ctx.render(true); return true;
     case 'new': {
       readForm();
       if (model.career && !confirm('Replace the current career? Its save will be overwritten.')) return true;
@@ -286,6 +489,9 @@ export async function circuitClick(action) {
         Object.assign(ui, {starting: false, tab: 'Calendar', cache: {}, replay: null, standingsOffset: 0});
         ui.history.event = null;
         ui.rankings = {region: null, offset: 0};
+        ui.tournaments = {year: null, filter: 'mine', event: null};
+        ui.detail = {event: null, view: 'results', offset: 0, scope: 'all', games: false};
+        ui.players = {id: null, recent: [], query: ''};
       }
       ctx.render(true);
       return true;
@@ -300,8 +506,17 @@ export async function circuitClick(action) {
     case 'cal': ui.calendar[rest[0]] = rest[1]; ctx.render(true); return true;
     case 'board': ui.rankings = {region: rest[0], offset: Number(rest[1]) || 0}; ctx.render(true); return true;
     case 'standings': ui.standingsOffset = Number(rest[0]) || 0; ctx.render(true); return true;
-    case 'games-all': ui.history.all = rest[0] === '1'; ctx.render(true); return true;
-    case 'games': ui.history.event = rest.join(':') || null; if (ui.history.event) ui.tab = 'History'; ctx.render(true); return true;
+    case 'games-all': ui.detail.games = rest[0] === '1'; ctx.render(true); return true;
+    case 'games': {
+      const id = rest.join(':') || null;
+      // An event's page: in Tournaments, on the season it belongs to.
+      if (id) Object.assign(ui.tournaments, {event: id, year: Number(id.slice(0, 4)) || null});
+      else ui.tournaments.event = null;
+      ui.tab = 'Tournaments';
+      ui.replay = null;
+      ctx.render(true);
+      return true;
+    }
     case 'watch': {
       const [event, match, game] = rest;
       ui.replay = await ctx.get(`replay?event=${encodeURIComponent(event)}&match=${encodeURIComponent(match)}&game=${game}`);
@@ -324,6 +539,7 @@ function readForm() {
 export function circuitInput(target) {
   if (target.id === 'c-manual') { ui.manual = target.checked; return true; }
   if (target.id === 'c-name') { ui.form.name = target.value; return true; }
+  if (target.id === 'c-player-search') { ui.players.query = target.value; return true; }
   if (target.id === 'c-residence' || target.id === 'c-nationality') { readForm(); ctx.render(true); return true; }
   return false;
 }
