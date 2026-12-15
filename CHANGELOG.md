@@ -1,5 +1,19 @@
 # Changelog
 
+### Memory.1 (battle worker memory)
+- Long reported the game using more than 6 GB. The main thread holds about 0.2 GB; the rest is the battle workers.
+- Two causes:
+  - The opponent-build model (`productionBuildPrior` in `src/ai/doubles-build-posterior.mjs`) kept up to 256 results per worker at about 1.5 MB each, so each worker's live heap grew by about 6 MB a game towards 0.7 GB (measured after forced GC: 200 MB after 1 game, 370 MB after 30, 540 MB after 60).
+  - With no heap limit, V8 let each worker's heap reach 1 to 1.4 GB before collecting garbage.
+- Fixes:
+  - The cache now keeps 32 results. On 40 games from a real career it played identical games at the same speed (79 s with 256, 78 s with 32, one thread), with 263 MB live heap instead of 433 MB, and it no longer grows.
+  - Pool workers get a 768 MiB old-generation limit (`WORKER_HEAP_MB`, `POKEMON_WORKER_HEAP_MB` overrides, 0 for none). 512 MiB ran out of memory with the old cache.
+- Measured on `circuit:career --plan first --events 1 --seed 1` (North America Local 1, 109 games) on a 4-core cloud container (Intel Xeon 2.30 GHz), sampling the process's memory every 2 s, with no `NODE_OPTIONS`:
+  - 4 workers: peak 5.8 GB and average 4.1 GB before, peak 2.8 GB and average 2.5 GB after (117 s before, 110 s after).
+  - 8 workers (the default on a 16-thread machine): peak 7.0 GB and average 4.8 GB before, peak 4.0 GB and average 3.4 GB after.
+  - The results were the same each time (8th of 100 at 5-3). Before the fix, longer sessions grew further as the caches filled.
+- `POKEMON_BATTLE_WORKERS` still sets the worker count; each worker now costs about 0.4 to 0.6 GB.
+
 ### Circuit UI.1 (battle and tournament screens)
 - Long's list of improvements to the circuit career screens (P1 and P2 items, and the P3 usage stats).
 - Battle scene (`public/doubles-ui.js`, rewritten readably): a field bar with weather, terrain, Trick Room and other field effects and the turns they have left, each side's Tailwind, screens and hazards with their turns, and a card per active Pokémon with its types, HP (your own as current/max), status, stat stages, volatile effects, item and ability. Your own Pokémon also show their Attack, Defense, Sp. Atk, Sp. Def and Speed with the stat stages applied, and each move's type, power and PP left.

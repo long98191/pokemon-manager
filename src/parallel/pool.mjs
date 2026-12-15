@@ -20,6 +20,19 @@ const WORKER_ENTRY = new URL('./worker.mjs', import.meta.url);
 // A worker holding the dex, priors and build models peaks near 0.8 GiB.
 const WORKER_MEMORY = 2 ** 30;
 
+// Each worker's old-generation heap limit in MiB. Without one, V8 lets a
+// worker's heap grow to a quarter of the machine's memory or more before it
+// collects garbage, though a worker holds about 0.3 GiB of live data, so 8
+// workers could take over 10 GB. POKEMON_WORKER_HEAP_MB overrides it (0 for
+// no limit). A worker that runs out is replaced and its job fails.
+export const WORKER_HEAP_MB = 768;
+export function workerHeapMb(env = process.env) {
+  const value = env.POKEMON_WORKER_HEAP_MB;
+  if (value === undefined || value === '') return WORKER_HEAP_MB;
+  if (!/^\d+$/.test(value)) throw Error('POKEMON_WORKER_HEAP_MB must be a whole number');
+  return Number(value);
+}
+
 // Default: half the logical cores (about one per physical core), but at
 // least 4 where there are 4, and only as many as can each have about 1 GiB
 // within three quarters of the machine's memory.
@@ -39,14 +52,16 @@ const toError = e => Object.assign(Error(e?.message ?? String(e)), e?.stack ? {s
  * @param {URL|string} o.module   module exporting createJobRunner(setup)
  * @param {*} [o.setup]           plain data passed to createJobRunner in every worker
  * @param {number} [o.workers]    most workers to run at once (default defaultWorkers())
+ * @param {number} [o.heapMb]     each worker's old-generation heap limit in MiB (default workerHeapMb(), 0 for none)
  * @returns {{run: (job) => Promise, close: () => Promise<void>, size: () => number}}
  */
-export function createPool({module, setup, workers = defaultWorkers()}) {
+export function createPool({module, setup, workers = defaultWorkers(), heapMb = workerHeapMb()}) {
   const limit = Math.max(1, workers | 0), queue = [], all = new Set(), idle = [];
   let closed = false, setupError = null, nextId = 0;
 
   function spawn() {
-    const worker = new Worker(WORKER_ENTRY, {workerData: {module: String(module), setup}});
+    const worker = new Worker(WORKER_ENTRY, {workerData: {module: String(module), setup},
+      ...(heapMb > 0 ? {resourceLimits: {maxOldGenerationSizeMb: heapMb}} : {})});
     const slot = {worker, current: null};
     all.add(slot);
     const retire = error => {
