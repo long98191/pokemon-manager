@@ -1,5 +1,11 @@
 # Changelog
 
+### Circuit.7 (Locals cut to top 8)
+- Locals now cut to top 8 instead of top 4 (Long's choice, 15 December), still after ceil(log2 N) Swiss rounds (7 for 65 to 128 players), as in Play! Pokémon events of that size. Simulated players now drop at 3 losses instead of 2, so 5-2 players are still in for the cut. Other events keep the general table in `src/circuit/formats.mjs`; `test/circuit-formats.test.mjs` pins the local format.
+- Quick-resolve study on 104 North America and Europe Local fields from a generated season (97 players on average, 20 runs each; script in the project files under `circuit-design/locals-cut-study.mjs`), top 4 against top 8: 6-1 players missing the cut 45% against 0%; 5-2 players making it none against 11% (about 2 per event, on tiebreaks); the strongest player in the field makes the cut 32% against 52% and wins 15% against 16%; 189 against 268 matches per event (3 against 7 in the cut).
+- CP is unchanged: the Local table already pays 5th to 8th, which now go to the quarterfinal losers instead of Swiss 5th to 8th.
+- Time: an entered North America Local 1 (`circuit:career --plan first --events 1 --workers 4 --seed 1`, 4-core cloud container, Xeon 2.30 GHz) took 90 s with top 8 (45 real matches, 109 games) against 80 s with top 4 on the same machine (41 matches, 104 games), 0 failed battles. Skipped Locals stay fully quick-resolved.
+
 ### Team pool.2 (circuit players bring AI team pool teams)
 - Circuit players now bring teams from the AI team pool (4,723 Regulation M-A teams from open-sheet Showdown tournament and top ladder games, Team pool.1) instead of the 890 replica teams, one team per player and event. The circuit career (Champions mode, `circuit:career`) and `circuit:season` use it; the human still brings their own team.
 - Ratings: a team's rating is the sum of a rating per species (`data/circuit/team-pool-ratings.json`; cosmetic formes such as Vivillon patterns or Sinistcha-Masterpiece count as their base species, `battleSpecies` in `src/teams/team-pool.mjs`). Each pool team plays too few games to be rated alone. On the step 4 calibration games, species ratings already predicted results better than a rating per replica team (5-fold log loss 0.640 against 0.661), and items, moves or a per-team rating on top improved it by 0.0001 or less, while rating Mega Stone holders apart made it worse.
