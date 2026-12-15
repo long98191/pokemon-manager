@@ -34,7 +34,7 @@ import {championshipPoints, countedPoints} from './config.mjs';
 import {eventFormat} from './formats.mjs';
 import {ladderQualifiers} from './ladder.mjs';
 import {createTournament, runTournament, tournamentPlacements} from './tournament.mjs';
-import {attributeStrength, strengthResolver} from './strength.mjs';
+import {attributeStrength, strengthResolver, STRENGTH_MODEL} from './strength.mjs';
 
 export const SEASON_VERSION = 1;
 // An event with fewer entrants than this is cancelled.
@@ -234,22 +234,40 @@ function shuffle(xs, r) {
   return xs;
 }
 
-// Elo strength of every player, for quick resolve.
-export function playerStrengths(world) {
-  return new Map(world.players.map(p => [p.id, attributeStrength(p.battling)]));
+// Elo strength of every player, for quick resolve: their battling attributes,
+// plus the part of their team quality that follows skill. With the config's
+// team skill correlation r, a player whose attribute strength is z standard
+// deviations above the pool's mean brings teams r·z team-quality SDs better
+// on average (none without a config).
+export function playerStrengths(world, config) {
+  const strength = new Map(world.players.map(p => [p.id, attributeStrength(p.battling)]));
+  const r = teamSkillCorrelation(config);
+  if (!r || !STRENGTH_MODEL.teamSd || !strength.size) return strength;
+  const xs = [...strength.values()];
+  const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+  const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length) || 1;
+  for (const [id, s] of strength) strength.set(id, s + r * STRENGTH_MODEL.teamSd * (s - mean) / sd);
+  return strength;
 }
 
-// Plays a whole season with quick-resolved matches. resolve(match) defaults
-// to the provisional strength model.
+const teamSkillCorrelation = config => config?.quickResolve?.teamSkillCorrelation ?? 0;
+
+// Quick resolve for one event: strength is playerStrengths(world, config).
+// The rest of each player's team quality is drawn once for the event, from its
+// seed.
+export function eventResolver(strength, ev, config) {
+  const r = teamSkillCorrelation(config);
+  return strengthResolver(id => strength.get(id), {event: ev.seed, teamSd: STRENGTH_MODEL.teamSd * Math.sqrt(1 - r * r)});
+}
+
+// Plays a whole season with quick-resolved matches (eventResolver), or with
+// resolve(match) for every event when it is given.
 export function runSeason(world, config, {seed, resolve} = {}) {
   const season = createSeason(world, config, {seed});
-  if (!resolve) {
-    const strength = playerStrengths(world);
-    resolve = strengthResolver(id => strength.get(id));
-  }
+  const strength = resolve ? null : playerStrengths(world, config);
   for (let ev; (ev = openEvent(season, world, config)); ) {
     const t = createTournament({id: ev.id, seed: ev.seed, players: ev.players.map(id => ({id})), format: ev.format});
-    runTournament(t, resolve);
+    runTournament(t, resolve || eventResolver(strength, ev, config));
     closeEvent(season, config, t);
   }
   return season;

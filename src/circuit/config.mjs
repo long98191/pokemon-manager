@@ -97,6 +97,12 @@ export const DEFAULT_CIRCUIT = deepFreeze({
   // Direct invites (Regional winners, International top 4) are extra spots:
   // the region's CP list passes down past them, as in the real 2026 rules.
   directInvitesCountAgainstZone: false,
+  // Quick resolve (src/circuit/strength.mjs): the quality of the team a player
+  // brings to an event follows their skill with this correlation, so stronger
+  // players bring better teams (Long, 15 December). 0.8 met the design doc's
+  // targets (Circuit.4). The AI team pool should pick teams the same way;
+  // measure it again once it does.
+  quickResolve: {teamSkillCorrelation: 0.8},
   // The generated player pool (src/circuit/world.mjs).
   players: {
     // Battling attributes are log-normal on 1-20: rating = round(exp(ln median
@@ -196,6 +202,8 @@ export function validateCircuit(c) {
   }
   if (!Number.isInteger(c.travelCap) || c.travelCap < 0) fail('travel cap must be a whole number');
   if (!(Number.isInteger(c.worlds?.week) && c.worlds.week >= 0 && c.worlds.week <= 51)) fail('Worlds needs a week (0-51)');
+  const r = c.quickResolve?.teamSkillCorrelation ?? 0;
+  if (!(r >= 0 && r <= 1)) fail('quick resolve team skill correlation must be in [0, 1]');
   const pl = c.players;
   if (pl) {
     const share = x => x >= 0 && x <= 1;

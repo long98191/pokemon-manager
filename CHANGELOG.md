@@ -1,5 +1,40 @@
 # Changelog
 
+### Circuit.4 (quick-resolve calibration)
+- Fourth step of the competitive circuit: quick resolve now plays like the battle engine. Its strength curves and swings are fitted to 6,000 games of the primary AI instead of being read off the single-attribute ladders. Nothing in the current career uses the circuit yet.
+- `npm run benchmark:circuit-strength` plays blocks of four Bo1 games, open sheets, with the primary policy. Each block draws two random trainers (every battling attribute 1-20, personality 5-16) and two different Regulation M-A replica teams, then plays both team orders with each trainer on each side. A checkpoint after every block lets `--resume` continue a run. 1,500 blocks (seed 2027) took 4,296 s on 4 workers of a 4-core cloud container (Intel Xeon 2.10 GHz), 0.72 s a game, with no failed games.
+- `npm run fit:circuit-strength` fits P(A wins) = logistic(S(A) − S(B) + side + team swing + pair swing). Curve shapes are compared by 5-fold cross-validation by block, and the best one is fitted with the swings by marginal likelihood (Gauss-Hermite quadrature). The team swing is then split into each team's own quality and the rest of the matchup, using a ridge on one coefficient per team picked by cross-validation. The fit takes 45 s and writes `data/circuit/strength-fit.json` (committed). `src/circuit/strength.mjs` loads it, and the provisional curves are the fallback.
+- Cross-validated log loss per game:
+
+  | Model | Log loss |
+  |---|---|
+  | Coin flip | 0.6931 |
+  | Provisional curves as they were | 0.6810 |
+  | Provisional curves, one fitted scale | 0.6738 |
+  | Each attribute's provisional curve with its own scale (chosen) | 0.6736 |
+  | Log-linear per attribute | 0.6750 |
+  | Free knots at 1, 4, 8, 12, 16, 20 | 0.6752 |
+  | Chosen curves plus each team's quality | 0.6639 |
+
+  Out-of-fold predictions are well calibrated: games predicted at 46.1% were won 46.1% of the time, at 35.9% 34.3%, at 27.2% 30.1%.
+- Fitted curves (Elo against rating 12, at ratings 1 / 4 / 8 / 20): Damage Calculation −167 / −37 / −6 / +27, Battle Knowledge −53 / −31 / −10 / +19, Prediction −27 / −25 / −3 / +15, Team Selection −46 / −26 / −1 / +4, Tactical Coordination −24 / −17 / −12 / +2. That is 0.35 (Tactical Coordination) to 0.92 (Team Selection) of each provisional curve. A trainer with 20 in everything is 67 Elo above one with 12 in everything (provisional: 99). The side advantage is 3 Elo, and personality moves results by less than 2 Elo a point (diagnostic only, not used).
+- Swings: the team swing is 147 Elo and the trainer-pair swing 39. Of the team swing, each team's own quality has SD 77 Elo, and the rest of the matchup 98. Quick resolve now draws a player's team quality once per event (a player keeps their team all event, `teamQuality(event, id)`), and draws the rest (106 Elo with the pair swing) once per match, for every game of the match. A synthetic check with a known team quality of 75 Elo recovered it. The provisional model had one per-match swing of 70.
+- `runSeason` resolves each event with `eventResolver(strength, ev, config)`, which keys the team draws on the event's seed. `strengthResolver` without an event draws both teams afresh each match, so a one-off match has the full 152 Elo swing.
+- Stronger players bring better teams (Long's choice, 15 December): a player's team quality follows their skill with correlation 0.8 (`quickResolve.teamSkillCorrelation` in the config). `playerStrengths(world, config)` adds the part that follows skill, 0.8 × 77 Elo for each pool SD of attribute strength, and each event draws the rest (SD 46 Elo). The AI team pool should pick teams the same way; measure the correlation again once it does.
+- The fitted engine alone is much more random than the design doc's tuning targets, and tying teams to skill closes the gap. With the provisional model the pool's strength SD was 91 Elo; it is 62 now. A pool top-1% player is about 116 Elo above the median player, while two teams differ by 109 Elo (SD) on top of a 106 Elo matchup swing. Over 80 NA Regionals (8 worlds) and 6 seasons:
+
+  | Model | Top 1% of a Regional field: Day 2 / top 8 / wins the event | Pool top 1% at Worlds | Worlds top 8, median pool percentile |
+  |---|---|---|---|
+  | Design doc targets | 55-70% / 15-20% / about a third | | |
+  | Provisional | 56% / 16% / 35% | 31% | 99.2 |
+  | Calibrated, all swing per match | 34% / 8% / 14% | 20% | 98.0 |
+  | Calibrated, team held for the event | 26% / 6% / 8% | 18% | 96.4 |
+  | Calibrated, team quality follows skill (r = 0.5) | 43% / 12% / 28% | 27% | 99.3 |
+  | Calibrated, team quality follows skill (r = 0.8, now) | 57% / 16% / 39% | 33% | 99.5 |
+
+  The random replica teams are a large part of the swing. With r = 0.8 the last Worlds spot needs 402-420 CP in NA, 400-420 in EU and 420-432 in LA (provisional: 390-420, 384-436, 414-446), and grinders take 61% of NA's spots.
+- A season still takes about 1.6 s with quick resolve. `test/circuit-strength.test.mjs` joins `npm run test:circuit`: the committed fit loads and its curves rise, the fitting tools recover known values, and a player's team quality holds for one event. A season test checks the team edge that follows skill. Report and fit: project files `circuit-calibration/`.
+
 ### Circuit.3 (season engine and headless CLI)
 - Third step of the competitive circuit: a whole season, from the first Regional to Worlds, played headless with quick-resolved matches. Nothing in the current career uses it yet.
 - `src/circuit/season.mjs`: `seasonCalendar` dates every event. Week 0 is the first Saturday of September before the season's year. NA, EU and LA each hold 9 Regionals from September to May, in the host cities listed in the config. The Internationals fall in November (LA), February (EU) and June (NA). Locals run from September to June and avoid their region's own Regional and International weekends. Japan's ladder qualifier closes at the end of May and its Championships are in June, with Worlds in August.
