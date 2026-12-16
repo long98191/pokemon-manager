@@ -9,9 +9,16 @@
 //           If the target has not moved yet, its action this turn becomes the
 //           Encored move at the priority of the move it chose, on a valid
 //           target (onOverrideAction).
+//   Disable (Alpha.6.5.9.1) fails without a last move, on Struggle and on a
+//           target already Disabled; the last move fails for 4 turns counting
+//           this one (5 if the target already moved this turn), and a Disable
+//           that goes first stops that move this turn (onBeforeMove).
+//   Cursed Body Disables the move that hit it 30% of the time, for the
+//           attacker's next 3 turns (Battle Knowledge 13+).
 // and values the turns after this one: an Encore lock is worth the gap
 // between the target's best option and the locked move, a Taunt the status
-// moves it denies. Both values count against us when the opponent uses them.
+// moves it denies, a Disable the gap between the Disabled move and the
+// target's next best option. All count against us when the opponent uses them.
 //
 // Battle Knowledge decides what the trainer knows (DISRUPTION_TIERS); the
 // battle itself always follows the real rules. Tactical Coordination decides
@@ -19,7 +26,7 @@
 // never worth anything against a target without status moves, at any rating.
 import {effectiveAbility,effectiveItem} from './doubles-knowledge.mjs';
 import {battleKnowledgeRating} from './battler-profile.mjs';
-export const DISRUPTION_REVISION='disruption-1';
+export const DISRUPTION_REVISION='disruption-2';
 const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const PROTECTION=new Set(['protect','detect','spikyshield','kingsshield','banefulbunker','silktrap','burningbulwark']);
 const SETUP=new Set(['swordsdance','dragondance','nastyplot','calmmind','bulkup','quiverdance','agility','shellsmash','coil','irondefense','bellydrum','growth','workup','victorydance','tidyup','shiftgear','coaching','clangoroussoul','noretreat','tailglow','geomancy','cottonguard','acidarmor','amnesia','autotomize','rockpolish','howl','curse','cosmicpower','defendorder','stockpile']);
@@ -44,8 +51,16 @@ export function disruptionForesight(tc){return (rating(tc)-1)/19;}
 // times their rates); discount per turn; stay: chance a locked or Taunted
 // Pokemon stays in each turn (real players: 30% of Encored targets switched
 // out by the end of the next turn); a switch still costs the target `switchShare`
-// of a turn.
-export const DISRUPTION_WEIGHTS=Object.freeze({lock:1,denial:5,cancel:3,discount:.8,stay:.7,switchShare:.5});
+// of a turn. disable: weight on a Disable's next turns; disableNow: weight, in
+// the quick score, on the move a Disable that goes first stops this turn (the
+// turn simulator plays that move out instead).
+export const DISRUPTION_WEIGHTS=Object.freeze({lock:1,denial:5,cancel:3,disable:1,disableNow:1,discount:.8,stay:.7,switchShare:.5});
+export const CURSED_BODY_CHANCE=.3;
+// Turns after this one that a Disable covers (duration 5, one less when the
+// target is still to move) and that Cursed Body covers (the attacker's turn
+// counts as its first).
+export const disableTurns=acted=>acted?4:3;
+export const CURSED_BODY_TURNS=3;
 export const isProtection=m=>PROTECTION.has(id(m));
 // What a status move is worth to its user, on the hand-set scale the opponent
 // rules use (doubles-alpha62-agent.mjs predict): Tailwind .36, Trick Room .22,
@@ -83,10 +98,19 @@ export function priorityBlock({source,target,targetAlly,priority,field}){
  if(field?.conditions?.['Psychic Terrain']&&grounded(target))return 'terrain';
  return '';
 }
+// The move a Pokemon is Disabled out of (the observation keeps it as the
+// Disable volatile's value), or '' when it is not Disabled or the move is unknown.
+export function disabledMove(p){for(const [k,v] of Object.entries(p?.volatiles||{}))if(id(k)==='disable')return typeof v==='string'?id(v):'';return '';}
+export const isDisabled=p=>Object.keys(p?.volatiles||{}).some(k=>id(k)==='disable');
+export function disableable(dex,move){const m=dex.moves.get(move);return !!m?.exists&&!m.isZ&&!m.isMax&&m.id!=='struggle';}
 export function encoreable(dex,move){const m=dex.moves.get(move);return !!m?.exists&&!m.flags?.failencore&&!m.isZ&&!m.isMax&&m.id!=='struggle';}
-// The trainer's view of Encore and Taunt for one decision. `values` supplies
+// The trainer's view of Encore, Taunt and Disable for one decision. `values` supplies
 // the per-Pokemon numbers (see disruptionValues in doubles-alpha62-agent.mjs).
+// Which moves the policy option `disruption` plays: true is the current set,
+// 'encore-taunt' the Alpha.6.5.8 one (baseline attributes-encore-taunt).
+export const DISRUPTION_MOVES=Object.freeze({'encore-taunt':Object.freeze(['encore','taunt']),current:Object.freeze(['encore','taunt','disable'])});
+export function disruptionMoves(option){if(!option)return null;return new Set(DISRUPTION_MOVES[option===true?'current':option]||DISRUPTION_MOVES.current);}
 export function disruptionContext(profile,extra={}){
  const knowledge=disruptionKnowledge(battleKnowledgeRating(profile?.battling)),foresight=disruptionForesight(profile?.battling?.tacticalCoordination);
- return {revision:DISRUPTION_REVISION,knowledge,foresight,weights:DISRUPTION_WEIGHTS,...extra};
+ return {revision:DISRUPTION_REVISION,knowledge,foresight,weights:DISRUPTION_WEIGHTS,moves:disruptionMoves(true),...extra};
 }

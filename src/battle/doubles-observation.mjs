@@ -54,7 +54,7 @@ export class DoublesObservation{
  if(tag==='-setboost')p.boosts[b]=Number(c);if(tag==='-clearboost')p.boosts={};
  if(tag==='-clearnegativeboost'||tag==='-clearpositiveboost')for(const [k,v] of Object.entries(p.boosts))if(tag==='-clearnegativeboost'?v<0:v>0)delete p.boosts[k];
  if(tag==='-invertboost')for(const k of Object.keys(p.boosts))p.boosts[k]=-p.boosts[k];
- if(tag==='-start'){if(clean(b)==='typechange')p.types=String(c).split('/');else p.volatiles[clean(b)]=true;}if(tag==='-end')delete p.volatiles[clean(b)];
+ if(tag==='-start'){if(clean(b)==='typechange')p.types=String(c).split('/');else p.volatiles[clean(b)]=clean(b)==='Disable'&&c?moveKey(clean(c)):true;}if(tag==='-end')delete p.volatiles[clean(b)];
  if(['detailschange','-formechange'].includes(tag)){
  const previous=p.species;p.species=speciesOf(b);p.types=this.types(p.species);
  const form=this.dex.species.get(p.species),mega=form.isMega||form.forme?.startsWith('Mega');

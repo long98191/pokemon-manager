@@ -2,7 +2,7 @@ import {weightedDamage} from './damage-distribution.mjs';
 import {moveExecution,chargeEffect,weatherActive} from './doubles-move-execution.mjs';
 // Alpha.6 expected-state extensions; Showdown remains authoritative.
 import {stage,targetOf,changeStages,statusAllowed,canTaunt,supportEffect} from './doubles-effectiveness.mjs';
-import {priorityBlock} from './doubles-disruption.mjs';
+import {priorityBlock,isDisabled,disableTurns,CURSED_BODY_CHANCE,CURSED_BODY_TURNS} from './doubles-disruption.mjs';
 import {effectiveItem,effectiveAbility,weatherForAbility,sequenceMaxHP} from './doubles-knowledge.mjs';
 import {createHPWorkspace,fullHP,summarizeHP,hitHP,damageHP,healHP,berryHP} from './doubles-hp-distribution.mjs';
 export const clamp01=x=>Math.max(0,Math.min(1,x));
@@ -130,7 +130,7 @@ export function hitRows(d,scale=1,metrics=null){
 export function createSequenceMetrics(){return {rollouts:0,queueSorts:0,comparatorCalls:0,speedCalls:0,speedContextBuilds:0,speedCacheHits:0,speedInvalidations:0,modifierLookups:0,modifierCacheHits:0,modifierSignatureBuilds:0,hitOutcomes:0,rollTerms:0,distributionCacheHits:0,distributionPreparations:0,moveLookups:0,moveCacheHits:0,logSummaryReads:0,logLinesRescanned:0,sequentialMs:0};}
 // histogram: the corrected simulator's HP distribution (doubles-hp-distribution.mjs);
 // hp and alive are then read from dist after every change.
-const actor=(p,side,slot,histogram=false)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,...(histogram?{dist:fullHP(monHP(p))}:{}),protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1,tauntedNow:0,last:''});
+const actor=(p,side,slot,histogram=false)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,...(histogram?{dist:fullHP(monHP(p))}:{}),protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1,tauntedNow:0,disabledNow:null,last:''});
 const key=(s,i)=>s*2+i;
 export function simulateSequence({board,events,damage,speed,config,trickRoom=false,history={},tieOrder=0,field={},sideConditions=[{},{}],forced=false,effectiveness=()=>1,reserves=[[],[]],actionSpeed=false,ignoreRoom=false,executionRefined=false,damageCorrections=false,optimizeSequence=false,sequenceMetrics=null,hitCache=null}){
  const metrics=sequenceMetrics;if(metrics)metrics.rollouts++;
@@ -238,8 +238,8 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   const ally=get(q.side,1-q.slot);
   return !!priorityBlock({source:a.p,target:q.p,targetAlly:ally?.alive?ally.p:null,priority:e.priority,field:boardContext()});
  }
- // Encore and Taunt: what lands, what it changes this turn and what the
- // turns after are worth (positive for us, negative when aimed at us).
+ // Encore, Taunt and Disable: what lands, what it changes this turn and what
+ // the turns after are worth (positive for us, negative when aimed at us).
  function disrupt(e,a,chance){
   const t=targetOf(e.side,e.part?.targetLoc,e.slot),q=get(t.side,t.slot),hostile=t.side!==e.side,k=dis.knowledge;
   const fail=()=>{if(e.side===0)features.ineffective+=chance;};
@@ -255,6 +255,16 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
    return fail();
   }
   if(k.reflect&&effectiveItem(q.p)==='mentalherb'){if(success>=.5)q.p=removeItem(q.p);return fail();}
+  if(e.move==='disable'){
+   // Alpha.6.5.9.1: the target's last move fails for the next turns and, when
+   // the Disable goes first (Battle Knowledge 5+), this turn too.
+   const last=q.last;
+   if(!last||isDisabled(q.p)||!dis.disableable(last))return fail();
+   if(success>=.5){q.p={...q.p,volatiles:{...q.p.volatiles,Disable:last}};if(k.sameTurn&&!q.acted)q.disabledNow={move:last,chance:success};}
+   const v=dis.disableValue(q.side,q.slot,last,disableTurns(q.acted))*success;
+   if(e.side===0){features.support+=v;features.productiveSupport+=v>0?success:0;if(!(v>0)&&!(k.sameTurn&&!q.acted))features.ineffective+=chance;}else features.support-=v;
+   return;
+  }
   const turns=q.acted?3:2;
   if(e.move==='taunt'){
    if(!canTaunt(q.p))return fail();
@@ -273,17 +283,33 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   const v=dis.lockValue(q.side,q.slot,last,turns)*success;
   if(e.side===0){features.support+=v;features.productiveSupport+=success;}else features.support-=v;
  }
+ // Alpha.6.5.9.1 Cursed Body (Battle Knowledge 13+): a hit Disables the
+ // attacker's move 30% of the time, for its next turns. Aroma Veil and Mental
+ // Herb stop it; counted as expected value, the battle state is unchanged.
+ function cursedBody(a,target,e,hit){
+  if(!dis.knowledge.reflect||!dis.moves.has('disable')||!a.alive||target.side===a.side||effectiveAbility(target.p)!=='cursedbody'||isDisabled(a.p)||!dis.disableable(e.move))return;
+  if(effectiveItem(a.p)==='mentalherb'||[a,get(a.side,1-a.slot)].some(x=>x?.alive&&effectiveAbility(x.p)==='aromaveil'))return;
+  const v=dis.disableValue(a.side,a.slot,e.move,CURSED_BODY_TURNS)*CURSED_BODY_CHANCE*clamp01(hit);
+  features.support+=a.side===0?-v:v;
+ }
  while(queue.length){
   if(!megaDone&&!queue.some(e=>e.kind==='switch')){megaDone=true;for(const e of sortEvents(queue.filter(e=>e.megaMon))){const a=get(e.side,e.slot);if(a.alive){const oldAbility=effectiveAbility(a.p);a.p={...e.megaMon,boosts:a.p.boosts};if(effectiveAbility(a.p)!==oldAbility)entry(a);}}}
   sortEvents(queue);const e=queue.shift(),a=get(e.side,e.slot),ally=get(e.side,1-e.slot);
   if(e.kind==='pass')continue;
-  const chance=a.alive*(1-a.flinch);
+  let chance=a.alive*(1-a.flinch);
   if(e.kind==='switch'){if(!isLive(e.replacement))continue;swapIn(a,e.replacement);if(e.side===0){features.position+=(e.position||0);features.resource+=e.resource||0;}execution.push({side:e.side,slot:e.slot,move:'switch',probability:1});continue;}
   if(!chance||e.invalid)continue;
   // A Taunt that landed earlier this turn stops a status move (Battle Knowledge 5+).
   if(dis&&a.tauntedNow&&e.kind!=='attack'){
    if(e.side===1)features.support+=dis.cancelValue(e.move,{tailwindUp:!!conditions[1].Tailwind,trickRoom:room})*chance*a.tauntedNow;else features.ineffective+=chance;
    execution.push({side:e.side,slot:e.slot,move:e.move,probability:chance,cancelled:'taunt'});a.acted=true;continue;}
+  // A Disable that landed earlier this turn stops the Disabled move (Battle Knowledge 5+).
+  if(dis&&a.disabledNow&&e.move===a.disabledNow.move){
+   const d=a.disabledNow.chance;
+   if(e.side===1&&e.kind!=='attack')features.support+=dis.cancelValue(e.move,{tailwindUp:!!conditions[1].Tailwind,trickRoom:room})*chance*d;else if(e.side===0)features.ineffective+=chance*d;
+   chance*=1-d;
+   if(chance<1e-9){execution.push({side:e.side,slot:e.slot,move:e.move,probability:0,cancelled:'disable'});a.acted=true;continue;}
+  }
   execution.push({side:e.side,slot:e.slot,move:e.move,probability:chance});a.acted=true;if(dis)a.last=e.move;
   
   if(e.kind==='protect'){a.protect=chance*(e.success??1);if(e.side===0)features.resource+=e.resource||0;continue;}
@@ -296,7 +322,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   if(e.kind==='trickroom'){if(chance>=.5)room=!room;if(e.side===0){features.support+=(e.utility||0)*chance;features.productiveSupport+=chance;}continue;}
   if(e.side===0)features.resource+=(e.resource||0)*chance;
   if(e.kind==='support'){
-   if(dis&&(e.move==='taunt'||e.move==='encore')){disrupt(e,a,chance);continue;}
+   if(dis?.moves.has(e.move)){disrupt(e,a,chance);continue;}
    const t=targetOf(e.side,e.part?.targetLoc,e.slot),q=get(t.side,t.slot),hostile=t.side!==e.side;
    const guarded=!!dis&&hostile&&!!q&&guardedFrom(a,q,e);
    const success=chance*(q?.alive??0)*(1-(q?.protect||0))*(e.accuracy??1),effect=guarded?0:supportEffect(e,a.p,q?.p,hostile);
@@ -356,6 +382,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
    if(amount>0&&resist===e.type&&(resist==='Normal'||effectiveness(e.type,target.p)>1))target.p=removeItem(target.p);
    if(amount>0&&e.contact&&effectiveAbility(a.p)!=='magicguard'&&['roughskin','ironbarbs'].includes(effectiveAbility(target.p)))selfDamage(a,.125*chance);
    if(amount>0&&e.contact&&effectiveAbility(a.p)!=='magicguard'&&effectiveItem(target.p)==='rockyhelmet')selfDamage(a,chance/6);
+   if(dis&&amount>0)cursedBody(a,target,e,chance*guard*(1-target.protect)*(d.accuracy??1));
    if(e.flinch&&amount>0&&target.side!==e.side&&!target.acted&&!target.p?.types?.includes('Ghost')&&effectiveAbility(target.p)!=='innerfocus')target.flinch=Math.max(target.flinch,chance*(d.accuracy??1)*(1-target.protect));
    if(!damageCorrections&&e.speedDrop&&amount>0&&target.alive&&chance*(1-target.protect)*(d.accuracy??1)>=.5)target.p={...target.p,boosts:changeStages(target.p,{spe:-1},target.side!==e.side).boosts};
    if(statChanges&&amount>0){

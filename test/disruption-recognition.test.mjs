@@ -1,5 +1,5 @@
 // Alpha.6.5.8: the primary AI recognizes Encore and Taunt opportunities and
-// priority blockers in its action evaluator. Each test plays a real battle
+// priority blockers in its action evaluator (6.5.9.1: and Disable). Each test plays a real battle
 // against a scripted opponent up to the decision in question, then scores
 // every legal plan of the captured state (benchmarkExhaustive) at several
 // ratings. Long asked for recognition checks, not win rates (16 Dec 2026).
@@ -22,21 +22,23 @@ const SETS={
  farigiraf:{species:'Farigiraf',ability:'Armor Tail',item:'Sitrus Berry',moves:['Trick Room','Psychic','Helping Hand','Protect'],nature:'Bold',evs:ev({hp:32,def:23,spd:11})},
  milotic:{species:'Milotic',ability:'Competitive',item:'Mystic Water',moves:['Icy Wind','Scald','Protect','Recover'],nature:'Bold',evs:ev({hp:32,def:21,spd:1,spe:12})},
  aerodactyl:{species:'Aerodactyl',ability:'Unnerve',item:'White Herb',moves:['Tailwind','Rock Slide','Dual Wingbeat','Protect'],nature:'Jolly',evs:ev({hp:2,atk:32,spe:32})},
+ sableye:{species:'Sableye',ability:'Prankster',item:'Mental Herb',moves:['Disable','Night Shade','Fake Out','Protect'],nature:'Careful',evs:ev({hp:32,def:16,spd:18})},
+ basculegion:{species:'Basculegion',ability:'Adaptability',item:'Choice Scarf',moves:['Wave Crash','Last Respects','Aqua Jet','Flip Turn'],nature:'Jolly',evs:ev({hp:32,atk:32,spe:2})},
  hatterene:{species:'Hatterene',ability:'Magic Bounce',item:'Fairy Feather',moves:['Trick Room','Psychic','Dazzling Gleam','Protect'],nature:'Quiet',evs:ev({hp:32,spa:32,def:2})},
 };
 // Six Pokemon a team: the four named (brought, in order) and two that stay home.
 const team=(...names)=>teamText([...names,'milotic','aerodactyl'].map(n=>structuredClone(SETS[n])));
-const AI=team('whimsicott','kingambitAI','incineroar','garchomp');
+const AI=team('whimsicott','kingambitAI','incineroar','garchomp'),DISABLER=team('sableye','sinistcha','incineroar','garchomp');
 const profile=(r=20)=>({battling:{damageCalculation:r,battleKnowledge:r,prediction:r,teamSelection:r,tacticalCoordination:r},personality:{aggression:10,riskTolerance:10,predictionTendency:10,switchingTendency:10,setupPreference:10}});
 const profileWith=(bk,tc)=>({...profile(12),battling:{...profile(12).battling,battleKnowledge:bk,tacticalCoordination:tc}});
 
 // The scripted side's legal action that uses these moves (any target, no Mega).
 const pick=(view,moves)=>{if(!moves)return view.actions[0].id;const a=view.actions.find(x=>x.parts?.length===moves.length&&x.parts.every((p,i)=>p.kind==='move'&&p.move===moves[i]&&!p.mega));assert.ok(a,'scripted action '+moves);return a.id;};
 // Plays until the AI's move decision on `turn` and returns that state.
-async function capture({opponent,script,turn}){
+async function capture({opponent,script,turn,ai=AI,aiProfile=profile()}){
  let state=null;
- await doublesBattle({a:{id:'A',name:'AI',team:AI,battlerProfile:profile()},b:{id:'B',name:'Script',team:opponent,battlerProfile:profile()},seed:41,sheetMode:'open',manualId:'B',agents:{A:PRIMARY_DOUBLES_POLICY},tuningByPlayer:{A:'standard'},fixedPreview:{A:'1234'},timeoutMs:120000,benchmarkDecisionDiagnostics:false,
-  onChoice:view=>{if(view.phase==='preview')return 'team 1234';if(state||view.turn>turn)return '__forfeit__';return pick(view,script[view.turn]);},
+ await doublesBattle({a:{id:'A',name:'AI',team:ai,battlerProfile:aiProfile},b:{id:'B',name:'Script',team:opponent,battlerProfile:profile()},seed:41,sheetMode:'open',manualId:'B',agents:{A:PRIMARY_DOUBLES_POLICY},tuningByPlayer:{A:'standard'},fixedPreview:{A:'1234'},timeoutMs:120000,benchmarkDecisionDiagnostics:false,
+  onChoice:view=>{if(view.phase==='preview')return 'team 1234';if(state||view.turn>turn)return '__forfeit__';return view.forced?view.actions[0].id:pick(view,script[view.turn]);},
   onBenchmarkDecision:ctx=>{if(!state&&ctx.playerId==='A'&&ctx.view.phase==='move'&&!ctx.view.forced&&ctx.view.turn===turn)state=structuredClone({view:(({debug,actions,...v})=>v)(ctx.view),actions:ctx.actions,sets:ctx.sets,history:ctx.history});}});
  assert.ok(state,'captured the decision on turn '+turn);
  return state;
@@ -106,4 +108,71 @@ test('Magic Bounce: no Taunt into Hatterene at Battle Knowledge 13+',{timeout:30
  const known=score(state,profileWith(13,12)),unaware=score(state,profileWith(12,12));
  assert.ok(known.best('taunt',1).features.support<0,'BK 13 expects the Taunt back');
  assert.ok(unaware.best('taunt',1).features.support>0,'BK 12 expects it to work');
+});
+
+// Alpha.6.5.9.1: Disable.
+test('Disable the choice-locked attacker, not a Pokemon whose other moves are as good',{timeout:300000},async()=>{
+ // Turn 1: Scarf Basculegion uses Wave Crash, Garchomp Protects. Turn 2:
+ // Basculegion is locked into Wave Crash, so a Disable leaves it nothing.
+ const state=await capture({ai:DISABLER,opponent:team('basculegion','garchomp','sinistcha','incineroar'),script:{1:['wavecrash','protect']},turn:2});
+ for(const [bk,tc] of [[12,12],[12,1],[8,12],[20,20]]){
+  const s=score(state,profileWith(bk,tc));
+  // At TC 20 the counterplay check expects the locked Pokemon to switch out,
+  // which wastes the Disable, so the trainer plays safe; it still ranks the
+  // Disable on Basculegion above every other Disable.
+  if(tc<20)assert.ok(s.uses(s.chosen,'disable',1),`BK ${bk} TC ${tc}: chose ${s.chosen.label}`);
+  assert.ok(s.best('disable',1).score>s.best('disable',2).score,`BK ${bk} TC ${tc}`);
+  if(tc>1)assert.ok(s.best('disable',1).features.support>0,'the Disabled turns are valued');
+  // Disabling Garchomp's Protect takes nothing it needs.
+  assert.ok(!(s.best('disable',2).features.support>0));
+ }
+ // Ally Disable is never a plan.
+ assert.ok(!score(state,profile(20)).rows.some(x=>x.parts.some(p=>p.move==='disable'&&p.targetLoc<0)));
+});
+
+test('no Disable into a Pokemon that has not moved, at any rating',{timeout:300000},async()=>{
+ const state=await capture({ai:DISABLER,opponent:team('basculegion','garchomp','sinistcha','incineroar'),script:{},turn:1});
+ for(const [bk,tc] of [[1,1],[4,4],[8,8],[12,12],[20,20]]){
+  const s=score(state,profileWith(bk,tc));
+  assert.ok(!s.uses(s.chosen,'disable'),`BK ${bk}: chose ${s.chosen.label}`);
+  for(const t of [1,2])assert.ok(s.best('disable',t).features.support<=0,`BK ${bk} target ${t}`);
+ }
+});
+
+test('BK 9+ sees Armor Tail stop a Prankster Disable',{timeout:300000},async()=>{
+ const state=await capture({ai:DISABLER,opponent:team('basculegion','farigiraf','garchomp','sinistcha'),script:{1:['wavecrash','helpinghand']},turn:2});
+ // The Disable plans with an attacking partner, so only the Disable can add support.
+ const disable=s=>s.rows.find(x=>s.uses(x,'disable',1)&&s.uses(x,'matchagotcha'));
+ // BK 12 counts the Disable only in the few scenarios where Farigiraf leaves
+ // the field before it (a switch), BK 8 in every one.
+ const known=disable(score(state,profileWith(12,12))).features.support,unaware=disable(score(state,profileWith(8,12))).features.support;
+ assert.ok(unaware>0);assert.ok(known<.1*unaware,`BK 12 ${known}, BK 8 ${unaware}`);
+});
+
+test('a Prankster Disable really stops the locked Wave Crash',{timeout:300000},async()=>{
+ const opponent=team('basculegion','garchomp','sinistcha','incineroar');
+ let after=null;
+ const {log}=await doublesBattle({a:{id:'A',name:'AI',team:DISABLER,battlerProfile:profileWith(12,12)},b:{id:'B',name:'Script',team:opponent,battlerProfile:profile()},seed:41,sheetMode:'open',manualId:'B',agents:{A:PRIMARY_DOUBLES_POLICY},tuningByPlayer:{A:'standard'},fixedPreview:{A:'1234'},timeoutMs:120000,benchmarkDecisionDiagnostics:false,
+  onChoice:view=>{if(view.phase==='preview')return 'team 1234';if(view.turn>=3){after??=view;return '__forfeit__';}return view.forced?view.actions[0].id:pick(view,view.turn===1?['wavecrash','protect']:['wavecrash','dragonclaw']);}});
+ // The observation keeps which move is Disabled, for prediction.
+ assert.equal(after.activeOwn[0].volatiles.Disable,'wavecrash');
+ assert.ok(log.some(l=>/^\|-start\|p2a: Basculegion\|Disable\|Wave Crash/.test(l)),'Disable landed on Wave Crash');
+ assert.ok(log.some(l=>/^\|cant\|p2a: Basculegion\|Disable\|Wave Crash/.test(l)),'Wave Crash stopped this turn');
+});
+
+test('prediction drops a Disabled foe\'s Disabled move',{timeout:300000},async()=>{
+ const state=await capture({ai:DISABLER,aiProfile:profileWith(12,12),opponent:team('basculegion','garchomp','sinistcha','incineroar'),script:{1:['wavecrash','protect'],2:['wavecrash','dragonclaw']},turn:3});
+ assert.equal(state.view.activeOpp[0].volatiles.Disable,'wavecrash');
+ const d=chooseDoubles({...state,r:()=>.5,policy:PRIMARY_DOUBLES_POLICY,profile:profileWith(12,12),diagnostics:true});
+ assert.ok(!d.predictions[0].some(x=>x.move==='wavecrash'),JSON.stringify(d.predictions[0].map(x=>x.move||x.kind)));
+ // The 6.5.8 baseline still expects the Wave Crash.
+ const old=chooseDoubles({...state,r:()=>.5,policy:'attributes-encore-taunt',profile:profileWith(12,12),diagnostics:true});
+ assert.ok(old.predictions[0].some(x=>x.move==='wavecrash'));
+});
+
+test('without Disable or Cursed Body in the game, the primary plays exactly like the 6.5.8 primary',{timeout:300000},async()=>{
+ const play=policy=>doublesBattle({a:{id:'A',name:'A',team:AI,battlerProfile:profile(12)},b:{id:'B',name:'B',team:team('garchomp','scizor','incineroar','sinistcha'),battlerProfile:profile(12)},seed:43,sheetMode:'open',agents:{A:policy,B:policy},tuningByPlayer:{A:'standard',B:'standard'},timeoutMs:120000});
+ const [now,before]=[await play(PRIMARY_DOUBLES_POLICY),await play('attributes-encore-taunt')];
+ assert.equal(now.aiStats.errors,0);assert.ok(now.turns>2);
+ assert.deepEqual(now.log,before.log);
 });
