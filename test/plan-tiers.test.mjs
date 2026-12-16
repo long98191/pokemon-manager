@@ -53,8 +53,9 @@ test('a first-instinct turn simulates only the best quick-score plan',async()=>{
   assert.equal(g.aiStats.byPlayer.b.instinctTurns,0);
 });
 
-test('at TC 20 the primary plays exactly like the 6.5.6.1 primary',async()=>{
-  const [now,before]=[await play(rated(20),'attributes','attributes-counterplay'),await play(rated(20),'attributes-counterplay','attributes-counterplay')];
+// Checked on the 6.5.7.1 primary: Encore and Taunt (6.5.8) change play at every rating.
+test('at TC 20 the plan tiers play exactly like the 6.5.6.1 primary',async()=>{
+  const [now,before]=[await play(rated(20),'attributes-lineup-blunders','attributes-counterplay'),await play(rated(20),'attributes-counterplay','attributes-counterplay')];
   assert.equal(now.aiStats.byPlayer.a.instinctTurns,0);
   assert.equal(now.aiStats.errors,0);
   assert.deepEqual(now.log,before.log);

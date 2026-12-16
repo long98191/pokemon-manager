@@ -10,6 +10,7 @@ import {responseOptions} from './doubles-response-features.mjs';
 import {fittedResponseProbabilities} from './doubles-response-model.mjs';
 import {predictionLadder} from './doubles-prediction-ladder.mjs';
 import {planTier,instinctChance,ALL_PLANS} from './doubles-plan-tiers.mjs';
+import {disruptionContext,statusValue,lockedMoveValue,futureFactor,priorityBlock,encoreable} from './doubles-disruption.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
 const boosting=new Set(['swordsdance','dragondance','nastyplot','calmmind','bulkup','quiverdance','agility','shellsmash']);
@@ -68,7 +69,10 @@ function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
   const t=targetOf(side,part.targetLoc,slot),q=(t.side===side?own:foes)[t.slot],hostile=t.side!==side;
   const choices=m.id==='partingshot'?reserveCandidates(view,side).sort((a,b)=>foes.filter(isLive).reduce((n,f)=>n+Math.max(0,...(f.types||[]).map(t=>typeMult(dex,t,a)))-Math.max(0,...(f.types||[]).map(t=>typeMult(dex,t,b))),0)):[];
   const event={...e,kind:'support',utility,accuracy:typeof m.accuracy==='number'?m.accuracy/100:1,boosts:m.self?.boosts|| (m.target==='self'?m.boosts:null),targetStatus:({willowisp:'brn',thunderwave:'par'})[m.id],taunt:m.id==='taunt',targetBoosts:m.id==='partingshot'?{atk:-1,spa:-1}:null,pivotChoices:choices};
-  event.effect=supportEffect(event,p,q,hostile);return event;
+  event.effect=supportEffect(event,p,q,hostile);
+  // Alpha.6.5.8: Encore and Taunt are valued by the turn simulator (doubles-disruption.mjs), not a flat bonus.
+  if(c.disruption&&(m.id==='taunt'||m.id==='encore')){event.utility=0;event.disrupt=true;event.encore=m.id==='encore';event.effect=hostile?1:0;}
+  return event;
  }
  e.kind='attack';e.type=m.type;e.charge=!!m.flags?.charge||['solarbeam','solarblade','dig','fly','bounce','dive','phantomforce','shadowforce','skullbash','meteorbeam','electroshot'].includes(m.id);e.recoil=m.recoil?m.recoil[0]/m.recoil[1]:0;e.drain=m.drain?m.drain[0]/m.drain[1]:0;e.contact=!!m.flags?.contact;e.spread=spreadMove(m.target||part.target);e.targets=e.spread?[0,1].map(slot=>({side:1-side,slot})):part.targetLoc>0?[{side:1-side,slot:part.targetLoc-1}]:part.targetLoc<0?[{side,slot:-part.targetLoc-1}]:[];
  if(['allAdjacent','all'].includes(m.target||part.target))e.targets.push({side,slot:1-slot});
@@ -207,7 +211,7 @@ export function selectBeam(rows,cap){
 export function selectCalibratedBeam(rows,cap){
  const sorted=[...rows].sort((a,b)=>b.cheap-a.cheap||a.a.id.localeCompare(b.a.id)),out=[],seen=new Set(),add=x=>{if(x&&!seen.has(x.a.id)&&out.length<cap){out.push(x);seen.add(x.a.id);}};
  const attack=e=>e?.kind==='attack'&&!e.invalid&&e.move!=='fakeout';
- const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||['taunt','fakeout'].includes(e.move)&&!e.invalid:false;
+ const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||!!e.encore||['taunt','fakeout'].includes(e.move)&&!e.invalid:false;
  for(const x of sorted.slice(0,Math.max(1,Math.floor(cap*.48))))add(x);
  const queues=[];for(const kind of ['protect','switch','control','interrupt'])for(const slot of [0,1]){
   const keys=new Set(),q=[];for(const x of sorted){const a=x.events[slot]||{},b=x.events[1-slot];if(!category(a,kind)||!attack(b))continue;const k=[b.part?.targetLoc??0,b.spread,!!a.megaMon,!!b.megaMon,a.kind==='switch'?a.replacement?.id:''].join(':');if(!keys.has(k)){keys.add(k);q.push(x);}}queues.push(q);
@@ -229,7 +233,7 @@ export function selectRefinedBeam(rows,cap,roles=ALL_PLANS.roles){
  const add=x=>{if(!x||ids.has(x.a.id)||out.length>=cap)return;out.push(x);ids.add(x.a.id);intentions.add(intent(x));};
  if(cap>=sorted.length)return sorted;
  const attack=e=>e?.kind==='attack'&&!e.invalid&&e.move!=='fakeout';
- const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||e.move==='taunt'||e.move==='fakeout'&&!e.invalid:false;
+ const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||!!e.encore||e.move==='taunt'||e.move==='fakeout'&&!e.invalid:false;
  const paired=(x,k,slot)=>category(x.events[slot]||{},k)&&attack(x.events[1-slot]);
  const double=x=>x.events.length===2&&x.events.every(attack)&&x.events[0].part?.targetLoc>0&&x.events[0].part.targetLoc===x.events[1].part?.targetLoc;
  const unthought=roles.length<ALL_PLANS.roles.length?x=>ALL_PLANS.roles.some(k=>!roles.includes(k)&&(k==='double'?double(x):paired(x,k,0)||paired(x,k,1))):()=>false;
@@ -288,7 +292,63 @@ function forecastScenario(s,result,board,used=s.weight){
  }));
  return {weight:s.weight,counterplayWeight:used,events:s.events.map(e=>({side:e.side,slot:e.slot,kind:e.kind,move:e.move,targetLoc:e.part?.targetLoc,replacement:e.replacement?.name})),mons};
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null}){
+// Alpha.6.5.8: per-decision numbers behind Encore and Taunt. For every active
+// Pokemon: its attacks' value against the opposing actives (damage plus half a
+// KO, as the quick score counts it), its status moves and its best option. A
+// lock is worth best minus the locked move; a Taunt the status moves it would
+// have used (the response model's probabilities for opponents, half its best
+// status move for our own side).
+export function disruptionSetup(ctx,{view,dex,est,c,last,sets}){
+ ctx.last=last.map(side=>side.map(x=>id(x)));
+ const mons=[view.activeOwn,view.activeOpp],cache=new Map();
+ const scene=side=>({tailwindUp:!!(side===0?view.ownSideConditions:view.opponent.sideConditions)?.Tailwind,trickRoom:!!(view.field.conditions['Trick Room']||view.field.conditions.TrickRoom)});
+ const info=(side,slot)=>{const k=side*2+slot;if(cache.has(k))return cache.get(k);
+  const p=mons[side][slot];let x=null;
+  if(isLive(p)){const foes=mons[1-side].filter(isLive),names=side===0?(p.moves||[]):(p.sheet?.moves||p.revealedMoves||[]),attack=new Map(),status=[],sc=scene(side);
+   for(const name of names){const m=dex.moves.get(typeof name==='string'?name:name?.id||name?.move);if(!m?.exists)continue;
+    if(m.category==='Status'){status.push(m.id);continue;}
+    const vals=foes.map(q=>{try{const d=est.damage(p,q,m,side===1,false);return Math.min(monHP(q),d.damage||0)+.5*(d.ko||0);}catch{return 0;}});
+    attack.set(m.id,spreadMove(m.target)?vals.reduce((n,v)=>n+v,0):Math.max(0,...vals));}
+   const best=Math.max(0,...attack.values(),...status.map(m=>statusValue(m,sc)));
+   x={attack,status,best,sc};}
+  cache.set(k,x);return x;};
+ const denialPerTurn=(side,slot)=>{const x=info(side,slot);if(!x||!x.status.length)return 0;
+  if(side===1&&ctx.pred?.[slot]?.length)return ctx.pred[slot].reduce((n,r)=>n+(x.status.includes(id(r.move))&&r.kind!=='attack'&&r.kind!=='switch'?(r.weight||0)*statusValue(r.move,x.sc):0),0);
+  return .5*Math.max(0,...x.status.map(m=>statusValue(m,x.sc)));};
+ ctx.lockGap=(side,slot,move)=>{const x=info(side,slot);if(!x)return 0;return Math.max(0,x.best-lockedMoveValue(move,x.attack.get(id(move))));};
+ ctx.lockValue=(side,slot,move,turns)=>ctx.foresight*ctx.weights.lock*ctx.lockGap(side,slot,move)*futureFactor(turns,ctx.weights);
+ ctx.denialPerTurn=denialPerTurn;
+ ctx.denialValue=(side,slot,turns)=>ctx.foresight*ctx.weights.denial*denialPerTurn(side,slot)*futureFactor(turns,ctx.weights);
+ ctx.cancelValue=(move,sc)=>ctx.weights.cancel*statusValue(move,sc);
+ ctx.encoreable=m=>encoreable(dex,m);
+ const memo=new Map();
+ ctx.encoredEvent=(side,slot,move,original)=>{const k=side+':'+slot+':'+move+':'+(original?.part?.targetLoc??'');
+  if(!memo.has(k)){const m=dex.moves.get(move);let ev=null;
+   if(m?.exists){const foes=mons[1-side],targeted=['normal','adjacentFoe','any'].includes(m.target),orig=original?.part?.targetLoc;
+    const targetLoc=targeted?(orig>0&&isLive(foes[orig-1])?orig:foes.findIndex(isLive)+1||1):null;
+    try{ev=eventFor(view,dex,side,slot,{kind:'move',move:m.id,target:m.target,targetLoc},m,c,ctx.last[side][slot],sets);}catch{ev=null;}}
+   memo.set(k,ev);}
+  const ev=memo.get(k);return ev?{...ev,priority:original?.priority??ev.priority,encored:true}:null;};
+ return ctx;
+}
+// Quick value of a plan's Encore and Taunt, replacing the flat Taunt bonus of
+// the individual score: the next turns' value plus, for a move that goes
+// first (priority) and a trainer who knows it acts this turn, what it stops
+// now. Nothing for a target it cannot affect, as the trainer sees it.
+export function disruptionQuick(ctx,events,get,parts,view){
+ let add=0;const k=ctx.knowledge;
+ events.forEach((e,i)=>{if(!e?.disrupt)return;const x=get(parts[i]).x;add-=x.utility||0;
+  const j=(e.part?.targetLoc||0)-1,q=view.activeOpp[j],p=view.activeOwn[e.slot];if(j<0||!isLive(q))return;
+  if(effectiveAbility(p)==='prankster'&&q.types?.includes('Dark'))return;
+  if(k.blockers&&priorityBlock({source:p,target:q,targetAlly:isLive(view.activeOpp[1-j])?view.activeOpp[1-j]:null,priority:e.priority,field:view.field}))return;
+  if(k.reflect&&(effectiveAbility(q)==='magicbounce'||effectiveItem(q)==='mentalherb'||[q,view.activeOpp[1-j]].some(r=>isLive(r)&&effectiveAbility(r)==='aromaveil')))return;
+  const first=k.sameTurn&&e.priority>0;
+  if(e.move==='taunt'){if(!canTaunt(q))return;add+=ctx.denialValue(1,j,2)+(first?ctx.weights.cancel*ctx.denialPerTurn(1,j):0);return;}
+  const last=ctx.last[1][j];if(!last||!ctx.encoreable(last)||Object.keys(q.volatiles||{}).some(v=>id(v)==='encore'))return;
+  add+=ctx.lockValue(1,j,last,2)+(first?ctx.weights.lock*ctx.lockGap(1,j,last):0);});
+ return add;
+}
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false}){
  // The Damage Calculation ladder replaces the interim perception width and
  // tells the turn simulator what the trainer recognises.
  const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{})},weights=alpha5Weights(c);
@@ -298,7 +358,8 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  const sequenceMetrics=benchmarkSequenceMetrics?createSequenceMetrics():null,hitCache=benchmarkSequenceOptimization?new WeakMap():null,sequenceTrace=benchmarkSequenceAudit?[]:null;
  if(diagnostics){const raw=est.damage;est={...est,damage:(...args)=>{const t=mark();try{return raw(...args);}finally{damageMs+=mark()-t;damageInvocations++;}}};}
  if(view.phase==='preview')return preview({view,actions,sets,dex,c,r,diagnostics,profile});
- const valid=actions.filter(a=>a.parts);if(!valid.length)return {actionId:actions[0].id,metrics:{...est.metrics(),expanded:actions.length,retained:1,responses:0,evaluated:0,scenarios:0}};
+ // Alpha.6.5.8: never Encore or Taunt the partner.
+ const valid=actions.filter(a=>a.parts&&!(disruption&&a.parts.some(p=>p.kind==='move'&&['encore','taunt'].includes(id(p.move))&&p.targetLoc<0)));if(!valid.length)return {actionId:actions[0].id,metrics:{...est.metrics(),expanded:actions.length,retained:1,responses:0,evaluated:0,scenarios:0}};
  // Speed hypotheses depend on the public view only. Build them first so an
  // estimator that shares one investment vector between Speed and damage can
  // restrict it before any damage request of this decision.
@@ -307,6 +368,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  if(speedContext)est.observeSpeed?.(speedContext);
  est.setPhase?.('preliminary');
  const tier=responseModel==='ladder'?predictionLadder(profile?.battling?.prediction):null,last=observedLastMoves(view,sequenceMetrics),fitted=responseModel?{model:tier?tier.model:responseModel,...(tier?{share:tier.share,maxResponses:tier.maxResponses}:{}),lastActions:lastOpponentActions(view,observedLastMoves(view))}:null,prepared=executionRefined?observedChargePreparations(view,sequenceMetrics):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
+ if(disruption&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile),{view,dex,est,c,last,sets});
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
  if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&effectiveAbility(p)!==effectiveAbility(view.activeOwn[e.slot])&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&effectiveAbility(partner.megaMon)!==effectiveAbility(view.activeOwn[partner.slot])&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});
@@ -322,11 +384,14 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
   const avoided=pred.map(rows=>Math.min(1,rows.reduce((n,r)=>n+(r.kind==='protect'?r.weight*(r.success??1):r.kind==='switch'?.5*r.weight:0),0)));
   if(avoided.some(x=>x>0))for(const row of rows)for(const {x} of row.a.parts.map(get))for(const target of x.targets||[])row.cheap-=avoided[target.i]*(Math.min(monHP(view.activeOpp[target.i]),target.damage)+.4*(target.ko||0));
   timings.predictionMs+=mark()-t;t=mark();}
+ // Alpha.6.5.8: Encore and Taunt get their quick value from the predicted responses.
+ if(c.disruption&&pred){c.disruption.pred=pred;for(const row of rows)row.cheap+=disruptionQuick(c.disruption,row.events,get,row.a.parts,view);}
  // Alpha.6.5.6.2: on a first-instinct turn the trainer plays the plan with the best quick score without thinking the turn through.
  const chance=instinctTurns===true?instinctChance(profile?.battling?.tacticalCoordination):Number.isFinite(instinctTurns)?instinctTurns:0;
  const instinct=chance>0&&!view.forced&&!benchmarkExhaustive&&Number.isFinite(instinctRoll)&&instinctRoll<chance;
  const beam=instinct?[rows.reduce((b,x)=>x.cheap>b.cheap||x.cheap===b.cheap&&x.a.id<b.a.id?x:b)]:(legacySpeed||speedV42?selectBeam:beamRefined?selectRefinedBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(fixedBeam??c.beam,rows.length),plan.roles);timings.beamMs=mark()-t;t=mark();
  if(!pred){est.setPhase?.('prediction');pred=view.forced?[[],[]]:opponentAction?blendOracle(oracleResponses(view,dex,c,last,sets,opponentAction),oracleBlend<1?predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted):null,oracleBlend):predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted);timings.predictionMs=mark()-t;t=mark();}
+ if(c.disruption)c.disruption.pred=pred;
  est.setPhase?.('setup');t=mark();
  // Coverage target rises with Prediction: the share of the response model's
  // probability the turn simulator must see (Alpha.6.5.5.1).

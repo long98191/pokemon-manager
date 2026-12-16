@@ -2,6 +2,7 @@ import {weightedDamage} from './damage-distribution.mjs';
 import {moveExecution,chargeEffect,weatherActive} from './doubles-move-execution.mjs';
 // Alpha.6 expected-state extensions; Showdown remains authoritative.
 import {stage,targetOf,changeStages,statusAllowed,canTaunt,supportEffect} from './doubles-effectiveness.mjs';
+import {priorityBlock} from './doubles-disruption.mjs';
 import {effectiveItem,effectiveAbility,weatherForAbility,sequenceMaxHP} from './doubles-knowledge.mjs';
 import {createHPWorkspace,fullHP,summarizeHP,hitHP,damageHP,healHP,berryHP} from './doubles-hp-distribution.mjs';
 export const clamp01=x=>Math.max(0,Math.min(1,x));
@@ -129,7 +130,7 @@ export function hitRows(d,scale=1,metrics=null){
 export function createSequenceMetrics(){return {rollouts:0,queueSorts:0,comparatorCalls:0,speedCalls:0,speedContextBuilds:0,speedCacheHits:0,speedInvalidations:0,modifierLookups:0,modifierCacheHits:0,modifierSignatureBuilds:0,hitOutcomes:0,rollTerms:0,distributionCacheHits:0,distributionPreparations:0,moveLookups:0,moveCacheHits:0,logSummaryReads:0,logLinesRescanned:0,sequentialMs:0};}
 // histogram: the corrected simulator's HP distribution (doubles-hp-distribution.mjs);
 // hp and alive are then read from dist after every change.
-const actor=(p,side,slot,histogram=false)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,...(histogram?{dist:fullHP(monHP(p))}:{}),protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1});
+const actor=(p,side,slot,histogram=false)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,...(histogram?{dist:fullHP(monHP(p))}:{}),protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1,tauntedNow:0,last:''});
 const key=(s,i)=>s*2+i;
 export function simulateSequence({board,events,damage,speed,config,trickRoom=false,history={},tieOrder=0,field={},sideConditions=[{},{}],forced=false,effectiveness=()=>1,reserves=[[],[]],actionSpeed=false,ignoreRoom=false,executionRefined=false,damageCorrections=false,optimizeSequence=false,sequenceMetrics=null,hitCache=null}){
  const metrics=sequenceMetrics;if(metrics)metrics.rollouts++;
@@ -142,6 +143,10 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  const sync=a=>{const x=summarizeHP(a.dist);a.hp=x.hp;a.alive=x.alive;if(a.hp<1e-8||a.alive<1e-8){a.hp=0;a.alive=0;a.dist=[];}};
  const state=board.flatMap((side,s)=>side.map((p,i)=>actor(p,s,i,histogram))),initial=state.map(x=>x.hp),features={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},execution=[],queue=events.filter(Boolean).map(e=>({...e})),guards=[0,0];let room=trickRoom,redirect=[null,null],weather=field.weather||null,megaDone=false;const conditions=sideConditions.map(x=>({...x})),bench=reserves.map(x=>[...x]);
  const boardContext=()=>({...field,weather,sideConditions:conditions,conditions:{...field.conditions,'Trick Room':room}});
+ // Alpha.6.5.8 (primary only): Encore, Taunt and priority blockers, as the
+ // trainer's Battle Knowledge sees them (doubles-disruption.mjs).
+ const dis=config?.disruption||null;
+ if(dis)for(const x of state)x.last=dis.last?.[x.side]?.[x.slot]||'';
  const entry=a=>{const w=weatherForAbility(a.p);if(w)weather=w;if(effectiveAbility(a.p)==='intimidate')for(const q of state.filter(x=>x.side!==a.side&&x.alive)){const ability=effectiveAbility(q.p);if(['clearbody','whitesmoke','fullmetalbody','innerfocus','oblivious','owntempo','scrappy','hypercutter'].includes(ability)||effectiveItem(q.p)==='clearamulet')continue;q.p={...q.p,boosts:changeStages(q.p,{atk:-1},true).boosts};}};
  const updateHP=a=>({...a.p,hp:100*a.hp/Math.max(a.alive,1e-8),current:undefined});
  const account=(target,amount,ko,source)=>{if(source===target.side){if(target.side===0){features.incoming+=amount;features.lost+=ko;}else{features.damage+=amount;features.ko+=ko;}}};
@@ -226,6 +231,48 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   else if(from.side===1&&to.side===1){features.damage+=amount;features.ko+=ko;}
   berry(to);return amount;
  };
+ // Priority moves aimed at an opponent: Armor Tail, Queenly Majesty, Dazzling
+ // and Psychic Terrain (Battle Knowledge 9+).
+ function guardedFrom(a,q,e){
+  if(!dis.knowledge.blockers||!(e.priority>0)||!q.alive)return false;
+  const ally=get(q.side,1-q.slot);
+  return !!priorityBlock({source:a.p,target:q.p,targetAlly:ally?.alive?ally.p:null,priority:e.priority,field:boardContext()});
+ }
+ // Encore and Taunt: what lands, what it changes this turn and what the
+ // turns after are worth (positive for us, negative when aimed at us).
+ function disrupt(e,a,chance){
+  const t=targetOf(e.side,e.part?.targetLoc,e.slot),q=get(t.side,t.slot),hostile=t.side!==e.side,k=dis.knowledge;
+  const fail=()=>{if(e.side===0)features.ineffective+=chance;};
+  if(!hostile||!q?.alive)return fail();
+  const success=chance*q.alive*(1-(q.protect||0))*(e.accuracy??1),ally=get(q.side,1-q.slot);
+  const vol=x=>Object.keys(q.p?.volatiles||{}).some(v=>v.toLowerCase().replace(/[^a-z]/g,'')===x);
+  if(effectiveAbility(a.p)==='prankster'&&q.p?.types?.includes('Dark'))return fail();
+  if(guardedFrom(a,q,e))return fail();
+  if(k.reflect&&[q,ally].some(x=>x?.alive&&effectiveAbility(x.p)==='aromaveil'))return fail();
+  if(k.reflect&&effectiveAbility(q.p)==='magicbounce'&&!['moldbreaker','teravolt','turboblaze'].includes(effectiveAbility(a.p))){
+   // Reflected: a Taunt lands on the user, an Encore fails.
+   if(e.move==='taunt'&&success>=.5&&canTaunt(a.p)){a.p={...a.p,volatiles:{...a.p.volatiles,Taunt:true}};const v=dis.denialValue(a.side,a.slot,3)*success;features.support+=a.side===0?-v:v;}
+   return fail();
+  }
+  if(k.reflect&&effectiveItem(q.p)==='mentalherb'){if(success>=.5)q.p=removeItem(q.p);return fail();}
+  const turns=q.acted?3:2;
+  if(e.move==='taunt'){
+   if(!canTaunt(q.p))return fail();
+   if(success>=.5){q.p={...q.p,volatiles:{...q.p.volatiles,Taunt:true}};if(k.sameTurn&&!q.acted)q.tauntedNow=success;}
+   const v=dis.denialValue(q.side,q.slot,turns)*success;
+   if(e.side===0){features.support+=v;features.productiveSupport+=v>0?success:0;if(!(v>0)&&!(k.sameTurn&&!q.acted))features.ineffective+=chance;}else features.support-=v;
+   return;
+  }
+  const last=q.last;
+  if(!last||vol('encore')||!dis.encoreable(last))return fail();
+  if(success>=.5){
+   q.p={...q.p,volatiles:{...q.p.volatiles,Encore:true}};
+   if(k.sameTurn&&!q.acted){const i=queue.findIndex(x=>x.side===q.side&&x.slot===q.slot&&!['switch','pass'].includes(x.kind));
+    if(i>=0&&queue[i].move!==last){const next=dis.encoredEvent(q.side,q.slot,last,queue[i]);if(next)queue[i]=next;}}
+  }
+  const v=dis.lockValue(q.side,q.slot,last,turns)*success;
+  if(e.side===0){features.support+=v;features.productiveSupport+=success;}else features.support-=v;
+ }
  while(queue.length){
   if(!megaDone&&!queue.some(e=>e.kind==='switch')){megaDone=true;for(const e of sortEvents(queue.filter(e=>e.megaMon))){const a=get(e.side,e.slot);if(a.alive){const oldAbility=effectiveAbility(a.p);a.p={...e.megaMon,boosts:a.p.boosts};if(effectiveAbility(a.p)!==oldAbility)entry(a);}}}
   sortEvents(queue);const e=queue.shift(),a=get(e.side,e.slot),ally=get(e.side,1-e.slot);
@@ -233,7 +280,11 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   const chance=a.alive*(1-a.flinch);
   if(e.kind==='switch'){if(!isLive(e.replacement))continue;swapIn(a,e.replacement);if(e.side===0){features.position+=(e.position||0);features.resource+=e.resource||0;}execution.push({side:e.side,slot:e.slot,move:'switch',probability:1});continue;}
   if(!chance||e.invalid)continue;
-  execution.push({side:e.side,slot:e.slot,move:e.move,probability:chance});a.acted=true;
+  // A Taunt that landed earlier this turn stops a status move (Battle Knowledge 5+).
+  if(dis&&a.tauntedNow&&e.kind!=='attack'){
+   if(e.side===1)features.support+=dis.cancelValue(e.move,{tailwindUp:!!conditions[1].Tailwind,trickRoom:room})*chance*a.tauntedNow;else features.ineffective+=chance;
+   execution.push({side:e.side,slot:e.slot,move:e.move,probability:chance,cancelled:'taunt'});a.acted=true;continue;}
+  execution.push({side:e.side,slot:e.slot,move:e.move,probability:chance});a.acted=true;if(dis)a.last=e.move;
   
   if(e.kind==='protect'){a.protect=chance*(e.success??1);if(e.side===0)features.resource+=e.resource||0;continue;}
   if(e.kind==='redirect'){redirect[e.side]={slot:e.slot,chance,powder:e.powder};continue;}
@@ -245,13 +296,15 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   if(e.kind==='trickroom'){if(chance>=.5)room=!room;if(e.side===0){features.support+=(e.utility||0)*chance;features.productiveSupport+=chance;}continue;}
   if(e.side===0)features.resource+=(e.resource||0)*chance;
   if(e.kind==='support'){
+   if(dis&&(e.move==='taunt'||e.move==='encore')){disrupt(e,a,chance);continue;}
    const t=targetOf(e.side,e.part?.targetLoc,e.slot),q=get(t.side,t.slot),hostile=t.side!==e.side;
-   const success=chance*(q?.alive??0)*(1-(q?.protect||0))*(e.accuracy??1),effect=supportEffect(e,a.p,q?.p,hostile);
+   const guarded=!!dis&&hostile&&!!q&&guardedFrom(a,q,e);
+   const success=chance*(q?.alive??0)*(1-(q?.protect||0))*(e.accuracy??1),effect=guarded?0:supportEffect(e,a.p,q?.p,hostile);
    const prob=e.boosts?chance:success;
    if(e.side===0){features.support+=(e.utility||0)*effect*prob;features.productiveSupport+=effect>0?prob:0;features.ineffective+=effect<=0?chance:0;}
    if(e.boosts&&chance>=.5)a.p={...a.p,boosts:changeStages(a.p,e.boosts).boosts};
    let changed=false;
-   const pranksterBlocked=hostile&&effectiveAbility(a.p)==='prankster'&&q?.p?.types?.includes('Dark');
+   const pranksterBlocked=hostile&&effectiveAbility(a.p)==='prankster'&&q?.p?.types?.includes('Dark')||guarded;
    if(q?.alive&&success>=.5&&!pranksterBlocked){
     if(e.targetBoosts){const result=changeStages(q.p,e.targetBoosts,hostile);q.p={...q.p,boosts:result.boosts};changed=result.changed;}
     if(e.targetStatus&&statusAllowed(q.p,e.targetStatus,a.p,{id:e.move,category:'Status',hostile}))q.p={...q.p,status:e.targetStatus};
@@ -296,6 +349,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   const statChanges=damageCorrections?e.statChanges:null,sheerForce=effectiveAbility(a.p)==='sheerforce';let landed=0;
   for(const target of targets){
    if(!target.alive)continue;
+   if(dis&&target.side!==e.side&&guardedFrom(a,target,e))continue;
    const d=damage(updateHP(a),updateHP(target),e,target.side,damageCorrections?{...boardContext(),spreadTargets:damageContext.spreadTargets,helpingHand:damageContext.helpingHand}:boardContext()),scale=d.helpingHandApplied||!perceive.helpingHand?1:1+.5*a.help,guard=e.spread?1-guards[target.side]:1;
    const item=effectiveItem(target.p),amount=apply(a,target,d,chance*guard,scale)||0;dealt+=amount*sequenceMaxHP(target.p);if(amount>0)target.tookHit=true;
    const resist={occa:'Fire',passho:'Water',wacan:'Electric',rindo:'Grass',yache:'Ice',chople:'Fighting',kebia:'Poison',shuca:'Ground',coba:'Flying',payapa:'Psychic',tanga:'Bug',charti:'Rock',kasib:'Ghost',haban:'Dragon',colbur:'Dark',babiri:'Steel',roseli:'Fairy',chilan:'Normal'}[item.replace(/berry$/,'')];
