@@ -1,5 +1,21 @@
 # Changelog
 
+### Alpha.6.5.9.2 (Imprison)
+- Before: the AI never used Imprison (0 of 174 carrier moves in 120 games on the 6.5.9.1 primary) against 9.0% for real players (49 of 543), who mostly used it to block an opposing Trick Room. Imprison had no effect in the turn simulator, and an Imprisoned move was hidden from the request, so the AI facing an Imprison chose it and the game rejected the choice.
+- Turn simulator (primary only): Imprison lands on the user (Protect, the priority blockers and Magic Bounce do not apply; a Taunt that goes first stops it) and, from Battle Knowledge 5, stops the foes' moves the user also knows later this turn, such as a Trick Room at -7. It fails when the user is already Imprisoning.
+- Value (`src/ai/doubles-disruption.mjs`, revision `disruption-3`, weight `imprison` 5): per turn, each foe's chance of using a shared move (the response model) times what it loses: a status move's value, or for an attack the gap to its best unshared option; over 3 turns with the usual discount, stay-in chance and Tactical Coordination foresight. The quick score adds this turn's shared status moves that go after the Imprison. Imprison is worth nothing when the foes share no move with the user.
+- Prediction and actions: the primary drops a foe's moves shared with our Imprisoning Pokémon from its predicted responses, and leaves out its own moves an Imprisoning foe is known to have (the game hides them in the request).
+- Usage at every attribute 12 (primary-vs-primary Bo1 games on pool teams where one side carries Imprison, no errors), within Long's band of half to one and a half times:
+
+  | | Real players | Before (120 games) | After (240 games) |
+  |---|---|---|---|
+  | Imprison, share of the carrier's moves | 9.0% | 0.0% | 7.5% (25 of 332) |
+
+  14 of the 23 Imprisons in the 200-game calibration run faced a team with Trick Room that the user also knew. Weight 3 gave 7.1% and 6 gave 11.0% (120 games each).
+- Recognition tests: Farigiraf Imprisons against a Trick Room Sinistcha at BK/TC 12 and 20, and Sinistcha's Trick Room then fails in the battle; no Imprison against foes that share no move with it at BK/TC 1, 4, 8, 12 and 20; prediction drops the shared moves. Unit tests cover the same-turn stop, Taunt stopping Imprison and the value.
+- Policies: new baseline `attributes-disable` is the 6.5.9.1 primary (`disruption: 'disable'`). A seeded game with none of these moves plays the same on the primary, `attributes-disable` and `attributes-encore-taunt`.
+- Speed (40 games each, same seeds, 4 processes on the 4-core cloud container): 3.88 s a game against 3.96.
+
 ### Alpha.6.5.9.1 (Disable and Cursed Body)
 - Before: the AI used Disable on 1.8% of a carrier's moves (6.5.8 primary, 109 carrier moves), against 18.0% for real players (354 of 1,970 in the 7,296 open-sheet Reg M-A games). Disable had no effect in the turn simulator, prediction kept expecting a Disabled move, and Cursed Body was ignored. Plan: the "Alpha.6.5.9 plan: Disable, Torment and Imprison" doc (https://claude.ai/artifact/D8TXDDUnyS1Vv1bahph5Nj). Long decided: Cursed Body ships with Disable, one PR per move, Torment gets the simulator rule only.
 - Turn simulator (primary only): a Disable that lands before the target moves stops its last move this turn; it fails without a last move, on Struggle, on a target already Disabled, from Prankster on a Dark type, and behind the priority blockers, Aroma Veil, Magic Bounce and Mental Herb like Encore. It lasts 4 turns counting this one (5 if the target already moved), as the pinned simulator does. Cursed Body (Battle Knowledge 13+): a hit on it costs the attacker 30% of a Disable of that move for 3 turns, unless Aroma Veil, Mental Herb or an existing Disable stops it.

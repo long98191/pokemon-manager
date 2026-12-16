@@ -12,7 +12,7 @@ import {championsDex as dex} from '../src/teams/champions-engine.mjs';
 const profile=(bk=20,tc=20)=>({battling:{damageCalculation:20,battleKnowledge:bk,tacticalCoordination:tc,prediction:20},personality:{}});
 const mon=(name,spe,extra={})=>({name,species:name,hp:100,types:['Normal'],stats:{hp:150,spe},boosts:{},volatiles:{},...extra});
 // A stand-in for disruptionSetup: fixed values, so the tests read the simulator alone.
-const context=(bk=20,tc=20,extra={})=>disruptionContext(profile(bk,tc),{last:[['',''],['','']],lockValue:()=>.5,lockGap:()=>.5,denialValue:()=>.3,denialPerTurn:()=>.3,cancelValue:m=>statusValue(m),encoreable:m=>m!=='encore',disableValue:(side,slot,move,turns)=>.1*turns,disableable:m=>m!=='struggle',
+const context=(bk=20,tc=20,extra={})=>disruptionContext(profile(bk,tc),{last:[['',''],['','']],lockValue:()=>.5,lockGap:()=>.5,denialValue:()=>.3,denialPerTurn:()=>.3,cancelValue:m=>statusValue(m),encoreable:m=>m!=='encore',disableValue:(side,slot,move,turns)=>.1*turns,disableable:m=>m!=='struggle',knownMoves:()=>['imprison','trickroom','psychic','protect'],imprisonValue:()=>.2,
  encoredEvent:(side,slot,move,orig)=>move==='protect'?{side,slot,kind:'protect',move,priority:orig.priority,success:1/3}:{side,slot,kind:'attack',move,priority:orig.priority,targets:[{side:1-side,slot:0}]},...extra});
 const config=dis=>({...alpha5Config(profile(),resolveAlpha6Tuning()),...(dis?{disruption:dis}:{})});
 const run=(board,events,dis,extra={})=>simulateSequence({board,events,config:config(dis),damage:()=>({rolls:[.4],accuracy:1}),speed:p=>p?.stats?.spe||0,damageCorrections:true,...extra});
@@ -20,6 +20,7 @@ const taunt=(slot=0,target=1,priority=1)=>({side:0,slot,kind:'support',move:'tau
 const encore=(slot=0,target=1,priority=1)=>({side:0,slot,kind:'support',move:'encore',priority,part:{targetLoc:target},accuracy:1,disrupt:true,encore:true,utility:0});
 const hit=(side,slot,target,extra={})=>({side,slot,kind:'attack',move:'tackle',priority:0,targets:[{side:1-side,slot:target}],...extra});
 const disable=(slot=0,target=1,priority=1)=>({side:0,slot,kind:'support',move:'disable',priority,part:{targetLoc:target},accuracy:1,disrupt:true,disable:true,utility:0});
+const imprison=(slot=0)=>({side:0,slot,kind:'support',move:'imprison',priority:0,part:{},accuracy:1,disrupt:true,imprison:true,utility:0,effect:1});
 const room=(side=1,slot=0)=>({side,slot,kind:'trickroom',move:'trickroom',priority:-7,utility:.06});
 
 test('Battle Knowledge tiers and Tactical Coordination foresight',()=>{
@@ -225,4 +226,49 @@ test('Disable is worth the gap to the next best move; a choice-locked Pokemon ha
  assert.ok(ctx.disableValue(1,0,'wavecrash',3)>ctx.disableValue(1,1,'earthquake',3));
  // TC 1 sees nothing in the next turns.
  assert.equal(disruptionSetup(disruptionContext(profile(12,1)),{view:v,dex,est:e2,c:config(),last:[['',''],['wavecrash','dragonclaw']],sets:[]}).disableValue(1,0,'wavecrash',3),0);
+});
+
+// Alpha.6.5.9.2: Imprison.
+test('Imprison before the opposing Trick Room stops it this turn (BK 5+), through Protect and Armor Tail',()=>{
+ const board=[[mon('Farigiraf',40,{ability:'armortail'}),null],[mon('Setter',30),mon('Guard',50,{ability:'armortail'})]];
+ const r=run(board,[imprison(),room()],context(20));
+ assert.equal(r.field.conditions['Trick Room'],false);assert.ok(r.execution.some(x=>x.side===1&&x.cancelled==='imprison'));
+ assert.ok(r.remaining[0].p.volatiles.Imprison);assert.ok(r.features.support>.2,'the next turns and the cancelled Trick Room');
+ // A move the user does not know still works.
+ assert.equal(run(board,[imprison(),{...room(),move:'tailwind',kind:'tailwind'}],context(20)).field.sideConditions[1].Tailwind,1);
+ // BK 1-4 expects it to act from next turn only.
+ assert.equal(run(board,[imprison(),room()],context(4)).field.conditions['Trick Room'],true);
+ // Already Imprisoning: nothing more.
+ const again=run([[mon('Farigiraf',40,{volatiles:{Imprison:true}}),null],[mon('Setter',30),null]],[imprison(),room()],context(20));
+ assert.equal(again.features.support,0);assert.ok(again.features.ineffective>0);
+});
+
+test('a Prankster Taunt that goes first stops the Imprison',()=>{
+ const board=[[mon('Farigiraf',40),null],[mon('Whimsicott',100,{ability:'prankster'}),mon('Setter',30)]];
+ const r=run(board,[{...taunt(0,1),side:1},imprison(),room(1,1)],context(20));
+ assert.ok(r.execution.some(x=>x.side===0&&x.move==='imprison'&&x.cancelled==='taunt'));assert.equal(r.field.conditions['Trick Room'],true);
+});
+
+test('the 6.5.9.1 baseline plays Imprison as a generic status move',()=>{
+ assert.deepEqual([...disruptionMoves('disable')],['encore','taunt','disable']);assert.ok(disruptionMoves(true).has('imprison'));
+ const r=run([[mon('Farigiraf',40),null],[mon('Setter',30),null]],[{...imprison(),disrupt:false,imprison:false},room()],context(20,20,{moves:disruptionMoves('disable')}));
+ assert.equal(r.field.conditions['Trick Room'],true);
+});
+
+test('Imprison is worth the shared moves the foes would use, nothing without one',()=>{
+ const own=[{...mon('Farigiraf',40,{types:['Normal','Psychic']}),moves:['imprison','trickroom','psychic','protect'],active:true},{...mon('Garchomp',102,{types:['Ground','Dragon']}),moves:['earthquake','dragonclaw','protect','rockslide'],active:true}];
+ const mk=opp=>({...view(opp),own,activeOwn:own});
+ const est2={damage:(p,q,m)=>({damage:m.basePower?.3:0,ko:0})};
+ for(const [bk,tc] of [[1,1],[12,12],[20,20]]){
+  const v=mk([foe('Attacker',['closecombat','knockoff','uturn','suckerpunch']),foe('Other',['flamethrower','airslash','heatwave','solarbeam'])]);
+  const ctx=disruptionSetup(disruptionContext(profile(bk,tc)),{view:v,dex,est:est2,c:config(),last:[['',''],['','']],sets:[]});
+  ctx.pred=[[{kind:'attack',move:'closecombat',weight:1}],[{kind:'attack',move:'flamethrower',weight:1}]];
+  assert.equal(ctx.imprisonPerTurn(0,0),0);assert.equal(ctx.imprisonValue(0,0),0);assert.equal(ctx.imprisonNowValue(0,0),0);
+ }
+ const v=mk([foe('Setter',['trickroom','psychic','protect','followme']),foe('Other',['flamethrower','airslash','heatwave','solarbeam'])]);
+ const ctx=disruptionSetup(disruptionContext(profile(12,12)),{view:v,dex,est:est2,c:config(),last:[['',''],['','']],sets:[]});
+ ctx.pred=[[{kind:'trickroom',move:'trickroom',weight:.6},{kind:'attack',move:'psychic',weight:.4}],[{kind:'attack',move:'flamethrower',weight:1}]];
+ // Trick Room is denied (0.22); Psychic (0.3) leaves Follow Me (0.18) as the best unshared option.
+ assert.ok(Math.abs(ctx.imprisonPerTurn(0,0)-(.6*.22+.4*.12))<1e-9);
+ assert.ok(ctx.imprisonValue(0,0)>0);assert.ok(ctx.imprisonNowValue(0,0)>0,'Trick Room goes after a priority-0 Imprison');
 });

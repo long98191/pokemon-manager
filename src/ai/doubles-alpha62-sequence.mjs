@@ -2,7 +2,7 @@ import {weightedDamage} from './damage-distribution.mjs';
 import {moveExecution,chargeEffect,weatherActive} from './doubles-move-execution.mjs';
 // Alpha.6 expected-state extensions; Showdown remains authoritative.
 import {stage,targetOf,changeStages,statusAllowed,canTaunt,supportEffect} from './doubles-effectiveness.mjs';
-import {priorityBlock,isDisabled,disableTurns,CURSED_BODY_CHANCE,CURSED_BODY_TURNS} from './doubles-disruption.mjs';
+import {priorityBlock,isDisabled,disableTurns,isImprisoning,CURSED_BODY_CHANCE,CURSED_BODY_TURNS} from './doubles-disruption.mjs';
 import {effectiveItem,effectiveAbility,weatherForAbility,sequenceMaxHP} from './doubles-knowledge.mjs';
 import {createHPWorkspace,fullHP,summarizeHP,hitHP,damageHP,healHP,berryHP} from './doubles-hp-distribution.mjs';
 export const clamp01=x=>Math.max(0,Math.min(1,x));
@@ -130,7 +130,7 @@ export function hitRows(d,scale=1,metrics=null){
 export function createSequenceMetrics(){return {rollouts:0,queueSorts:0,comparatorCalls:0,speedCalls:0,speedContextBuilds:0,speedCacheHits:0,speedInvalidations:0,modifierLookups:0,modifierCacheHits:0,modifierSignatureBuilds:0,hitOutcomes:0,rollTerms:0,distributionCacheHits:0,distributionPreparations:0,moveLookups:0,moveCacheHits:0,logSummaryReads:0,logLinesRescanned:0,sequentialMs:0};}
 // histogram: the corrected simulator's HP distribution (doubles-hp-distribution.mjs);
 // hp and alive are then read from dist after every change.
-const actor=(p,side,slot,histogram=false)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,...(histogram?{dist:fullHP(monHP(p))}:{}),protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1,tauntedNow:0,disabledNow:null,last:''});
+const actor=(p,side,slot,histogram=false)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,...(histogram?{dist:fullHP(monHP(p))}:{}),protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1,tauntedNow:0,disabledNow:null,imprisonNow:0,last:''});
 const key=(s,i)=>s*2+i;
 export function simulateSequence({board,events,damage,speed,config,trickRoom=false,history={},tieOrder=0,field={},sideConditions=[{},{}],forced=false,effectiveness=()=>1,reserves=[[],[]],actionSpeed=false,ignoreRoom=false,executionRefined=false,damageCorrections=false,optimizeSequence=false,sequenceMetrics=null,hitCache=null}){
  const metrics=sequenceMetrics;if(metrics)metrics.rollouts++;
@@ -292,6 +292,15 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   const v=dis.disableValue(a.side,a.slot,e.move,CURSED_BODY_TURNS)*CURSED_BODY_CHANCE*clamp01(hit);
   features.support+=a.side===0?-v:v;
  }
+ // Alpha.6.5.9.2 Imprison: lands on the user (Protect and the blockers do
+ // not apply); from Battle Knowledge 5 it stops the foes' shared moves later
+ // this turn.
+ function imprison(e,a,chance){
+  if(isImprisoning(a.p)){if(e.side===0)features.ineffective+=chance;return;}
+  if(chance>=.5){a.p={...a.p,volatiles:{...a.p.volatiles,Imprison:true}};if(dis.knowledge.sameTurn)a.imprisonNow=chance;}
+  const v=dis.imprisonValue(a.side,a.slot)*chance;
+  if(e.side===0){features.support+=v;features.productiveSupport+=v>0?chance:0;if(!(v>0)&&!dis.knowledge.sameTurn)features.ineffective+=chance;}else features.support-=v;
+ }
  while(queue.length){
   if(!megaDone&&!queue.some(e=>e.kind==='switch')){megaDone=true;for(const e of sortEvents(queue.filter(e=>e.megaMon))){const a=get(e.side,e.slot);if(a.alive){const oldAbility=effectiveAbility(a.p);a.p={...e.megaMon,boosts:a.p.boosts};if(effectiveAbility(a.p)!==oldAbility)entry(a);}}}
   sortEvents(queue);const e=queue.shift(),a=get(e.side,e.slot),ally=get(e.side,1-e.slot);
@@ -310,6 +319,14 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
    chance*=1-d;
    if(chance<1e-9){execution.push({side:e.side,slot:e.slot,move:e.move,probability:0,cancelled:'disable'});a.acted=true;continue;}
   }
+  // An Imprison that landed earlier this turn stops a foe's shared move (Battle Knowledge 5+).
+  const jailer=dis?.moves.has('imprison')&&e.kind!=='switch'&&e.move?state.find(x=>x.side!==e.side&&x.alive&&x.imprisonNow&&dis.knownMoves(x.side,x.slot).includes(e.move)):null;
+  if(jailer){
+   const d=jailer.imprisonNow*jailer.alive;
+   if(e.side===1&&e.kind!=='attack')features.support+=dis.cancelValue(e.move,{tailwindUp:!!conditions[1].Tailwind,trickRoom:room})*chance*d;else if(e.side===0)features.ineffective+=chance*d;
+   chance*=1-d;
+   if(chance<1e-9){execution.push({side:e.side,slot:e.slot,move:e.move,probability:0,cancelled:'imprison'});a.acted=true;continue;}
+  }
   execution.push({side:e.side,slot:e.slot,move:e.move,probability:chance});a.acted=true;if(dis)a.last=e.move;
   
   if(e.kind==='protect'){a.protect=chance*(e.success??1);if(e.side===0)features.resource+=e.resource||0;continue;}
@@ -322,7 +339,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   if(e.kind==='trickroom'){if(chance>=.5)room=!room;if(e.side===0){features.support+=(e.utility||0)*chance;features.productiveSupport+=chance;}continue;}
   if(e.side===0)features.resource+=(e.resource||0)*chance;
   if(e.kind==='support'){
-   if(dis?.moves.has(e.move)){disrupt(e,a,chance);continue;}
+   if(dis?.moves.has(e.move)){if(e.move==='imprison')imprison(e,a,chance);else disrupt(e,a,chance);continue;}
    const t=targetOf(e.side,e.part?.targetLoc,e.slot),q=get(t.side,t.slot),hostile=t.side!==e.side;
    const guarded=!!dis&&hostile&&!!q&&guardedFrom(a,q,e);
    const success=chance*(q?.alive??0)*(1-(q?.protect||0))*(e.accuracy??1),effect=guarded?0:supportEffect(e,a.p,q?.p,hostile);

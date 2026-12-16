@@ -10,7 +10,7 @@ import {responseOptions} from './doubles-response-features.mjs';
 import {fittedResponseProbabilities} from './doubles-response-model.mjs';
 import {predictionLadder} from './doubles-prediction-ladder.mjs';
 import {planTier,instinctChance,ALL_PLANS} from './doubles-plan-tiers.mjs';
-import {disruptionContext,statusValue,lockedMoveValue,futureFactor,priorityBlock,encoreable,disableable,disabledMove,isDisabled,disableTurns,disruptionMoves} from './doubles-disruption.mjs';
+import {disruptionContext,statusValue,lockedMoveValue,futureFactor,priorityBlock,encoreable,disableable,disabledMove,isDisabled,disableTurns,disruptionMoves,isImprisoning,IMPRISON_TURNS} from './doubles-disruption.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
 const boosting=new Set(['swordsdance','dragondance','nastyplot','calmmind','bulkup','quiverdance','agility','shellsmash']);
@@ -33,6 +33,7 @@ export function legalThreatMoves(dex,p,targets,c){
  return [...known.map(move=>({move,source:'revealed'})),...guesses.map(move=>({move,source:'learnset hypothesis'}))];
 }
 function normalize(rows,cap){const x=rows.filter(r=>Number.isFinite(r.weight)&&r.weight>0).sort((a,b)=>b.weight-a.weight).slice(0,cap),s=x.reduce((n,r)=>n+r.weight,0);return s?x.map(r=>({...r,weight:r.weight/s})):[];}
+const moveIds=names=>(names||[]).map(x=>id(typeof x==='string'?x:x?.id||x?.move)).filter(Boolean);
 function priority(m,p){const a=effectiveAbility(p);return (m.priority||0)+(m.category==='Status'&&a==='prankster'?1:0)+(m.type==='Flying'&&a==='galewings'&&monHP(p)>=1?1:0);}
 // megaForm also serves historical policies; keep provenance conversion local
 // to the Alpha62 chooser, including prediction's prospective Mega attackers.
@@ -71,7 +72,7 @@ function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
   const event={...e,kind:'support',utility,accuracy:typeof m.accuracy==='number'?m.accuracy/100:1,boosts:m.self?.boosts|| (m.target==='self'?m.boosts:null),targetStatus:({willowisp:'brn',thunderwave:'par'})[m.id],taunt:m.id==='taunt',targetBoosts:m.id==='partingshot'?{atk:-1,spa:-1}:null,pivotChoices:choices};
   event.effect=supportEffect(event,p,q,hostile);
   // Alpha.6.5.8: Encore and Taunt (6.5.9.1: and Disable) are valued by the turn simulator (doubles-disruption.mjs), not a flat bonus.
-  if(c.disruption?.moves.has(m.id)){event.utility=0;event.disrupt=true;event.encore=m.id==='encore';event.disable=m.id==='disable';event.effect=hostile?1:0;}
+  if(c.disruption?.moves.has(m.id)){event.utility=0;event.disrupt=true;event.encore=m.id==='encore';event.disable=m.id==='disable';event.imprison=m.id==='imprison';event.effect=hostile||m.id==='imprison'?1:0;}
   return event;
  }
  e.kind='attack';e.type=m.type;e.charge=!!m.flags?.charge||['solarbeam','solarblade','dig','fly','bounce','dive','phantomforce','shadowforce','skullbash','meteorbeam','electroshot'].includes(m.id);e.recoil=m.recoil?m.recoil[0]/m.recoil[1]:0;e.drain=m.drain?m.drain[0]/m.drain[1]:0;e.contact=!!m.flags?.contact;e.spread=spreadMove(m.target||part.target);e.targets=e.spread?[0,1].map(slot=>({side:1-side,slot})):part.targetLoc>0?[{side:1-side,slot:part.targetLoc-1}]:part.targetLoc<0?[{side,slot:-part.targetLoc-1}]:[];
@@ -85,7 +86,7 @@ function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Ma
   const continuing=executionRefined?prepared.get('1:'+i):null;
   const canMega=!continuing&&!view.opponent.pokemon.some(q=>q.mega||dex.species.get(q.species).isMega)&&!!megaForm(dex,p,{mega:true},sets,1);
   for(const {move:m,source} of legalThreatMoves(dex,p,view.activeOwn,c)){
-   if(continuing&&m.id!==continuing)continue;if(!continuing&&estimatedPP(dex,p,m,view)<=0)continue;if(locked&&prev!==m.id)continue;if(m.id==='fakeout'&&!fakeOutEligible(p,view.turn,prev))continue;if(m.category==='Status'&&Object.keys(p.volatiles||{}).some(k=>id(k)==='taunt'))continue;if(c.disruption?.moves.has('disable')&&m.id===disabledMove(p))continue;
+   if(continuing&&m.id!==continuing)continue;if(!continuing&&estimatedPP(dex,p,m,view)<=0)continue;if(locked&&prev!==m.id)continue;if(m.id==='fakeout'&&!fakeOutEligible(p,view.turn,prev))continue;if(m.category==='Status'&&Object.keys(p.volatiles||{}).some(k=>id(k)==='taunt'))continue;if(c.disruption?.moves.has('disable')&&m.id===disabledMove(p))continue;if(c.disruption?.moves.has('imprison')&&view.activeOwn.some(q=>isLive(q)&&isImprisoning(q)&&moveIds(q.moves).includes(m.id)))continue;
    const part={kind:'move',move:m.id,target:m.target,mega:canMega};
    if(m.category==='Status'){
     const targeted=['normal','adjacentFoe','any'].includes(m.target),locs=targeted?view.activeOwn.flatMap((q,j)=>isLive(q)?[j+1]:[]):[null];
@@ -211,7 +212,7 @@ export function selectBeam(rows,cap){
 export function selectCalibratedBeam(rows,cap){
  const sorted=[...rows].sort((a,b)=>b.cheap-a.cheap||a.a.id.localeCompare(b.a.id)),out=[],seen=new Set(),add=x=>{if(x&&!seen.has(x.a.id)&&out.length<cap){out.push(x);seen.add(x.a.id);}};
  const attack=e=>e?.kind==='attack'&&!e.invalid&&e.move!=='fakeout';
- const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||!!e.encore||!!e.disable||['taunt','fakeout'].includes(e.move)&&!e.invalid:false;
+ const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||!!e.encore||!!e.disable||!!e.imprison||['taunt','fakeout'].includes(e.move)&&!e.invalid:false;
  for(const x of sorted.slice(0,Math.max(1,Math.floor(cap*.48))))add(x);
  const queues=[];for(const kind of ['protect','switch','control','interrupt'])for(const slot of [0,1]){
   const keys=new Set(),q=[];for(const x of sorted){const a=x.events[slot]||{},b=x.events[1-slot];if(!category(a,kind)||!attack(b))continue;const k=[b.part?.targetLoc??0,b.spread,!!a.megaMon,!!b.megaMon,a.kind==='switch'?a.replacement?.id:''].join(':');if(!keys.has(k)){keys.add(k);q.push(x);}}queues.push(q);
@@ -233,7 +234,7 @@ export function selectRefinedBeam(rows,cap,roles=ALL_PLANS.roles){
  const add=x=>{if(!x||ids.has(x.a.id)||out.length>=cap)return;out.push(x);ids.add(x.a.id);intentions.add(intent(x));};
  if(cap>=sorted.length)return sorted;
  const attack=e=>e?.kind==='attack'&&!e.invalid&&e.move!=='fakeout';
- const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||!!e.encore||!!e.disable||e.move==='taunt'||e.move==='fakeout'&&!e.invalid:false;
+ const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||!!e.encore||!!e.disable||!!e.imprison||e.move==='taunt'||e.move==='fakeout'&&!e.invalid:false;
  const paired=(x,k,slot)=>category(x.events[slot]||{},k)&&attack(x.events[1-slot]);
  const double=x=>x.events.length===2&&x.events.every(attack)&&x.events[0].part?.targetLoc>0&&x.events[0].part.targetLoc===x.events[1].part?.targetLoc;
  const unthought=roles.length<ALL_PLANS.roles.length?x=>ALL_PLANS.roles.some(k=>!roles.includes(k)&&(k==='double'?double(x):paired(x,k,0)||paired(x,k,1))):()=>false;
@@ -304,13 +305,13 @@ export function disruptionSetup(ctx,{view,dex,est,c,last,sets}){
  const scene=side=>({tailwindUp:!!(side===0?view.ownSideConditions:view.opponent.sideConditions)?.Tailwind,trickRoom:!!(view.field.conditions['Trick Room']||view.field.conditions.TrickRoom)});
  const info=(side,slot)=>{const k=side*2+slot;if(cache.has(k))return cache.get(k);
   const p=mons[side][slot];let x=null;
-  if(isLive(p)){const foes=mons[1-side].filter(isLive),names=side===0?(p.moves||[]):(p.sheet?.moves||p.revealedMoves||[]),attack=new Map(),status=[],sc=scene(side);
+  if(isLive(p)){const foes=mons[1-side].filter(isLive),names=side===0?(p.moves||[]):(p.sheet?.moves||p.revealedMoves||[]),attack=new Map(),status=[],sc=scene(side),moves=moveIds(names);
    for(const name of names){const m=dex.moves.get(typeof name==='string'?name:name?.id||name?.move);if(!m?.exists)continue;
     if(m.category==='Status'){status.push(m.id);continue;}
     const vals=foes.map(q=>{try{const d=est.damage(p,q,m,side===1,false);return Math.min(monHP(q),d.damage||0)+.5*(d.ko||0);}catch{return 0;}});
     attack.set(m.id,spreadMove(m.target)?vals.reduce((n,v)=>n+v,0):Math.max(0,...vals));}
    const best=Math.max(0,...attack.values(),...status.map(m=>statusValue(m,sc)));
-   x={attack,status,best,sc};}
+   x={attack,status,best,sc,moves};}
   cache.set(k,x);return x;};
  const denialPerTurn=(side,slot)=>{const x=info(side,slot);if(!x||!x.status.length)return 0;
   if(side===1&&ctx.pred?.[slot]?.length)return ctx.pred[slot].reduce((n,r)=>n+(x.status.includes(id(r.move))&&r.kind!=='attack'&&r.kind!=='switch'?(r.weight||0)*statusValue(r.move,x.sc):0),0);
@@ -335,6 +336,26 @@ export function disruptionSetup(ctx,{view,dex,est,c,last,sets}){
  // opponents, one half for our own side.
  ctx.repeatChance=(side,slot,move)=>{const m=id(move);if(side===1&&ctx.pred?.[slot]?.length)return Math.min(1,ctx.pred[slot].reduce((n,r)=>n+(id(r.move)===m&&r.kind!=='switch'?r.weight||0:0),0));return .5;};
  ctx.disableable=m=>disableable(dex,m);
+ // Alpha.6.5.9.2 Imprison: per turn, what each foe loses from the moves it
+ // shares with the user. A shared status move costs its value, a shared
+ // attack the gap to the foe's best unshared option. Opponents weigh each
+ // move by the response model, our own side by one half of the largest loss.
+ ctx.knownMoves=(side,slot)=>info(side,slot)?.moves||[];
+ ctx.sharedLoss=(side,slot,j,move)=>{const x=info(side,slot),f=info(1-side,j);if(!x||!f)return 0;const m=id(move);if(!x.moves.includes(m)||!f.moves.includes(m))return 0;
+  const shared=new Set(x.moves.filter(k=>f.moves.includes(k)));
+  if(f.status.includes(m))return statusValue(m,f.sc);
+  const other=Math.max(0,...[...f.attack].filter(([k])=>!shared.has(k)).map(([,v])=>v),...f.status.filter(k=>!shared.has(k)).map(k=>statusValue(k,f.sc)));
+  return Math.max(0,moveValue(f,m)-other);};
+ ctx.imprisonPerTurn=(side,slot)=>{let n=0;for(const j of [0,1]){const f=info(1-side,j);if(!f)continue;
+  if(side===0&&ctx.pred?.[j]?.length)n+=ctx.pred[j].reduce((s,r)=>s+(r.kind!=='switch'?(r.weight||0)*ctx.sharedLoss(side,slot,j,r.move):0),0);
+  else n+=.5*Math.max(0,...f.moves.map(m=>ctx.sharedLoss(side,slot,j,m)));}
+  return n;};
+ ctx.imprisonValue=(side,slot)=>ctx.foresight*ctx.weights.imprison*ctx.imprisonPerTurn(side,slot)*futureFactor(IMPRISON_TURNS,ctx.weights);
+ // This turn: the foes' shared status moves that go after the Imprison (by
+ // priority), as the response model expects them, each worth `cancel`.
+ ctx.imprisonNowValue=(slot,priority)=>{let n=0;for(const j of [0,1]){if(!ctx.pred?.[j]?.length)continue;
+  for(const r of ctx.pred[j]){const m=id(r.move);if(r.kind==='switch'||r.kind==='attack'||!ctx.sharedLoss(0,slot,j,m))continue;const mp=dex.moves.get(m)?.priority||0;if(mp<priority)n+=(r.weight||0)*ctx.weights.cancel*statusValue(m,info(1,j)?.sc);}}
+  return n;};
  const memo=new Map();
  ctx.encoredEvent=(side,slot,move,original)=>{const k=side+':'+slot+':'+move+':'+(original?.part?.targetLoc??'');
   if(!memo.has(k)){const m=dex.moves.get(move);let ev=null;
@@ -352,6 +373,7 @@ export function disruptionSetup(ctx,{view,dex,est,c,last,sets}){
 export function disruptionQuick(ctx,events,get,parts,view){
  let add=0;const k=ctx.knowledge;
  events.forEach((e,i)=>{if(!e?.disrupt)return;const x=get(parts[i]).x;add-=x.utility||0;
+  if(e.move==='imprison'){if(isImprisoning(view.activeOwn[e.slot]))return;add+=ctx.imprisonValue(0,e.slot)+(k.sameTurn?ctx.imprisonNowValue(e.slot,e.priority||0):0);return;}
   const j=(e.part?.targetLoc||0)-1,q=view.activeOpp[j],p=view.activeOwn[e.slot];if(j<0||!isLive(q))return;
   if(effectiveAbility(p)==='prankster'&&q.types?.includes('Dark'))return;
   if(k.blockers&&priorityBlock({source:p,target:q,targetAlly:isLive(view.activeOpp[1-j])?view.activeOpp[1-j]:null,priority:e.priority,field:view.field}))return;
@@ -375,7 +397,10 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  if(diagnostics){const raw=est.damage;est={...est,damage:(...args)=>{const t=mark();try{return raw(...args);}finally{damageMs+=mark()-t;damageInvocations++;}}};}
  if(view.phase==='preview')return preview({view,actions,sets,dex,c,r,diagnostics,profile});
  // Alpha.6.5.8: never Encore, Taunt or Disable the partner.
- const disrupting=disruptionMoves(disruption),valid=actions.filter(a=>a.parts&&!(disrupting&&a.parts.some(p=>p.kind==='move'&&disrupting.has(id(p.move))&&p.targetLoc<0)));if(!valid.length)return {actionId:actions[0].id,metrics:{...est.metrics(),expanded:actions.length,retained:1,responses:0,evaluated:0,scenarios:0}};
+ const disrupting=disruptionMoves(disruption),jailed=new Set(disrupting?.has('imprison')?view.activeOpp.filter(q=>isLive(q)&&isImprisoning(q)).flatMap(q=>moveIds(q.sheet?.moves||q.revealedMoves)):[]);
+ // Alpha.6.5.9.2: the game hides an Imprisoned move from the request, so leave out moves an Imprisoning foe is known to have.
+ let valid=actions.filter(a=>a.parts&&!(disrupting&&a.parts.some(p=>p.kind==='move'&&disrupting.has(id(p.move))&&p.targetLoc<0)));
+ if(jailed.size){const free=valid.filter(a=>!a.parts.some(p=>p.kind==='move'&&jailed.has(id(p.move))&&id(p.move)!=='struggle'));if(free.length)valid=free;}if(!valid.length)return {actionId:actions[0].id,metrics:{...est.metrics(),expanded:actions.length,retained:1,responses:0,evaluated:0,scenarios:0}};
  // Speed hypotheses depend on the public view only. Build them first so an
  // estimator that shares one investment vector between Speed and damage can
  // restrict it before any damage request of this decision.
