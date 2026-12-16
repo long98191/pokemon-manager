@@ -238,18 +238,24 @@ export function renderDoubles(v) {
   if (v.phase === 'preview') {
     const chosen = 'team ' + selection.map(i => i + 1).join('');
     content = `<section class="card"><h2>Choose four Pokémon</h2><p>Click in order: lead left, lead right, then two in the back. Click again to deselect.</p>
-      <div class="preview-grid">${v.own.map((p, i) => {
-        const j = selection.indexOf(i);
-        return `<button class="doubles-pick ${j >= 0 ? 'selected' : ''}" data-double="pick:${i}">${monCard(ownMon(v, p, i, j < 0 ? 'Not selected' : j < 2 ? `Lead ${j ? 'right' : 'left'}` : `Back ${j - 1}`))}</button>`;
-      }).join('')}</div>
-      <div class="row section">${btn('Confirm four', 'preview', selection.length !== 4 || !v.actions.some(a => a.id === chosen), 'primary')}${btn('Clear', 'clear')}</div>
-      <h3 class="section">Opponent's team</h3><div class="preview-grid">${v.opponent.pokemon.map(p => monCard(oppMon(v, p))).join('')}</div></section>`;
+      <div class="preview-teams">
+        <h3 class="preview-head own">Your team <span class="muted">${selection.length}/4 chosen</span></h3>
+        <h3 class="preview-head opponent">Opponent's team <span class="muted">${E(v.sheetMode || 'closed')} sheet</span></h3>
+        ${Array.from({length: Math.max(v.own.length, v.opponent.pokemon.length)}, (_, i) => {
+          const j = selection.indexOf(i), p = v.own[i], o = v.opponent.pokemon[i];
+          const mine = p ? `<button class="doubles-pick ${j >= 0 ? 'selected' : ''}" data-double="pick:${i}">${monCard(ownMon(v, p, i, j < 0 ? 'Not selected' : j < 2 ? `Lead ${j ? 'right' : 'left'}` : `Back ${j - 1}`))}</button>` : '';
+          // Each opponent tile shares its grid row with one of yours, so the pair is the same height.
+          return `<div class="preview-cell own" style="--row:${i + 2}">${mine}</div><div class="preview-cell opponent" style="--row:${i + 2}">${o ? monCard(oppMon(v, o)) : ''}</div>`;
+        }).join('')}
+      </div>
+      <div class="row section">${btn('Confirm four', 'preview', selection.length !== 4 || !v.actions.some(a => a.id === chosen), 'primary')}${btn('Clear', 'clear')}</div></section>`;
   } else {
     const joint = v.actions.find(a => a.parts && a.parts.every((p, i) => p.id === chosenPart(v, i)?.id));
     content = `${scene(v)}<section class="card section"><h2>${v.forced ? 'Choose replacements' : 'Choose your actions'}</h2>
       <div class="slot-grid">${[0, 1].map(i => slotPanel(v, i)).join('')}</div>
       <div class="row section">${btn('Confirm', 'joint', !joint, 'primary')}${btn('Clear', 'clear')}${v.actions.filter(a => a.kind === 'default').map(() => btn('Automatic legal choice', 'automatic', false, 'primary')).join('')}</div></section>`;
   }
+  if (v.phase === 'preview') return header + content;
   return header + `<div class="battle-layout"><div>${content}</div><aside class="battle-information">${inspector(v)}<div class="section">${log(v)}</div></aside></div>`;
 }
 
