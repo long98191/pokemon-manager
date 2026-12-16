@@ -5,20 +5,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {simulateSequence} from '../src/ai/doubles-alpha62-sequence.mjs';
 import {alpha5Config,resolveAlpha6Tuning} from '../src/ai/doubles-tuning.mjs';
-import {disruptionContext,disruptionKnowledge,disruptionForesight,statusValue,futureFactor,priorityBlock,DISRUPTION_WEIGHTS} from '../src/ai/doubles-disruption.mjs';
+import {disruptionContext,disruptionKnowledge,disruptionForesight,statusValue,futureFactor,priorityBlock,disruptionMoves,disabledMove,DISRUPTION_WEIGHTS} from '../src/ai/doubles-disruption.mjs';
 import {disruptionSetup,disruptionQuick} from '../src/ai/doubles-alpha62-agent.mjs';
 import {championsDex as dex} from '../src/teams/champions-engine.mjs';
 
 const profile=(bk=20,tc=20)=>({battling:{damageCalculation:20,battleKnowledge:bk,tacticalCoordination:tc,prediction:20},personality:{}});
 const mon=(name,spe,extra={})=>({name,species:name,hp:100,types:['Normal'],stats:{hp:150,spe},boosts:{},volatiles:{},...extra});
 // A stand-in for disruptionSetup: fixed values, so the tests read the simulator alone.
-const context=(bk=20,tc=20,extra={})=>disruptionContext(profile(bk,tc),{last:[['',''],['','']],lockValue:()=>.5,lockGap:()=>.5,denialValue:()=>.3,denialPerTurn:()=>.3,cancelValue:m=>statusValue(m),encoreable:m=>m!=='encore',
+const context=(bk=20,tc=20,extra={})=>disruptionContext(profile(bk,tc),{last:[['',''],['','']],lockValue:()=>.5,lockGap:()=>.5,denialValue:()=>.3,denialPerTurn:()=>.3,cancelValue:m=>statusValue(m),encoreable:m=>m!=='encore',disableValue:(side,slot,move,turns)=>.1*turns,disableable:m=>m!=='struggle',
  encoredEvent:(side,slot,move,orig)=>move==='protect'?{side,slot,kind:'protect',move,priority:orig.priority,success:1/3}:{side,slot,kind:'attack',move,priority:orig.priority,targets:[{side:1-side,slot:0}]},...extra});
 const config=dis=>({...alpha5Config(profile(),resolveAlpha6Tuning()),...(dis?{disruption:dis}:{})});
 const run=(board,events,dis,extra={})=>simulateSequence({board,events,config:config(dis),damage:()=>({rolls:[.4],accuracy:1}),speed:p=>p?.stats?.spe||0,damageCorrections:true,...extra});
 const taunt=(slot=0,target=1,priority=1)=>({side:0,slot,kind:'support',move:'taunt',priority,part:{targetLoc:target},accuracy:1,disrupt:true,taunt:true,utility:0});
 const encore=(slot=0,target=1,priority=1)=>({side:0,slot,kind:'support',move:'encore',priority,part:{targetLoc:target},accuracy:1,disrupt:true,encore:true,utility:0});
 const hit=(side,slot,target,extra={})=>({side,slot,kind:'attack',move:'tackle',priority:0,targets:[{side:1-side,slot:target}],...extra});
+const disable=(slot=0,target=1,priority=1)=>({side:0,slot,kind:'support',move:'disable',priority,part:{targetLoc:target},accuracy:1,disrupt:true,disable:true,utility:0});
 const room=(side=1,slot=0)=>({side,slot,kind:'trickroom',move:'trickroom',priority:-7,utility:.06});
 
 test('Battle Knowledge tiers and Tactical Coordination foresight',()=>{
@@ -155,4 +156,73 @@ test('Taunt into a likely Trick Room setter and Encore after Protect are valued'
  const blind=disruptionSetup(disruptionContext(profile(12,1)),{view:v,dex,est,c:config(),last:[['',''],['','protect']],sets:[]});
  assert.equal(blind.lockValue(1,1,'protect',2),0);
  assert.ok(futureFactor(2,DISRUPTION_WEIGHTS)>0);
+});
+
+// Alpha.6.5.9.1: Disable and Cursed Body.
+test('a Disable that goes first stops the target repeating its move this turn (BK 5+)',()=>{
+ const board=[[mon('Sableye',50,{ability:'prankster',types:['Dark','Ghost']}),null],[mon('Garchomp',100),null]];
+ const dis=bk=>context(bk,20,{last:[['',''],['tackle','']]});
+ const r=run(board,[disable(),hit(1,0,0)],dis(20));
+ assert.equal(r.features.incoming,0);assert.ok(r.execution.some(x=>x.side===1&&x.cancelled==='disable'));
+ assert.equal(r.remaining[2].p.volatiles.Disable,'tackle');
+ assert.ok(Math.abs(r.features.support-.3)<1e-9,'3 turns after this one');
+ // Another move still comes.
+ assert.ok(run(board,[disable(),hit(1,0,0,{move:'earthquake'})],dis(20)).features.incoming>0);
+ // BK 1-4 expects the Disable to act from next turn only.
+ assert.ok(run(board,[disable(),hit(1,0,0)],dis(4)).features.incoming>0);
+ // After the target moved: no stop this turn, one more turn Disabled.
+ const late=run([[mon('Sableye',50),null],[mon('Garchomp',100),null]],[disable(0,1,0),hit(1,0,0)],dis(20));
+ assert.ok(late.features.incoming>0);assert.ok(Math.abs(late.features.support-.4)<1e-9);
+ // The opponent's Disable counts against us and stops our attack.
+ const theirs=run([[mon('Garchomp',100),null],[mon('Sableye',50,{ability:'prankster'}),null]],[{...disable(0,1),side:1},hit(0,0,0)],context(20,20,{last:[['tackle',''],['','']]}));
+ assert.equal(theirs.features.damage,0);assert.ok(theirs.features.support<0);assert.ok(theirs.features.ineffective>0);
+});
+
+test('Disable fails without a last move, on Struggle, on a Disabled target, on a Dark type and into Armor Tail',()=>{
+ const p=mon('Sableye',50,{ability:'prankster'});
+ for(const [last,target,bk] of [['',mon('Foe',100),20],['struggle',mon('Foe',100),20],['tackle',mon('Foe',100,{volatiles:{Disable:'earthquake'}}),20],['tackle',mon('Kingambit',100,{types:['Dark','Steel']}),1]]){
+  const r=run([[p,null],[target,null]],[disable(),hit(1,0,0)],context(bk,20,{last:[['',''],[last,'']]}));
+  assert.equal(r.features.support,0,last+' '+target.name);assert.ok(r.features.ineffective>0);assert.ok(r.features.incoming>0);
+ }
+ const board=[[p,null],[mon('Foe',100),mon('Farigiraf',40,{ability:'armortail'})]];
+ assert.equal(run(board,[disable(),hit(1,0,0)],context(12,20,{last:[['',''],['tackle','']]})).features.support,0);
+ assert.ok(run(board,[disable(),hit(1,0,0)],context(8,20,{last:[['',''],['tackle','']]})).features.support>0);
+});
+
+test('Cursed Body: hitting it costs the attacker a Disabled move at BK 13+',()=>{
+ const gengar=mon('Gengar',110,{ability:'cursedbody',types:['Ghost','Poison']});
+ const ours=run([[mon('Garchomp',100),null],[gengar,null]],[hit(0,0,0)],context(13));
+ assert.ok(Math.abs(ours.features.support+.3*.3)<1e-9,'30% of the next 3 turns');
+ assert.equal(run([[mon('Garchomp',100),null],[gengar,null]],[hit(0,0,0)],context(12)).features.support,0);
+ // Already Disabled, Aroma Veil on the attacker's side, Mental Herb: no cost.
+ assert.equal(run([[mon('Garchomp',100,{volatiles:{Disable:'rockslide'}}),null],[gengar,null]],[hit(0,0,0)],context(13)).features.support,0);
+ assert.equal(run([[mon('Garchomp',100),mon('Alcremie',50,{ability:'aromaveil'})],[gengar,null]],[hit(0,0,0)],context(13)).features.support,0);
+ assert.equal(run([[mon('Garchomp',100,{item:'mentalherb'}),null],[gengar,null]],[hit(0,0,0)],context(13)).features.support,0);
+ // The opponent hitting our Cursed Body Pokemon counts for us.
+ assert.ok(run([[gengar,null],[mon('Garchomp',100),null]],[hit(1,0,0)],context(13)).features.support>0);
+});
+
+test('the 6.5.8 baseline plays Disable as a generic status move',()=>{
+ assert.deepEqual([...disruptionMoves('encore-taunt')],['encore','taunt']);assert.ok(disruptionMoves(true).has('disable'));assert.equal(disruptionMoves(false),null);
+ const board=[[mon('Sableye',50,{ability:'prankster'}),null],[mon('Garchomp',100),null]];
+ const old=context(20,20,{last:[['',''],['tackle','']],moves:disruptionMoves('encore-taunt')});
+ const r=run(board,[{...disable(),disrupt:false,disable:false},hit(1,0,0)],old);
+ assert.ok(r.features.incoming>0);assert.ok(!r.remaining[2].p.volatiles.Disable);
+ assert.equal(run([[mon('Garchomp',100),null],[mon('Gengar',110,{ability:'cursedbody'}),null]],[hit(0,0,0)],{...old,knowledge:disruptionKnowledge(20)}).features.support,0);
+});
+
+test('Disable is worth the gap to the next best move; a choice-locked Pokemon has none',()=>{
+ assert.equal(disabledMove({volatiles:{Disable:'Wave Crash'}}),'wavecrash');assert.equal(disabledMove({volatiles:{Disable:true}}),'');assert.equal(disabledMove({volatiles:{}}),'');
+ const v=view([foe('Basculegion',['wavecrash','lastrespects','aquajet','flipturn'],{item:'choicescarf'}),foe('Chomp',['earthquake','dragonclaw','rockslide','protect'])]);
+ const dmg={wavecrash:.6,lastrespects:.2,aquajet:.15,flipturn:.1,earthquake:.5,dragonclaw:.45,rockslide:.4};
+ const e2={damage:(p,q,m)=>({damage:dmg[m.id]??0,ko:0})};
+ const ctx=disruptionSetup(disruptionContext(profile(12,12)),{view:v,dex,est:e2,c:config(),last:[['',''],['wavecrash','dragonclaw']],sets:[]});
+ assert.ok(Math.abs(ctx.disableGap(1,0,'wavecrash')-.6)<1e-9,'locked: the whole move');
+ // Spread moves count on both our Pokemon: Earthquake 1.0, Rock Slide 0.8.
+ assert.ok(Math.abs(ctx.disableGap(1,1,'earthquake')-.2)<1e-9,'Rock Slide is nearly as good');
+ assert.equal(ctx.disableGap(1,1,'dragonclaw'),0,'not its best move');
+ assert.equal(ctx.disableGap(1,1,'protect'),0);
+ assert.ok(ctx.disableValue(1,0,'wavecrash',3)>ctx.disableValue(1,1,'earthquake',3));
+ // TC 1 sees nothing in the next turns.
+ assert.equal(disruptionSetup(disruptionContext(profile(12,1)),{view:v,dex,est:e2,c:config(),last:[['',''],['wavecrash','dragonclaw']],sets:[]}).disableValue(1,0,'wavecrash',3),0);
 });

@@ -74,6 +74,8 @@
 //              the trainer's Battle Knowledge knows them, and values the
 //              turns an Encore locks or a Taunt denies, as far as Tactical
 //              Coordination looks ahead (doubles-disruption.mjs).
+//              Alpha.6.5.9.1 adds Disable and Cursed Body; 'encore-taunt'
+//              keeps the 6.5.8 moves only.
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -99,6 +101,9 @@ const DEFINITIONS = [
   alpha62('attributes', 'primary',
     'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, plan-building tiers and first-instinct turns, one beam size for every rating.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true}),
+  alpha62('attributes-encore-taunt', 'baseline',
+    'Previous primary (Alpha 6.5.8): Encore, Taunt and priority blockers in the turn simulator; Disable scored as a generic status move and Cursed Body ignored.',
+    {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: 'encore-taunt'}),
   alpha62('attributes-lineup-blunders', 'baseline',
     'Previous primary (Alpha 6.5.7.1): lineup blunders at team preview; Encore scored as doing nothing and Taunt as a flat bonus, no priority blockers.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true}),
