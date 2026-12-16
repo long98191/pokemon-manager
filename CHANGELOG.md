@@ -1,5 +1,10 @@
 # Changelog
 
+### Circuit UI.4 (team preview layout)
+- The choose-four screen puts your team and the opponent's team side by side, one Pokémon per row, each tile showing types, item and ability (and your stats) on the left and the four moves on the right. Each of your rows shares a grid row with one of the opponent's, so paired tiles are the same height. On narrow screens the teams stack.
+- Team preview hides the battle commentary and the opponent panel. Selected tiles keep white text (green border and background only).
+- Checked in Chromium, no console errors.
+
 ### Circuit UI.3 (match end)
 - When one of your games ends, the battle view no longer closes at once: it shows the final board and the last turn's commentary with the result ("X won game 1 in 4 turns · match 0–1"), using the replay view started at its last frame, so you can also step back through the game. A button continues to the next game or finishes the match (`CircuitController.manualBattle` waits for a `continue` choice on an `ended` view). Forfeits still close the match at once.
 - Tests: `test/circuit-career.test.mjs` checks the end views of a manual Bo3. Checked in Chromium, no console errors.
