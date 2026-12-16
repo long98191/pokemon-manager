@@ -1,5 +1,9 @@
 # Changelog
 
+### Circuit UI.3 (match end)
+- When one of your games ends, the battle view no longer closes at once: it shows the final board and the last turn's commentary with the result ("X won game 1 in 4 turns · match 0–1"), using the replay view started at its last frame, so you can also step back through the game. A button continues to the next game or finishes the match (`CircuitController.manualBattle` waits for a `continue` choice on an `ended` view). Forfeits still close the match at once.
+- Tests: `test/circuit-career.test.mjs` checks the end views of a manual Bo3. Checked in Chromium, no console errors.
+
 ### Circuit UI.2 (usage and replay follow-ups)
 - Usage has a Day 2 view (players who made Day 2) next to the whole field and the top cut, and a "Megas only" filter that counts Mega Evolutions by their Mega forme (share of teams running each Mega). Event records now mark who made Day 2 (`day2` column); records written before this have no Day 2 view.
 - Usage is available while your event runs (Event tab, Usage): the whole field from the start, Day 2 and the top cut as soon as each starts (`liveEventRecord` in `src/circuit/archive.mjs`, `usageStages` in `src/circuit/usage.mjs`).

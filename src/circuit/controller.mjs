@@ -453,7 +453,12 @@ export class CircuitController {
       p.resolve('__forfeit__');
       return;
     }
-    if (!p || payload.token !== p.view.token || !p.view.actions.some(a => a.id === payload.choice)) throw Error('Choice is not available');
+    if (p?.view.ended && payload.token === p.view.token && payload.choice === 'continue') {
+      this.pending = null;
+      p.resolve('continue');
+      return;
+    }
+    if (!p || payload.token !== p.view.token || p.view.ended || !p.view.actions.some(a => a.id === payload.choice)) throw Error('Choice is not available');
     this.pending = null;
     p.resolve(payload.choice);
   }
@@ -673,6 +678,22 @@ export class CircuitController {
       this.pending = null;
       if (r.forfeit && r.winner === opp) conceded = true;
       if (r.winner === HUMAN_ID) score.me++; else if (r.winner === opp) score.opponent++;
+      // The game is over: show how the last turn played out and the final
+      // board until the human continues (a conceded match goes straight on).
+      if (!r.forfeit && r.log?.length) {
+        const names = {p1: opts.a?.id === HUMAN_ID ? displayName(me) : displayName(them), p2: opts.a?.id === HUMAN_ID ? displayName(them) : displayName(me)};
+        const ids = {p1: opts.a?.id ?? null, p2: opts.b?.id ?? null};
+        const won = r.winner === HUMAN_ID, matchOver = Math.max(score.me, score.opponent) > m.bestOf / 2;
+        await new Promise(resolve => {
+          this.pending = {view: {ended: true, gameType: 'doubles', token: ++this.serial, matchId: m.id, event: ev.name, label, game: g, bestOf: m.bestOf, match: title,
+            result: {winner: r.winner === HUMAN_ID ? 'you' : r.winner === opp ? 'opponent' : null, turns: r.turns, score: {...score}, matchOver,
+              text: `${r.winner === null ? 'Draw' : won ? 'You won' : `${displayName(them)} won`} game ${g} in ${r.turns} turns${m.bestOf > 1 ? ` · match ${score.me}–${score.opponent}` : ''}.`},
+            replay: {event: ev.id, match: m.id, game: g - 1, log: r.log, p1: 'p1', p2: 'p2', perspective: ids.p1 === HUMAN_ID ? 'p1' : 'p2',
+              names, winner: r.winner === ids.p1 ? 'p1' : r.winner === ids.p2 ? 'p2' : null, turns: r.turns, ...replayFrames(r.log, championsDex)}}, resolve};
+          this.revision++;
+        });
+        this.pending = null;
+      }
       return r;
     };
   }
