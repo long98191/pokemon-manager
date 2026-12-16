@@ -171,11 +171,11 @@ test('prediction drops a Disabled foe\'s Disabled move',{timeout:300000},async()
  assert.ok(old.predictions[0].some(x=>x.move==='wavecrash'));
 });
 
-test('without Disable, Cursed Body or Imprison in the game, the primary plays exactly like the 6.5.8 and 6.5.9.1 primaries',{timeout:300000},async()=>{
+test('without Disable, Cursed Body, Imprison or Torment in the game, the primary plays exactly like the 6.5.8, 6.5.9.1 and 6.5.9.2 primaries',{timeout:300000},async()=>{
  const play=policy=>doublesBattle({a:{id:'A',name:'A',team:AI,battlerProfile:profile(12)},b:{id:'B',name:'B',team:team('garchomp','scizor','incineroar','sinistcha'),battlerProfile:profile(12)},seed:43,sheetMode:'open',agents:{A:policy,B:policy},tuningByPlayer:{A:'standard',B:'standard'},timeoutMs:120000});
- const [now,before,disable]=[await play(PRIMARY_DOUBLES_POLICY),await play('attributes-encore-taunt'),await play('attributes-disable')];
+ const [now,before,disable,imprison]=[await play(PRIMARY_DOUBLES_POLICY),await play('attributes-encore-taunt'),await play('attributes-disable'),await play('attributes-imprison')];
  assert.equal(now.aiStats.errors,0);assert.ok(now.turns>2);
- assert.deepEqual(now.log,before.log);assert.deepEqual(now.log,disable.log);
+ assert.deepEqual(now.log,before.log);assert.deepEqual(now.log,disable.log);assert.deepEqual(now.log,imprison.log);
 });
 
 // Alpha.6.5.9.2: Imprison.
@@ -207,4 +207,17 @@ test('prediction drops the moves an Imprisoning user shares with a foe',{timeout
  assert.ok(state.view.activeOwn[0].volatiles.Imprison);
  const d=chooseDoubles({...state,r:()=>.5,policy:PRIMARY_DOUBLES_POLICY,profile:profileWith(12,12),diagnostics:true});
  assert.ok(!d.predictions[0].some(x=>x.move==='trickroom'),JSON.stringify(d.predictions[0].map(x=>x.move||x.kind)));
+});
+
+// Alpha.6.5.9.3: Torment, prediction rule only (no pool team carries it).
+test('prediction drops a Tormented foe\'s last move',{timeout:300000},async()=>{
+ const state=await capture({opponent:team('garchomp','scizor','incineroar','sinistcha'),script:{1:['rockslide','swordsdance']},turn:2});
+ const moves=policy=>{const d=chooseDoubles({...state,r:()=>.5,policy,profile:profileWith(12,12),diagnostics:true});return d.predictions[0].map(x=>x.move);};
+ assert.ok(moves(PRIMARY_DOUBLES_POLICY).includes('rockslide'),'expected before the Torment');
+ const opp=state.view.activeOpp.map((p,i)=>i===0?{...p,volatiles:{...p.volatiles,Torment:true}}:p);
+ const tormented={...state,view:{...state.view,activeOpp:opp,opponent:{...state.view.opponent,pokemon:state.view.opponent.pokemon.map(p=>p.id===opp[0].id?opp[0]:p)}}};
+ const d=chooseDoubles({...tormented,r:()=>.5,policy:PRIMARY_DOUBLES_POLICY,profile:profileWith(12,12),diagnostics:true});
+ assert.ok(!d.predictions[0].some(x=>x.move==='rockslide'));
+ const old=chooseDoubles({...tormented,r:()=>.5,policy:'attributes-imprison',profile:profileWith(12,12),diagnostics:true});
+ assert.ok(old.predictions[0].some(x=>x.move==='rockslide'));
 });
