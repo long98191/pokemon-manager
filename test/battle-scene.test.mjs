@@ -84,3 +84,40 @@ test('replay frames show both sides at the start of every turn and the end', () 
   assert.equal(moveTypes.Eruption, 'Fire');
   assert.equal(frames.at(-1).sides.p1.mons[1].fainted, true);
 });
+
+test('a person facing Hisuian Zoroark sees the open sheet of every opposing Pokémon on the field', {timeout: 120000}, async () => {
+  const {doublesBattle} = await import('../src/battle/doubles-session.mjs');
+  const {teamText} = await import('../src/teams/team-pool.mjs');
+  const ev = (x = {}) => ({hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0, ...x});
+  const set = (species, ability, item, moves, nature, evs) => ({species, ability, item, moves, nature, evs: ev(evs)});
+  const sets = [
+    set('Zoroark-Hisui', 'Illusion', 'Focus Sash', ['Bitter Malice', 'Icy Wind', 'Protect', 'Hyper Voice'], 'Timid', {spa: 32, spe: 32, def: 2}),
+    set('Whimsicott', 'Prankster', 'Mental Herb', ['Fake Tears', 'Tailwind', 'Moonblast', 'Encore'], 'Timid', {hp: 32, spe: 32, def: 2}),
+    set('Kingambit', 'Defiant', 'Chople Berry', ['Kowtow Cleave', 'Sucker Punch', 'Low Kick', 'Protect'], 'Adamant', {hp: 32, atk: 32, def: 2}),
+    set('Incineroar', 'Intimidate', 'Sitrus Berry', ['Fake Out', 'Flare Blitz', 'Darkest Lariat', 'Protect'], 'Careful', {hp: 32, def: 16, spd: 18}),
+    set('Garchomp', 'Rough Skin', 'Shell Bell', ['Protect', 'Dragon Claw', 'Earthquake', 'Rock Slide'], 'Jolly', {hp: 2, atk: 32, spe: 32}),
+    set('Milotic', 'Competitive', 'Mystic Water', ['Icy Wind', 'Scald', 'Protect', 'Recover'], 'Bold', {hp: 32, def: 21, spd: 1, spe: 12}),
+  ];
+  const team = teamText(sets);
+  const profile = {battling: {damageCalculation: 12, battleKnowledge: 12, prediction: 12, teamSelection: 12, tacticalCoordination: 12},
+    personality: {aggression: 10, riskTolerance: 10, predictionTendency: 10, switchingTendency: 10, setupPreference: 10}};
+  const seen = [];
+  let decisions = 0;
+  // Zoroark stays home: the AI can never rule Illusion out, so every foe the
+  // person sees is one Zoroark could be posing as.
+  await doublesBattle({a: {id: 'me', name: 'Me', team, battlerProfile: profile}, b: {id: 'ai', name: 'AI', team, battlerProfile: profile},
+    seed: 5, sheetMode: 'open', manualId: 'me', fixedPreview: {ai: '2345'}, timeoutMs: 120000, benchmarkDecisionDiagnostics: false,
+    onChoice: v => {
+      if (v.phase === 'preview') return 'team 2345';
+      if (decisions++ >= 3) return '__forfeit__';
+      for (const p of [...v.activeOpp, ...v.opponent.pokemon]) if (p?.active && !p.fainted) seen.push(p);
+      return v.actions[0].id;
+    }});
+  assert.ok(seen.length >= 4);
+  assert.ok(seen.every(p => p.identityUncertain));
+  for (const p of seen) {
+    const s = sets.find(x => x.species === p.registeredSpecies);
+    assert.equal(p.sheet?.itemName, s.item, p.species);
+    assert.deepEqual(p.sheet.moveNames, s.moves);
+  }
+});

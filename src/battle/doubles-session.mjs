@@ -1,5 +1,5 @@
 import {createSpeedEvidenceCache} from '../ai/doubles-speed-evidence.mjs';
-import {publicSheet,attachSheet,oracleView,resolveSheetMode} from '../ai/doubles-knowledge.mjs';
+import {publicSheet,attachSheet,apparentSheets,oracleView,resolveSheetMode} from '../ai/doubles-knowledge.mjs';
 import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
 import {observedLastMoves,observedCharges} from './doubles-log-summary.mjs';
@@ -72,7 +72,7 @@ export async function doublesBattle({a,b,seed,manualId,onChoice,onUpdate,timeout
  if(!actions.length)throw Error('No legal doubles actions');
  Object.assign(view,{actions,slots,choiceError:error,formatId:DEVELOPMENT_FORMAT,sheetMode:viewSheet==='full'?'full':sheetMode,names:{p1:a.name,p2:b.name},canForfeit:true,debug:diagnostics?traces.filter(t=>t.turn<view.turn).slice(-30):null});
  let choice;
- if(player.id===manualId){Object.assign(view,manualDetails(req,view,championsDex));waiting++;touch();try{choice=await Promise.race([Promise.resolve().then(()=>onChoice(view)),cancelled]);}finally{waiting--;touch();}}
+ if(player.id===manualId){if(viewSheet===true)Object.assign(view,apparentSheets(view,sheets[1-i],championsDex));Object.assign(view,manualDetails(req,view,championsDex));waiting++;touch();try{choice=await Promise.race([Promise.resolve().then(()=>onChoice(view)),cancelled]);}finally{waiting--;touch();}}
  else{
  const policy=view.phase==='preview'?(previewByPlayer[player.id]||requestedPolicy):requestedPolicy,spec=doublesPolicy(policy);
  // The oracle waits for the opponent's choice outside its own decision time.

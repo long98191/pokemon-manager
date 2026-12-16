@@ -7,11 +7,17 @@ export function resolveSheetMode(mode='open'){if(!['open','closed','full'].inclu
 export function publicSheet(sets,mode='open'){
  return resolveSheetMode(mode)==='closed'?[]:sets.map(s=>({species:s.species,name:s.name||s.species,moves:(s.moves||[]).map(kid),moveNames:[...(s.moves||[])],item:kid(s.item),itemName:s.item||'',ability:kid(s.ability),abilityName:s.ability||'',nature:s.nature||'Serious',...(mode==='full'?{sp:{...s.evs}}:{})}));
 }
-export function attachSheet(view,sheet,dex){
- const find=p=>findRegisteredForm(dex,p,sheet);
- const add=p=>{if(!p)return p;const s=find(p);if(!s)return p;const form=dex.species.get(p.species),natural=[...new Set(Object.values(form.abilities||{}))],changed=kid(p.species)!==kid(s.species),uniqueAbility=changed&&natural.length===1&&!natural.map(kid).includes(kid(s.ability))?natural[0]:null;return {...p,registeredSpecies:s.species,sheet:s,...(!p.transformed&&!p.revealedAbility&&uniqueAbility?{revealedAbility:uniqueAbility}:{})};};
+export function attachSheet(view,sheet,dex,{apparent=false}={}){
+ const find=p=>findRegisteredForm(dex,apparent&&p.identityUncertain?{...p,identityUncertain:false}:p,sheet);
+ const add=p=>{if(!p||apparent&&p.sheet)return p;const s=find(p);if(!s)return p;const form=dex.species.get(p.species),natural=[...new Set(Object.values(form.abilities||{}))],changed=kid(p.species)!==kid(s.species),uniqueAbility=changed&&natural.length===1&&!natural.map(kid).includes(kid(s.ability))?natural[0]:null;return {...p,registeredSpecies:s.species,sheet:s,...(!p.transformed&&!p.revealedAbility&&uniqueAbility?{revealedAbility:uniqueAbility}:{})};};
  return {...view,activeOpp:view.activeOpp.map(add),opponent:{...view.opponent,pokemon:view.opponent.pokemon.map(add)}};
 }
+// What a person sees: the open sheet of every opposing Pokémon as it appears.
+// attachSheet leaves a Pokémon that may be an Illusion user in disguise
+// without a sheet, so an agent never takes a possibly false identity as
+// certain; the game still shows a person the sheet of the Pokémon in view.
+// For the person's screen only, never an agent's view.
+export function apparentSheets(view,sheet,dex){const v=attachSheet(view,sheet,dex,{apparent:true});return {activeOpp:v.activeOpp,opponent:v.opponent};}
 // Benchmark ceilings only: attach the opponent's full sheet, true SP spreads
 // included, and mark the view as a full-sheet view.
 export function oracleView(view,opponentSets,dex){return {...attachSheet(view,publicSheet(opponentSets,'full'),dex),sheetMode:'full'};}
