@@ -49,3 +49,6 @@ tr.highlight td{border-bottom:2px solid var(--warn)}.team-line{font-size:12px;co
 .sheet-mon { padding: 8px 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); }
 .sheet-mon:last-child { border-bottom: 0; }
 .spacer-x { flex: 1; }
+
+.preview-teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:10px}.preview-team{min-width:0}.preview-team h3{margin:0 0 4px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}.preview-team.opponent{border-left:1px solid var(--line,#2a3340);padding-left:18px}.preview-teams .preview-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin:6px 0}
+@media(max-width:900px){.preview-teams{grid-template-columns:1fr}.preview-team.opponent{border-left:0;padding-left:0}}

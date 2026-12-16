@@ -238,12 +238,14 @@ export function renderDoubles(v) {
   if (v.phase === 'preview') {
     const chosen = 'team ' + selection.map(i => i + 1).join('');
     content = `<section class="card"><h2>Choose four Pokémon</h2><p>Click in order: lead left, lead right, then two in the back. Click again to deselect.</p>
-      <div class="preview-grid">${v.own.map((p, i) => {
-        const j = selection.indexOf(i);
-        return `<button class="doubles-pick ${j >= 0 ? 'selected' : ''}" data-double="pick:${i}">${monCard(ownMon(v, p, i, j < 0 ? 'Not selected' : j < 2 ? `Lead ${j ? 'right' : 'left'}` : `Back ${j - 1}`))}</button>`;
-      }).join('')}</div>
-      <div class="row section">${btn('Confirm four', 'preview', selection.length !== 4 || !v.actions.some(a => a.id === chosen), 'primary')}${btn('Clear', 'clear')}</div>
-      <h3 class="section">Opponent's team</h3><div class="preview-grid">${v.opponent.pokemon.map(p => monCard(oppMon(v, p))).join('')}</div></section>`;
+      <div class="preview-teams">
+        <div class="preview-team"><h3>Your team <span class="muted">${selection.length}/4 chosen</span></h3><div class="preview-grid">${v.own.map((p, i) => {
+          const j = selection.indexOf(i);
+          return `<button class="doubles-pick ${j >= 0 ? 'selected' : ''}" data-double="pick:${i}">${monCard(ownMon(v, p, i, j < 0 ? 'Not selected' : j < 2 ? `Lead ${j ? 'right' : 'left'}` : `Back ${j - 1}`))}</button>`;
+        }).join('')}</div></div>
+        <div class="preview-team opponent"><h3>Opponent's team <span class="muted">${E(v.sheetMode || 'closed')} sheet</span></h3><div class="preview-grid">${v.opponent.pokemon.map(p => monCard(oppMon(v, p))).join('')}</div></div>
+      </div>
+      <div class="row section">${btn('Confirm four', 'preview', selection.length !== 4 || !v.actions.some(a => a.id === chosen), 'primary')}${btn('Clear', 'clear')}</div></section>`;
   } else {
     const joint = v.actions.find(a => a.parts && a.parts.every((p, i) => p.id === chosenPart(v, i)?.id));
     content = `${scene(v)}<section class="card section"><h2>${v.forced ? 'Choose replacements' : 'Choose your actions'}</h2>
