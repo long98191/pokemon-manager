@@ -15,10 +15,15 @@
 //           that goes first stops that move this turn (onBeforeMove).
 //   Cursed Body Disables the move that hit it 30% of the time, for the
 //           attacker's next 3 turns (Battle Knowledge 13+).
+//   Imprison (Alpha.6.5.9.2) targets the user: while it is in, its foes'
+//           moves that it also knows fail as they start (onFoeBeforeMove);
+//           not stopped by Protect, the priority blockers or Magic Bounce,
+//           but a Taunt stops it like any status move.
 // and values the turns after this one: an Encore lock is worth the gap
 // between the target's best option and the locked move, a Taunt the status
 // moves it denies, a Disable the gap between the Disabled move and the
-// target's next best option. All count against us when the opponent uses them.
+// target's next best option, an Imprison the shared moves it denies the foes
+// (mostly an opposing Trick Room). All count against us when the opponent uses them.
 //
 // Battle Knowledge decides what the trainer knows (DISRUPTION_TIERS); the
 // battle itself always follows the real rules. Tactical Coordination decides
@@ -26,7 +31,7 @@
 // never worth anything against a target without status moves, at any rating.
 import {effectiveAbility,effectiveItem} from './doubles-knowledge.mjs';
 import {battleKnowledgeRating} from './battler-profile.mjs';
-export const DISRUPTION_REVISION='disruption-2';
+export const DISRUPTION_REVISION='disruption-3';
 const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const PROTECTION=new Set(['protect','detect','spikyshield','kingsshield','banefulbunker','silktrap','burningbulwark']);
 const SETUP=new Set(['swordsdance','dragondance','nastyplot','calmmind','bulkup','quiverdance','agility','shellsmash','coil','irondefense','bellydrum','growth','workup','victorydance','tidyup','shiftgear','coaching','clangoroussoul','noretreat','tailglow','geomancy','cottonguard','acidarmor','amnesia','autotomize','rockpolish','howl','curse','cosmicpower','defendorder','stockpile']);
@@ -53,14 +58,19 @@ export function disruptionForesight(tc){return (rating(tc)-1)/19;}
 // out by the end of the next turn); a switch still costs the target `switchShare`
 // of a turn. disable: weight on a Disable's next turns; disableNow: weight, in
 // the quick score, on the move a Disable that goes first stops this turn (the
-// turn simulator plays that move out instead).
-export const DISRUPTION_WEIGHTS=Object.freeze({lock:1,denial:5,cancel:3,disable:1,disableNow:1,discount:.8,stay:.7,switchShare:.5});
+// turn simulator plays that move out instead). imprison: weight on what an
+// Imprison denies the foes over the next turns (set like the others: 8.4% of
+// carriers' moves at attribute 12 against real players' 9.0%).
+export const DISRUPTION_WEIGHTS=Object.freeze({lock:1,denial:5,cancel:3,disable:1,disableNow:1,imprison:5,discount:.8,stay:.7,switchShare:.5});
 export const CURSED_BODY_CHANCE=.3;
 // Turns after this one that a Disable covers (duration 5, one less when the
 // target is still to move) and that Cursed Body covers (the attacker's turn
 // counts as its first).
 export const disableTurns=acted=>acted?4:3;
 export const CURSED_BODY_TURNS=3;
+// Turns after this one an Imprison is valued over (it lasts while the user stays in).
+export const IMPRISON_TURNS=3;
+export const isImprisoning=p=>Object.keys(p?.volatiles||{}).some(k=>id(k)==='imprison');
 export const isProtection=m=>PROTECTION.has(id(m));
 // What a status move is worth to its user, on the hand-set scale the opponent
 // rules use (doubles-alpha62-agent.mjs predict): Tailwind .36, Trick Room .22,
@@ -107,8 +117,9 @@ export function encoreable(dex,move){const m=dex.moves.get(move);return !!m?.exi
 // The trainer's view of Encore, Taunt and Disable for one decision. `values` supplies
 // the per-Pokemon numbers (see disruptionValues in doubles-alpha62-agent.mjs).
 // Which moves the policy option `disruption` plays: true is the current set,
-// 'encore-taunt' the Alpha.6.5.8 one (baseline attributes-encore-taunt).
-export const DISRUPTION_MOVES=Object.freeze({'encore-taunt':Object.freeze(['encore','taunt']),current:Object.freeze(['encore','taunt','disable'])});
+// 'encore-taunt' the Alpha.6.5.8 one (baseline attributes-encore-taunt),
+// 'disable' the Alpha.6.5.9.1 one (baseline attributes-disable).
+export const DISRUPTION_MOVES=Object.freeze({'encore-taunt':Object.freeze(['encore','taunt']),disable:Object.freeze(['encore','taunt','disable']),current:Object.freeze(['encore','taunt','disable','imprison'])});
 export function disruptionMoves(option){if(!option)return null;return new Set(DISRUPTION_MOVES[option===true?'current':option]||DISRUPTION_MOVES.current);}
 export function disruptionContext(profile,extra={}){
  const knowledge=disruptionKnowledge(battleKnowledgeRating(profile?.battling)),foresight=disruptionForesight(profile?.battling?.tacticalCoordination);

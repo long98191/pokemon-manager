@@ -1,5 +1,5 @@
 // Alpha.6.5.8: the primary AI recognizes Encore and Taunt opportunities and
-// priority blockers in its action evaluator (6.5.9.1: and Disable). Each test plays a real battle
+// priority blockers in its action evaluator (6.5.9.1: Disable, 6.5.9.2: Imprison). Each test plays a real battle
 // against a scripted opponent up to the decision in question, then scores
 // every legal plan of the captured state (benchmarkExhaustive) at several
 // ratings. Long asked for recognition checks, not win rates (16 Dec 2026).
@@ -22,13 +22,14 @@ const SETS={
  farigiraf:{species:'Farigiraf',ability:'Armor Tail',item:'Sitrus Berry',moves:['Trick Room','Psychic','Helping Hand','Protect'],nature:'Bold',evs:ev({hp:32,def:23,spd:11})},
  milotic:{species:'Milotic',ability:'Competitive',item:'Mystic Water',moves:['Icy Wind','Scald','Protect','Recover'],nature:'Bold',evs:ev({hp:32,def:21,spd:1,spe:12})},
  aerodactyl:{species:'Aerodactyl',ability:'Unnerve',item:'White Herb',moves:['Tailwind','Rock Slide','Dual Wingbeat','Protect'],nature:'Jolly',evs:ev({hp:2,atk:32,spe:32})},
+ farigirafAI:{species:'Farigiraf',ability:'Armor Tail',item:'Leftovers',moves:['Imprison','Trick Room','Hyper Voice','Helping Hand'],nature:'Quiet',evs:ev({hp:32,spa:32,def:2})},
  sableye:{species:'Sableye',ability:'Prankster',item:'Mental Herb',moves:['Disable','Night Shade','Fake Out','Protect'],nature:'Careful',evs:ev({hp:32,def:16,spd:18})},
  basculegion:{species:'Basculegion',ability:'Adaptability',item:'Choice Scarf',moves:['Wave Crash','Last Respects','Aqua Jet','Flip Turn'],nature:'Jolly',evs:ev({hp:32,atk:32,spe:2})},
  hatterene:{species:'Hatterene',ability:'Magic Bounce',item:'Fairy Feather',moves:['Trick Room','Psychic','Dazzling Gleam','Protect'],nature:'Quiet',evs:ev({hp:32,spa:32,def:2})},
 };
 // Six Pokemon a team: the four named (brought, in order) and two that stay home.
 const team=(...names)=>teamText([...names,'milotic','aerodactyl'].map(n=>structuredClone(SETS[n])));
-const AI=team('whimsicott','kingambitAI','incineroar','garchomp'),DISABLER=team('sableye','sinistcha','incineroar','garchomp');
+const AI=team('whimsicott','kingambitAI','incineroar','garchomp'),DISABLER=team('sableye','sinistcha','incineroar','garchomp'),JAILER=team('farigirafAI','kingambitAI','incineroar','garchomp');
 const profile=(r=20)=>({battling:{damageCalculation:r,battleKnowledge:r,prediction:r,teamSelection:r,tacticalCoordination:r},personality:{aggression:10,riskTolerance:10,predictionTendency:10,switchingTendency:10,setupPreference:10}});
 const profileWith=(bk,tc)=>({...profile(12),battling:{...profile(12).battling,battleKnowledge:bk,tacticalCoordination:tc}});
 
@@ -170,9 +171,40 @@ test('prediction drops a Disabled foe\'s Disabled move',{timeout:300000},async()
  assert.ok(old.predictions[0].some(x=>x.move==='wavecrash'));
 });
 
-test('without Disable or Cursed Body in the game, the primary plays exactly like the 6.5.8 primary',{timeout:300000},async()=>{
+test('without Disable, Cursed Body or Imprison in the game, the primary plays exactly like the 6.5.8 and 6.5.9.1 primaries',{timeout:300000},async()=>{
  const play=policy=>doublesBattle({a:{id:'A',name:'A',team:AI,battlerProfile:profile(12)},b:{id:'B',name:'B',team:team('garchomp','scizor','incineroar','sinistcha'),battlerProfile:profile(12)},seed:43,sheetMode:'open',agents:{A:policy,B:policy},tuningByPlayer:{A:'standard',B:'standard'},timeoutMs:120000});
- const [now,before]=[await play(PRIMARY_DOUBLES_POLICY),await play('attributes-encore-taunt')];
+ const [now,before,disable]=[await play(PRIMARY_DOUBLES_POLICY),await play('attributes-encore-taunt'),await play('attributes-disable')];
  assert.equal(now.aiStats.errors,0);assert.ok(now.turns>2);
- assert.deepEqual(now.log,before.log);
+ assert.deepEqual(now.log,before.log);assert.deepEqual(now.log,disable.log);
+});
+
+// Alpha.6.5.9.2: Imprison.
+test('Imprison against a Trick Room setter, and the opposing Trick Room then fails',{timeout:300000},async()=>{
+ const opponent=team('sinistcha','garchomp','kingambit','incineroar');
+ const state=await capture({ai:JAILER,opponent,script:{},turn:1});
+ for(const [bk,tc] of [[12,12],[20,20]]){
+  const s=score(state,profileWith(bk,tc));
+  assert.ok(s.uses(s.chosen,'imprison'),`BK ${bk} TC ${tc}: chose ${s.chosen.label}`);
+  assert.ok(s.best('imprison').features.support>0);
+ }
+ let log=[];
+ await doublesBattle({a:{id:'A',name:'AI',team:JAILER,battlerProfile:profileWith(12,12)},b:{id:'B',name:'Script',team:opponent,battlerProfile:profile()},seed:41,sheetMode:'open',manualId:'B',agents:{A:PRIMARY_DOUBLES_POLICY},tuningByPlayer:{A:'standard'},fixedPreview:{A:'1234'},timeoutMs:120000,benchmarkDecisionDiagnostics:false,
+  onChoice:view=>view.phase==='preview'?'team 1234':view.turn>=2?'__forfeit__':view.forced?view.actions[0].id:pick(view,['trickroom','protect'])}).then(r=>{log=r.log;});
+ assert.ok(log.some(l=>/^\|cant\|p2a: Sinistcha\|move: Imprison\|Trick Room/.test(l)),'Trick Room stopped by Imprison');
+});
+
+test('no Imprison when the foes share no move with the user, at any rating',{timeout:300000},async()=>{
+ const state=await capture({ai:JAILER,opponent:team('garchomp','scizor','kingambitAI','incineroar'),script:{},turn:1});
+ for(const [bk,tc] of [[1,1],[4,4],[8,8],[12,12],[20,20]]){
+  const s=score(state,profileWith(bk,tc));
+  assert.ok(!s.uses(s.chosen,'imprison'),`BK ${bk}: chose ${s.chosen.label}`);
+  assert.ok(!(s.best('imprison').features.support>0));
+ }
+});
+
+test('prediction drops the moves an Imprisoning user shares with a foe',{timeout:300000},async()=>{
+ const state=await capture({ai:JAILER,aiProfile:profileWith(12,12),opponent:team('sinistcha','garchomp','kingambit','incineroar'),script:{1:['trickroom','protect']},turn:2});
+ assert.ok(state.view.activeOwn[0].volatiles.Imprison);
+ const d=chooseDoubles({...state,r:()=>.5,policy:PRIMARY_DOUBLES_POLICY,profile:profileWith(12,12),diagnostics:true});
+ assert.ok(!d.predictions[0].some(x=>x.move==='trickroom'),JSON.stringify(d.predictions[0].map(x=>x.move||x.kind)));
 });
