@@ -151,12 +151,15 @@ test('a career: register, advance, play manual and auto, results, replays, next 
     assert.throws(() => ctrl.action('advance'), /Play your event first/);
     assert.throws(() => ctrl.action('library-register', {id: ctrl.state.teamLibrary.activeId}), /locked/);
 
-    // Round 1 by hand: win both games.
+    // Round 1 by hand: win both games. Each game ends on its final board
+    // until the human continues.
+    const ends = [];
     const answer = async onBattle => {
       while (ctrl.busy) {
         await new Promise(r => setTimeout(r, 2));
         const b = ctrl.view().battle;
-        if (b) onBattle(b);
+        if (b?.ended) { ends.push(b.result); ctrl.action('choice', {token: b.token, choice: 'continue'}); }
+        else if (b) onBattle(b);
       }
       await ctrl.idle();
     };
@@ -172,6 +175,7 @@ test('a career: register, advance, play manual and auto, results, replays, next 
     });
     assert.equal(ctrl.error, '');
     assert.equal(asked, 2);
+    assert.deepEqual(ends.map(e => [e.winner, e.matchOver]), [['you', false], ['you', true]]);
     const [m1] = ctrl.state.matches;
     assert.equal(m1.winner, HUMAN_ID);
     assert.deepEqual(m1.games, [HUMAN_ID, HUMAN_ID]);

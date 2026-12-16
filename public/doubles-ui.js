@@ -229,6 +229,7 @@ function slotPanel(v, i) {
 }
 
 export function renderDoubles(v) {
+  if (v.ended) return renderGameEnd(v);
   if (match !== v.matchId) { match = v.matchId; pin = null; mode = 'all'; token = null; }
   if (token !== v.token) { token = v.token; selection = []; pick = [null, null]; mega = [false, false]; menu = ['moves', 'moves']; }
   const header = `<section class="notice"><div class="row between"><strong>${E(v.match)}</strong>${btn('Forfeit match', 'forfeit', !v.canForfeit, 'small')}</div>
@@ -252,15 +253,26 @@ export function renderDoubles(v) {
   return header + `<div class="battle-layout"><div>${content}</div><aside class="battle-information">${inspector(v)}<div class="section">${log(v)}</div></aside></div>`;
 }
 
+// ---- End of a game ----
+
+// The final board and how the last turn played out, until the person
+// continues. They can step back through the game like a replay.
+function renderGameEnd(v) {
+  const r = v.replay, res = v.result;
+  const head = `<section class="notice"><div class="row between"><div><strong>${E(v.match)}</strong><p>${E(res.text)}</p></div>
+    ${btn(res.matchOver ? 'Finish match' : `Continue to game ${v.game + 1}`, 'continue', false, 'primary')}</div></section>`;
+  return head + `<div class="section">${renderReplay(r, null, {startAtEnd: true})}</div>`;
+}
+
 // ---- Replays ----
 
 const replay = {key: null, frame: 0, playing: null, all: false};
 
 // r: the server's replay ({frames, moveTypes, log, names, p1, p2, winner,
 // turns, label, game, teams}). close: the action that closes the viewer.
-export function renderReplay(r, close) {
-  const key = `${r.event}|${r.match}|${r.game}`;
-  if (replay.key !== key) { stopReplay(); Object.assign(replay, {key, frame: 0, all: false}); }
+export function renderReplay(r, close, {startAtEnd = false} = {}) {
+  const key = `${r.event}|${r.match}|${r.game}${startAtEnd ? '|end' : ''}`;
+  if (replay.key !== key) { stopReplay(); Object.assign(replay, {key, frame: startAtEnd ? Math.max(0, (r.frames?.length || 1) - 1) : 0, all: false}); }
   const frames = r.frames || [];
   if (!frames.length) return '<p>This replay has no turns to show.</p>';
   replay.frame = Math.max(0, Math.min(frames.length - 1, replay.frame));
@@ -369,6 +381,7 @@ export function installDoublesUI(ctx) {
     if (a.startsWith('rp:')) { if (a !== 'rp:seek') replayAction(a, ctx, el); return; }
     const v = ctx.battle();
     if (!v || v.gameType !== 'doubles') return;
+    if (v.ended) { if (a === 'continue') await ctx.choose(v.token, 'continue'); return; }
     if (a === 'forfeit') { if (confirm('Forfeit this match? This records a loss.')) await ctx.forfeit(v.token); return; }
     const [kind, x, y] = a.split(':');
     const i = Number(x);
