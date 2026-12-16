@@ -30,6 +30,12 @@
 - Lineup blunders (Alpha.6.5.7.1, `src/ai/preview-blunders.mjs`, policy option `previewBlunders`): below TS 12, with `blunderChance` (100% at TS 1 falling to 0 at TS 12), the trainer brings one of the 15 worst lineups by the TS 20 ranking. The roll comes from its own stream, so games without a blunder pick exactly as before, and from TS 12 up the primary plays exactly like `attributes-plan-tiers` (the 6.5.6.2 primary): ladder cells at TS 12+ need not be replayed after a change below TS 12.
 - Game workers' heaps grow until garbage collection: on a 16 GB machine run game benchmarks with `NODE_OPTIONS=--max-old-space-size=1200`.
 
+## Encore, Taunt and priority blockers (Alpha 6.5.8)
+
+- `src/ai/doubles-disruption.mjs` holds the Battle Knowledge tiers (`DISRUPTION_TIERS`), Tactical Coordination's `disruptionForesight`, the status-move values and the weights; the turn simulator plays the rules only when the config carries `disruption` (policy option `disruption`, primary only), so older policies are unchanged. Long decided (16 Dec): gated, and never a Taunt into a target with no status moves at any rating.
+- The weights are set so carriers use Encore and Taunt within half to one and a half times real players' rates (18.3% and 14.8% of a carrier's moves in open-sheet Reg M-A replays) at every attribute 12. Re-check usage after changing them; Long asked for recognition tests, not win rates (`test/disruption-recognition.test.mjs` plays scripted battles and scores every plan of the captured state).
+- Recognition tests need six-Pokémon teams with unique items (the validator) and the scripted side's moves picked from `view.actions`. Kingambit is Dark: Prankster Encore and Taunt fail on it.
+
 ## Pokémon response model (Alpha 6.5.5.2)
 
 - The response model predicts what an opposing Pokémon does from name-free features (`src/ai/doubles-response-features.mjs`: move function, damage and KO estimates, speed order, history, HP). No species, move or player names are features, so it carries over to new regulations.

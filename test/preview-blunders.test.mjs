@@ -44,9 +44,10 @@ test('a blunder brings one of the TS 20 ranking\'s worst lineups; no blunder dra
 
 const play=(ts,policy,seed=3)=>doublesBattle({a:{id:'a',name:'A',team:championsPreset('Balance'),battlerProfile:profile(ts)},b:{id:'b',name:'B',team:championsPreset('Rain'),battlerProfile:profile(12)},seed,agents:{a:policy,b:'attributes-plan-tiers'},timeoutMs:300000});
 
-test('from TS 12 up the primary plays exactly like the 6.5.6.2 primary',async()=>{
+// Checked on the 6.5.7.1 primary: Encore and Taunt (6.5.8) change play at every rating.
+test('from TS 12 up the lineup blunders play exactly like the 6.5.6.2 primary',async()=>{
   for(const ts of [12,20]){
-    const [now,before]=[await play(ts,'attributes'),await play(ts,'attributes-plan-tiers')];
+    const [now,before]=[await play(ts,'attributes-lineup-blunders'),await play(ts,'attributes-plan-tiers')];
     assert.equal(now.aiStats.byPlayer.a.previewBlunders,0);assert.equal(now.aiStats.errors,0);
     assert.deepEqual(now.log,before.log,'TS '+ts);
   }

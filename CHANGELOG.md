@@ -1,5 +1,23 @@
 # Changelog
 
+### Alpha.6.5.8 (Encore, Taunt and priority blockers)
+- Before: the AI used Encore on 1.4% of a carrier's moves and Taunt on 1.0%, against 18.3% and 14.8% for real players (7,296 open-sheet Reg M-A games). Encore had no effect in the turn simulator and Taunt was a flat bonus whatever the target's moves. Proposal: the "Alpha.6.5.8 proposal: Prankster Encore and Taunt" doc (https://claude.ai/artifact/XQo82vCGuMyeddNVZoRLEu); Long chose the gated version and asked for recognition tests instead of win rates.
+- Turn simulator (`src/ai/doubles-alpha62-sequence.mjs`, primary only): a Taunt that lands before the target moves cancels its status move this turn; an Encore that lands first turns the target's move into the Encored one at the priority it chose (a repeated Protect succeeds 1 time in 3). Encore fails without a last move, on `failencore` moves and on a target already Encored. Priority moves into Armor Tail, Queenly Majesty or Dazzling sides and grounded targets in Psychic Terrain fail (Fake Out and Sucker Punch included); Magic Bounce reflects Taunt and stops Encore; Mental Herb and Aroma Veil cancel them. Prankster's Dark-type immunity was already known.
+- Value of the next turns (`src/ai/doubles-disruption.mjs`, revision `disruption-1`): an Encore lock is worth the target's best option minus the locked move, a Taunt the response model's chance of each status move times its value, over the remaining turns (discount 0.8, stay-in 70% from real players). Both count against us when the opponent uses them. They replace the flat Taunt bonus in the quick score; Encore joins Taunt in the beam's interrupt slot; Encore and Taunt on the partner are never plans.
+- Gating: Battle Knowledge decides what the trainer knows (1-4 effects from next turn only, 5-8 same-turn effects, 9-12 priority blockers, 13-20 Magic Bounce, Mental Herb, Aroma Veil). Tactical Coordination decides how much of the next turns' value the trainer sees (0 at TC 1, all at TC 20). A Taunt is worth nothing against a target with no status moves at any rating (Long: no Taunt into nothing).
+- Weights set so carriers match real players at every attribute 12 (Long: within half to one and a half times). 197 primary-vs-primary Bo1 games on pool teams where one side carries Encore or Taunt, no errors:
+
+  | | Real players | Before | After |
+  |---|---|---|---|
+  | Encore, share of the carrier's moves | 18.3% | 1.4% | 18.7% |
+  | Encore right after a foe's Protect | 25.3% | 0.8% | 30.3% |
+  | Taunt, share of the carrier's moves | 14.8% | 1.0% | 13.1% |
+
+- Recognition tests (`test/disruption-recognition.test.mjs`, scripted opponents in real battles, every plan scored): Encore on a Scizor that just used Swords Dance at ratings 12 and 20, never on a Dark Kingambit; Prankster Taunt on a Trick Room Sinistcha, whose Trick Room then fails in the battle; no Taunt into Pokémon with no status move but Protect at BK/TC 1, 4, 8, 12 and 20; no Prankster Taunt into a Farigiraf side at BK 12 (BK 8 still expects it to work); a Taunt into Hatterene expected back at BK 13. Simulator rules: `test/disruption.test.mjs`.
+- Policies: the primary has `disruption: true`; new baseline `attributes-lineup-blunders` is the 6.5.7.1 primary. The TC 20 and TS 12+ identity tests now run on it.
+- Speed (40 games each, same seeds, 4 workers on the 4-core cloud container): 239 ms a decision against 226 (+6%), 4.51 s a game against 4.33 (+4%).
+- Found, not fixed: one pool-team game (probe seed 7047) never finishes on the old and the new primary alike (the battle promise never settles).
+
 ### Circuit UI.4 (team preview layout)
 - The choose-four screen puts your team and the opponent's team side by side, one Pokémon per row, each tile showing types, item and ability (and your stats) on the left and the four moves on the right. Each of your rows shares a grid row with one of the opponent's, so paired tiles are the same height. On narrow screens the teams stack.
 - Team preview hides the battle commentary and the opponent panel. Selected tiles keep white text (green border and background only).

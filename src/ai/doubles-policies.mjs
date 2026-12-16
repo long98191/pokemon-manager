@@ -68,6 +68,12 @@
 //              100% at TS 1 falling to 0 at TS 12); a number fixes the chance
 //              for every rating (experiments). The roll comes from the
 //              session's own blunder stream.
+//              disruption (Alpha.6.5.8): the turn simulator plays Encore and
+//              Taunt (a status move after a Taunt fails, an Encore that goes
+//              first rewrites the target's move) and priority blockers, as
+//              the trainer's Battle Knowledge knows them, and values the
+//              turns an Encore locks or a Taunt denies, as far as Tactical
+//              Coordination looks ahead (doubles-disruption.mjs).
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -92,6 +98,9 @@ const READS = {buildPosterior: true, damageLadder: true, predictionCoverage: tru
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
     'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, plan-building tiers and first-instinct turns, one beam size for every rating.',
+    {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true}),
+  alpha62('attributes-lineup-blunders', 'baseline',
+    'Previous primary (Alpha 6.5.7.1): lineup blunders at team preview; Encore scored as doing nothing and Taunt as a flat bonus, no priority blockers.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true}),
   alpha62('attributes-plan-tiers', 'baseline',
     'Previous primary (Alpha 6.5.6.2): Tactical Coordination plan-building tiers and first-instinct turns, no lineup blunders at team preview.',
