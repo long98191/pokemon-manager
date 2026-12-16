@@ -252,6 +252,7 @@ export function renderDoubles(v) {
       <div class="slot-grid">${[0, 1].map(i => slotPanel(v, i)).join('')}</div>
       <div class="row section">${btn('Confirm', 'joint', !joint, 'primary')}${btn('Clear', 'clear')}${v.actions.filter(a => a.kind === 'default').map(() => btn('Automatic legal choice', 'automatic', false, 'primary')).join('')}</div></section>`;
   }
+  if (v.phase === 'preview') return header + content;
   return header + `<div class="battle-layout"><div>${content}</div><aside class="battle-information">${inspector(v)}<div class="section">${log(v)}</div></aside></div>`;
 }
 
