@@ -10,7 +10,7 @@ import {responseOptions} from './doubles-response-features.mjs';
 import {fittedResponseProbabilities} from './doubles-response-model.mjs';
 import {predictionLadder} from './doubles-prediction-ladder.mjs';
 import {planTier,instinctChance,ALL_PLANS} from './doubles-plan-tiers.mjs';
-import {disruptionContext,statusValue,lockedMoveValue,futureFactor,priorityBlock,encoreable,disableable,disabledMove,isDisabled,disableTurns,disruptionMoves,isImprisoning,IMPRISON_TURNS} from './doubles-disruption.mjs';
+import {disruptionContext,statusValue,lockedMoveValue,futureFactor,priorityBlock,encoreable,disableable,disabledMove,isDisabled,disableTurns,disruptionMoves,disruptionRules,isImprisoning,isTormented,IMPRISON_TURNS} from './doubles-disruption.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
 const boosting=new Set(['swordsdance','dragondance','nastyplot','calmmind','bulkup','quiverdance','agility','shellsmash']);
@@ -86,7 +86,7 @@ function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Ma
   const continuing=executionRefined?prepared.get('1:'+i):null;
   const canMega=!continuing&&!view.opponent.pokemon.some(q=>q.mega||dex.species.get(q.species).isMega)&&!!megaForm(dex,p,{mega:true},sets,1);
   for(const {move:m,source} of legalThreatMoves(dex,p,view.activeOwn,c)){
-   if(continuing&&m.id!==continuing)continue;if(!continuing&&estimatedPP(dex,p,m,view)<=0)continue;if(locked&&prev!==m.id)continue;if(m.id==='fakeout'&&!fakeOutEligible(p,view.turn,prev))continue;if(m.category==='Status'&&Object.keys(p.volatiles||{}).some(k=>id(k)==='taunt'))continue;if(c.disruption?.moves.has('disable')&&m.id===disabledMove(p))continue;if(c.disruption?.moves.has('imprison')&&view.activeOwn.some(q=>isLive(q)&&isImprisoning(q)&&moveIds(q.moves).includes(m.id)))continue;
+   if(continuing&&m.id!==continuing)continue;if(!continuing&&estimatedPP(dex,p,m,view)<=0)continue;if(locked&&prev!==m.id)continue;if(m.id==='fakeout'&&!fakeOutEligible(p,view.turn,prev))continue;if(m.category==='Status'&&Object.keys(p.volatiles||{}).some(k=>id(k)==='taunt'))continue;if(c.disruption?.moves.has('disable')&&m.id===disabledMove(p))continue;if(c.disruption?.rules?.has('torment')&&prev&&m.id===prev&&isTormented(p))continue;if(c.disruption?.moves.has('imprison')&&view.activeOwn.some(q=>isLive(q)&&isImprisoning(q)&&moveIds(q.moves).includes(m.id)))continue;
    const part={kind:'move',move:m.id,target:m.target,mega:canMega};
    if(m.category==='Status'){
     const targeted=['normal','adjacentFoe','any'].includes(m.target),locs=targeted?view.activeOwn.flatMap((q,j)=>isLive(q)?[j+1]:[]):[null];
@@ -409,7 +409,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  if(speedContext)est.observeSpeed?.(speedContext);
  est.setPhase?.('preliminary');
  const tier=responseModel==='ladder'?predictionLadder(profile?.battling?.prediction):null,last=observedLastMoves(view,sequenceMetrics),fitted=responseModel?{model:tier?tier.model:responseModel,...(tier?{share:tier.share,maxResponses:tier.maxResponses}:{}),lastActions:lastOpponentActions(view,observedLastMoves(view))}:null,prepared=executionRefined?observedChargePreparations(view,sequenceMetrics):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
- if(disrupting&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile,{moves:disrupting}),{view,dex,est,c,last,sets});
+ if(disrupting&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile,{moves:disrupting,rules:disruptionRules(disruption)}),{view,dex,est,c,last,sets});
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
  if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&effectiveAbility(p)!==effectiveAbility(view.activeOwn[e.slot])&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&effectiveAbility(partner.megaMon)!==effectiveAbility(view.activeOwn[partner.slot])&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});

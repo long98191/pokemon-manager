@@ -75,8 +75,9 @@
 //              turns an Encore locks or a Taunt denies, as far as Tactical
 //              Coordination looks ahead (doubles-disruption.mjs).
 //              Alpha.6.5.9.1 adds Disable and Cursed Body, 6.5.9.2
-//              Imprison; 'encore-taunt' and 'disable' keep the 6.5.8 and
-//              6.5.9.1 moves only.
+//              Imprison, 6.5.9.3 the Torment prediction rule; 'encore-taunt',
+//              'disable' and 'imprison' keep the 6.5.8, 6.5.9.1 and 6.5.9.2
+//              moves only.
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -102,6 +103,9 @@ const DEFINITIONS = [
   alpha62('attributes', 'primary',
     'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, plan-building tiers and first-instinct turns, one beam size for every rating.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true}),
+  alpha62('attributes-imprison', 'baseline',
+    'Previous primary (Alpha 6.5.9.2): Encore, Taunt, Disable, Cursed Body, Imprison and priority blockers in the turn simulator; prediction still expects a Tormented foe to repeat its last move.',
+    {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: 'imprison'}),
   alpha62('attributes-disable', 'baseline',
     'Previous primary (Alpha 6.5.9.1): Encore, Taunt, Disable, Cursed Body and priority blockers in the turn simulator; Imprison scored as a generic status move.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: 'disable'}),

@@ -19,6 +19,10 @@
 //           moves that it also knows fail as they start (onFoeBeforeMove);
 //           not stopped by Protect, the priority blockers or Magic Bounce,
 //           but a Taunt stops it like any status move.
+//   Torment (Alpha.6.5.9.3, rule only) stops the target using its last move
+//           next turn (onDisableMove, at the choice, so not this turn): the
+//           primary leaves it out of a Tormented foe's predicted responses.
+//           No value and no usage target until Torment appears in the pool.
 // and values the turns after this one: an Encore lock is worth the gap
 // between the target's best option and the locked move, a Taunt the status
 // moves it denies, a Disable the gap between the Disabled move and the
@@ -31,7 +35,7 @@
 // never worth anything against a target without status moves, at any rating.
 import {effectiveAbility,effectiveItem} from './doubles-knowledge.mjs';
 import {battleKnowledgeRating} from './battler-profile.mjs';
-export const DISRUPTION_REVISION='disruption-3';
+export const DISRUPTION_REVISION='disruption-4';
 const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const PROTECTION=new Set(['protect','detect','spikyshield','kingsshield','banefulbunker','silktrap','burningbulwark']);
 const SETUP=new Set(['swordsdance','dragondance','nastyplot','calmmind','bulkup','quiverdance','agility','shellsmash','coil','irondefense','bellydrum','growth','workup','victorydance','tidyup','shiftgear','coaching','clangoroussoul','noretreat','tailglow','geomancy','cottonguard','acidarmor','amnesia','autotomize','rockpolish','howl','curse','cosmicpower','defendorder','stockpile']);
@@ -118,9 +122,15 @@ export function encoreable(dex,move){const m=dex.moves.get(move);return !!m?.exi
 // the per-Pokemon numbers (see disruptionValues in doubles-alpha62-agent.mjs).
 // Which moves the policy option `disruption` plays: true is the current set,
 // 'encore-taunt' the Alpha.6.5.8 one (baseline attributes-encore-taunt),
-// 'disable' the Alpha.6.5.9.1 one (baseline attributes-disable).
-export const DISRUPTION_MOVES=Object.freeze({'encore-taunt':Object.freeze(['encore','taunt']),disable:Object.freeze(['encore','taunt','disable']),current:Object.freeze(['encore','taunt','disable','imprison'])});
-export function disruptionMoves(option){if(!option)return null;return new Set(DISRUPTION_MOVES[option===true?'current':option]||DISRUPTION_MOVES.current);}
+// 'disable' the Alpha.6.5.9.1 one (baseline attributes-disable), 'imprison'
+// the Alpha.6.5.9.2 one (baseline attributes-imprison). DISRUPTION_RULES are
+// prediction rules without a value of their own.
+export const DISRUPTION_MOVES=Object.freeze({'encore-taunt':Object.freeze(['encore','taunt']),disable:Object.freeze(['encore','taunt','disable']),imprison:Object.freeze(['encore','taunt','disable','imprison']),current:Object.freeze(['encore','taunt','disable','imprison'])});
+export const DISRUPTION_RULES=Object.freeze({'encore-taunt':Object.freeze([]),disable:Object.freeze([]),imprison:Object.freeze([]),current:Object.freeze(['torment'])});
+const disruptionSet=option=>option===true?'current':DISRUPTION_MOVES[option]?option:'current';
+export function disruptionMoves(option){if(!option)return null;return new Set(DISRUPTION_MOVES[disruptionSet(option)]);}
+export function disruptionRules(option){if(!option)return null;return new Set(DISRUPTION_RULES[disruptionSet(option)]);}
+export const isTormented=p=>Object.keys(p?.volatiles||{}).some(k=>id(k)==='torment');
 export function disruptionContext(profile,extra={}){
  const knowledge=disruptionKnowledge(battleKnowledgeRating(profile?.battling)),foresight=disruptionForesight(profile?.battling?.tacticalCoordination);
  return {revision:DISRUPTION_REVISION,knowledge,foresight,weights:DISRUPTION_WEIGHTS,moves:disruptionMoves(true),...extra};

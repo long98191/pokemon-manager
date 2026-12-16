@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {simulateSequence} from '../src/ai/doubles-alpha62-sequence.mjs';
 import {alpha5Config,resolveAlpha6Tuning} from '../src/ai/doubles-tuning.mjs';
-import {disruptionContext,disruptionKnowledge,disruptionForesight,statusValue,futureFactor,priorityBlock,disruptionMoves,disabledMove,DISRUPTION_WEIGHTS} from '../src/ai/doubles-disruption.mjs';
+import {disruptionContext,disruptionKnowledge,disruptionForesight,statusValue,futureFactor,priorityBlock,disruptionMoves,disruptionRules,disabledMove,DISRUPTION_WEIGHTS} from '../src/ai/doubles-disruption.mjs';
 import {disruptionSetup,disruptionQuick} from '../src/ai/doubles-alpha62-agent.mjs';
 import {championsDex as dex} from '../src/teams/champions-engine.mjs';
 
@@ -271,4 +271,10 @@ test('Imprison is worth the shared moves the foes would use, nothing without one
  // Trick Room is denied (0.22); Psychic (0.3) leaves Follow Me (0.18) as the best unshared option.
  assert.ok(Math.abs(ctx.imprisonPerTurn(0,0)-(.6*.22+.4*.12))<1e-9);
  assert.ok(ctx.imprisonValue(0,0)>0);assert.ok(ctx.imprisonNowValue(0,0)>0,'Trick Room goes after a priority-0 Imprison');
+});
+
+test('Torment is a prediction rule of the current primary only',()=>{
+ assert.ok(disruptionRules(true).has('torment'));assert.ok(!disruptionMoves(true).has('torment'));
+ for(const old of ['encore-taunt','disable','imprison'])assert.equal(disruptionRules(old).size,0,old);
+ assert.equal(disruptionRules(false),null);
 });

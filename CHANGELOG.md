@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.5.9.3 (Torment rule)
+- Torment stops its target from choosing its last move next turn (the pinned simulator disables it at the choice, so the turn it lands changes nothing). No pool team carries Torment and real players used it once in the 7,296 Reg M-A games, so, as Long decided, it gets the rule only: the primary leaves a Tormented foe's last move out of its predicted responses. No value, no usage target; our own Tormented Pokémon already cannot pick the move (the request disables it).
+- Policies: `disruption: true` adds the rule (`DISRUPTION_RULES` in `src/ai/doubles-disruption.mjs`, revision `disruption-4`); new baseline `attributes-imprison` is the 6.5.9.2 primary.
+- Tests: prediction drops the last move of a Tormented foe and the 6.5.9.2 baseline still expects it; the seeded identity game now also matches `attributes-imprison`. `npm test`: 576 of 576 pass.
+
 ### Alpha.6.5.9.2 (Imprison)
 - Before: the AI never used Imprison (0 of 174 carrier moves in 120 games on the 6.5.9.1 primary) against 9.0% for real players (49 of 543), who mostly used it to block an opposing Trick Room. Imprison had no effect in the turn simulator, and an Imprisoned move was hidden from the request, so the AI facing an Imprison chose it and the game rejected the choice.
 - Turn simulator (primary only): Imprison lands on the user (Protect, the priority blockers and Magic Bounce do not apply; a Taunt that goes first stops it) and, from Battle Knowledge 5, stops the foes' moves the user also knows later this turn, such as a Trick Room at -7. It fails when the user is already Imprisoning.
