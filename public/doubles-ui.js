@@ -239,11 +239,14 @@ export function renderDoubles(v) {
     const chosen = 'team ' + selection.map(i => i + 1).join('');
     content = `<section class="card"><h2>Choose four Pokémon</h2><p>Click in order: lead left, lead right, then two in the back. Click again to deselect.</p>
       <div class="preview-teams">
-        <div class="preview-team"><h3>Your team <span class="muted">${selection.length}/4 chosen</span></h3><div class="preview-grid">${v.own.map((p, i) => {
-          const j = selection.indexOf(i);
-          return `<button class="doubles-pick ${j >= 0 ? 'selected' : ''}" data-double="pick:${i}">${monCard(ownMon(v, p, i, j < 0 ? 'Not selected' : j < 2 ? `Lead ${j ? 'right' : 'left'}` : `Back ${j - 1}`))}</button>`;
-        }).join('')}</div></div>
-        <div class="preview-team opponent"><h3>Opponent's team <span class="muted">${E(v.sheetMode || 'closed')} sheet</span></h3><div class="preview-grid">${v.opponent.pokemon.map(p => monCard(oppMon(v, p))).join('')}</div></div>
+        <h3 class="preview-head own">Your team <span class="muted">${selection.length}/4 chosen</span></h3>
+        <h3 class="preview-head opponent">Opponent's team <span class="muted">${E(v.sheetMode || 'closed')} sheet</span></h3>
+        ${Array.from({length: Math.max(v.own.length, v.opponent.pokemon.length)}, (_, i) => {
+          const j = selection.indexOf(i), p = v.own[i], o = v.opponent.pokemon[i];
+          const mine = p ? `<button class="doubles-pick ${j >= 0 ? 'selected' : ''}" data-double="pick:${i}">${monCard(ownMon(v, p, i, j < 0 ? 'Not selected' : j < 2 ? `Lead ${j ? 'right' : 'left'}` : `Back ${j - 1}`))}</button>` : '';
+          // Each opponent tile shares its grid row with one of yours, so the pair is the same height.
+          return `<div class="preview-cell own" style="--row:${i + 2}">${mine}</div><div class="preview-cell opponent" style="--row:${i + 2}">${o ? monCard(oppMon(v, o)) : ''}</div>`;
+        }).join('')}
       </div>
       <div class="row section">${btn('Confirm four', 'preview', selection.length !== 4 || !v.actions.some(a => a.id === chosen), 'primary')}${btn('Clear', 'clear')}</div></section>`;
   } else {
