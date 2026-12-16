@@ -1,5 +1,10 @@
 # Changelog
 
+### Circuit UI.5 (open sheets against Illusion)
+- Bug: against a team with Zoroark or Hisuian Zoroark, the battle screen showed no item, ability or moves for the opposing Pokémon on the field, and none for them in the opponent's team panel either. While the Illusion user is in the back (or was left at home), the observation cannot rule out that a Pokémon on view is Zoroark in disguise, so no sheet entry is attached to it (`identityUncertain`), and the screen used that same view.
+- Fix: the person's view now gets the open sheet of each Pokémon as it appears (`apparentSheets` in `src/ai/doubles-knowledge.mjs`, added in `src/battle/doubles-session.mjs` after the legal actions are built), as the game shows it: a disguised Zoroark posing as Lucario shows Lucario's sheet until the disguise breaks. The AI's views are unchanged: it still takes no sheet for a possibly false identity.
+- Tests: a unit test in `test/observation-foundation.test.mjs`, and a real battle in `test/battle-scene.test.mjs` against a Hisuian Zoroark team that leaves Zoroark at home (every foe on the field shows its sheet item and moves; fails before the fix). `npm test`: 578 of 578 pass; `test/battle-scene.test.mjs`, `test/circuit-ui.test.mjs` and `test/disruption-recognition.test.mjs` pass. Checked in Chromium.
+
 ### Alpha.6.5.9.3 (Torment rule)
 - Torment stops its target from choosing its last move next turn (the pinned simulator disables it at the choice, so the turn it lands changes nothing). No pool team carries Torment and real players used it once in the 7,296 Reg M-A games, so, as Long decided, it gets the rule only: the primary leaves a Tormented foe's last move out of its predicted responses. No value, no usage target; our own Tormented Pokémon already cannot pick the move (the request disables it).
 - Policies: `disruption: true` adds the rule (`DISRUPTION_RULES` in `src/ai/doubles-disruption.mjs`, revision `disruption-4`); new baseline `attributes-imprison` is the 6.5.9.2 primary.
