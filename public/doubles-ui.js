@@ -11,7 +11,16 @@
 // Replays (renderReplay) show the board at the start of each turn from the
 // server's replay frames (replayFrames in doubles-scene.mjs), with that
 // turn's commentary below.
+//
+// Turn playback: once the person locks in their moves, the board stays on
+// screen while the opponent decides (heldBattle), and when the next view
+// arrives the turn plays out line by line (turn-playback.js): commentary
+// lines appear one at a time, HP bars slide, new status, stat stages, Megas
+// and field conditions pop in, and Pokémon switching in slide onto the
+// field. The last turn of a game plays the same way before the end screen.
+// Skip jumps to the end; the speed choice is kept in the browser.
 import {formatCommentary} from './battle-commentary.js';
+import {startState, playbackSteps, newLines, lastTurnLines} from './turn-playback.js';
 
 const E = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
@@ -31,14 +40,16 @@ const btn = (label, a, disabled = false, cls = '', title = '') =>
   `<button data-double="${E(a)}" ${disabled ? 'disabled ' : ''}class="${cls}"${title ? ` title="${E(title)}"` : ''}>${E(label)}</button>`;
 const boosted = (stat, stage) => Math.floor(stat * (stage >= 0 ? (2 + stage) / 2 : 2 / (2 - stage)));
 const hpClass = hp => (hp <= 25 ? 'low' : hp <= 50 ? 'mid' : '');
-const bar = hp => (hp == null ? '' : `<div class="bar battle-hp ${hpClass(hp)}"><i style="width:${Math.max(0, Math.min(100, Number(hp) || 0))}%"></i></div>`);
+const width = hp => Math.max(0, Math.min(100, Number(hp) || 0));
+// from: where the bar starts when it slides to hp (turn playback).
+const bar = (hp, from = hp) => (hp == null ? '' : `<div class="bar battle-hp ${hpClass(hp)}"><i style="width:${width(from)}%"${from !== hp ? ` data-hp-to="${width(hp)}"` : ''}></i></div>`);
 
 // ---- Shared pieces: field, conditions, Pokémon cards ----
 
 function timer(c) {
   if (!c) return '';
   const turns = c.left == null ? '' : c.maxLeft ? `${c.left} or ${c.maxLeft} turns` : `${c.left} turn${c.left === 1 ? '' : 's'}`;
-  return `<span class="cond">${E(c.name)}${c.layers > 1 ? ' ×' + c.layers : ''}${turns ? ` <b>${E(turns)}</b>` : ''}</span>`;
+  return `<span class="cond${c.fresh ? ' anim-pop' : ''}">${E(c.name)}${c.layers > 1 ? ' ×' + c.layers : ''}${turns ? ` <b>${E(turns)}</b>` : ''}</span>`;
 }
 
 function fieldBar(t) {
@@ -51,11 +62,15 @@ const sideConditions = list => (list?.length ? list.map(timer).join('') : '');
 
 // A Pokémon on the board or the bench. m: {species, types, hp, hpText,
 // status, fainted, boosts, volatiles, item, ability, stats, moves: [{name,
-// type}], mega, label}.
+// type}], mega, label}, and during turn playback anim: what the step changed
+// ({hpFrom, curFrom, hit, heal, enter, faint, status, boost, form}) and max
+// (its HP when known).
 function monCard(m, {compact = false, empty = 'Empty'} = {}) {
   if (!m) return `<div class="scene-mon muted">${E(empty)}</div>`;
+  const a = m.anim || {};
+  const pop = flag => (flag ? ' anim-pop' : '');
   const boosts = Object.entries(m.fainted ? {} : m.boosts || {}).filter(([, v]) => v)
-    .map(([k, v]) => `<span class="boost ${v > 0 ? 'up' : 'down'}">${E(BOOSTS[k] || k)} ${v > 0 ? '+' : '−'}${Math.abs(v)}</span>`).join('');
+    .map(([k, v]) => `<span class="boost ${v > 0 ? 'up' : 'down'}${pop(a.boost)}">${E(BOOSTS[k] || k)} ${v > 0 ? '+' : '−'}${Math.abs(v)}</span>`).join('');
   const vol = (m.fainted ? [] : m.volatiles || []).filter(x => !/^(transform|illusion)$/i.test(x)).map(x => `<span class="vol">${E(x)}</span>`).join('');
   const stats = m.stats ? `<div class="stat-line">${STATS.map(([k, label]) => {
     const b = m.fainted ? 0 : m.boosts?.[k] || 0, v = m.stats[k];
@@ -64,10 +79,17 @@ function monCard(m, {compact = false, empty = 'Empty'} = {}) {
   const facts = [m.item ? `@ ${m.item}${m.itemRemoved ? ' (gone)' : ''}` : '', m.ability || ''].filter(Boolean).join(' · ');
   const moves = !compact && m.moves?.length ? `<div class="mon-moves">${m.moves.map(x => `<span style="--type:${TYPE_COLORS[x.type] || '#47637a'}">${E(x.name)}</span>`).join('')}</div>` : '';
   const hp = m.fainted ? 'Fainted' : m.hp == null ? 'Not seen yet' : (m.hpText ? `${m.hpText} · ` : '') + `${m.hp}%`;
-  return `<div class="scene-mon ${m.fainted ? 'fainted' : ''} ${m.active ? 'on-field' : ''}">
+  // An HP change slides from where the step began (animatePlayback).
+  const now = m.fainted ? 0 : m.hp, slide = a.hpFrom != null && m.hp != null && a.hpFrom !== now;
+  const exact = slide && m.hpText && a.curFrom != null && m.max;
+  const count = slide ? ` data-count="${E(JSON.stringify({from: a.hpFrom, to: now, curFrom: exact ? a.curFrom : null, curTo: exact ? m.current : null, max: exact ? m.max : null}))}"` : '';
+  const shownHp = slide && !m.fainted ? (exact ? `${a.curFrom}/${m.max} · ` : '') + `${a.hpFrom}%` : hp;
+  const motion = [a.enter && 'anim-enter', a.hit && 'anim-hit', a.heal && 'anim-heal', a.faint && 'anim-faint'].filter(Boolean).join(' ');
+  const status = statusTag(m.status);
+  return `<div class="scene-mon ${m.fainted ? 'fainted' : ''} ${m.active ? 'on-field' : ''} ${motion}">
     ${m.label ? `<div class="tiny">${E(m.label)}</div>` : ''}
-    <div class="row between"><strong>${E(m.species)}${m.mega ? ' <span class="vol">Mega</span>' : ''}</strong>${statusTag(m.status)}</div>
-    <div>${typeTags(m.types)}</div>${bar(m.fainted ? 0 : m.hp)}<small>${E(hp)}</small>
+    <div class="row between"><strong>${E(m.species)}${m.mega ? ` <span class="vol${pop(a.form)}">Mega</span>` : ''}</strong>${a.status ? status.replace('class="status-tag', 'class="status-tag anim-pop') : status}</div>
+    <div>${typeTags(m.types)}</div>${bar(now, slide ? a.hpFrom : now)}<small${count}>${E(shownHp)}</small>
     ${boosts || vol ? `<div class="chips">${boosts}${vol}</div>` : ''}
     ${facts && !compact ? `<small class="muted">${E(facts)}</small>` : ''}${compact ? '' : stats}${moves}</div>`;
 }
@@ -78,6 +100,13 @@ let token = null, match = null, pin = null, mode = 'all';
 let selection = [];          // team preview picks, in order
 let pick = [null, null];     // per slot: {kind: 'move', index, target} | {kind: 'switch', teamSlot}
 let mega = [false, false], menu = ['moves', 'moves'];
+let ui = null;               // installDoublesUI's ctx
+let lastView = null;         // the last live view shown: the start of the next turn's playback
+let shown = null;            // the token of the last view handed to renderDoubles
+let play = null;             // the turn being played back: {token, base, view, lines, steps, i, done, timer}
+let locked = null;           // {view, auto}: the view whose moves were sent, until the next view
+let speed = 1;               // playback speed: 1 normal, 2 fast
+try { speed = Number(globalThis.localStorage?.getItem('pm-turn-speed')) === 2 ? 2 : 1; } catch { /* no storage */ }
 
 const volatileList = p => Object.keys(p?.volatiles || {});
 
@@ -99,23 +128,28 @@ function oppMon(v, p, label = '') {
     mega: p.mega, active: p.active, label};
 }
 
-function log(v) {
+// newFrom: during playback, the index (among all events) of the first event
+// the current step added; those slide in.
+function log(v, newFrom = null) {
   const modes = ['all', 'key', 'raw', ...(Array.isArray(v.debug) ? ['debug'] : [])];
   if (!modes.includes(mode)) mode = 'all';
   let content;
   if (mode === 'raw') content = `<pre class="log">${E(v.log.join('\n'))}</pre>`;
   else if (mode === 'debug') {
     content = '<div class="log">' + (v.debug.length ? v.debug.map(t => `<details open><summary>Turn ${E(t.turn)} · ${E(v.names?.[t.side] || t.side)} · ${E(t.ms.toFixed(2))} ms</summary><p>Selected: ${E(t.decision.actionId)}</p><pre>${E(JSON.stringify({profile: t.decision.profile, config: t.decision.config, weights: t.decision.weights, predictions: t.decision.predictions, speedEstimates: t.decision.speedEstimates, history: t.decision.history, candidates: t.decision.candidates, metrics: t.decision.metrics}, null, 2))}</pre></details>`).join('') : '<p>Resolved-turn traces appear here after the opponent has acted.</p>') + '</div>';
-  } else content = commentary(v.log, {perspective: v.perspective, names: v.names});
+  } else content = commentary(v.log, {perspective: v.perspective, names: v.names}, mode === 'key', newFrom);
   return `<section class="card"><h2>Battle commentary</h2><div class="row wrap">${modes.map(m => btn({all: 'All events', key: 'Key events', raw: 'Raw', debug: 'AI Debug'}[m], 'log:' + m, false, mode === m ? 'primary small' : 'small')).join('')}</div>${content}</section>`;
 }
 
-function commentary(lines, opts, key = mode === 'key') {
+function commentary(lines, opts, key = mode === 'key', newFrom = null) {
+  let n = 0;
   return '<div class="log battle-log">' + formatCommentary(lines, opts).map(g => {
-    const ev = g.events.filter(e => !key || e.key);
-    return `<div class="battle-turn"><h3>${E(g.title)}</h3>${ev.map(e => `<div class="log-event log-${E(e.kind)}">${E(e.text)}</div>`).join('')}</div>`;
+    const ev = g.events.map(e => ({...e, fresh: newFrom != null && n++ >= newFrom})).filter(e => !key || e.key);
+    return `<div class="battle-turn"><h3>${E(g.title)}</h3>${ev.map(e => `<div class="log-event log-${E(e.kind)}${e.fresh ? ' log-new' : ''}">${E(e.text)}</div>`).join('')}</div>`;
   }).join('') + '</div>';
 }
+
+const eventCount = (lines, opts) => formatCommentary(lines, opts).reduce((n, g) => n + g.events.length, 0);
 
 function inspector(v) {
   const p = v.opponent.pokemon.find(q => q.id === pin) || v.activeOpp.find(q => q && !q.fainted) || v.opponent.pokemon[0];
@@ -124,20 +158,24 @@ function inspector(v) {
     <div class="section">${p ? monCard({...oppMon(v, p), stats: null}) + `<p class="tb-hint">Nature: ${E(p.sheet?.nature || 'Unrevealed')}. ${p.sheet ? 'Moves, item and ability from the open team sheet.' : 'Only what has been revealed.'}</p>` : '<p>Nothing revealed.</p>'}</div></section>`;
 }
 
-function scene(v) {
+// What the scene shows: the active Pokémon's cards, the benches and the
+// field timers. Turn playback builds its own (playbackBoard).
+function sceneBoard(v) {
+  return {timers: v.timers, own: v.activeOwn.map((p, i) => ownMon(v, p, i, i ? 'Right' : 'Left')),
+    foes: v.activeOpp.map((p, i) => oppMon(v, p, i ? 'Right' : 'Left')),
+    oppBench: v.opponent.pokemon.filter(p => !p.active && (p.seen || p.fainted)),
+    ownBench: v.own.filter(p => !p.active && p.hp != null).map(p => ({...p, status: p.status === 'fnt' ? null : p.status}))};
+}
+
+function scene(v, {timers: t, own, foes, oppBench, ownBench} = sceneBoard(v)) {
   const opp = v.perspective === 'p1' ? 'p2' : 'p1';
-  const t = v.timers;
-  const own = v.activeOwn.map((p, i) => ownMon(v, p, i, i ? 'Right' : 'Left'));
-  const foes = v.activeOpp.map((p, i) => oppMon(v, p, i ? 'Right' : 'Left'));
   const oppName = v.opponentTrainer ? `${v.opponentTrainer.flag || ''} ${v.opponentTrainer.name}` : v.names?.[opp] || 'Opponent';
   const bench = list => list.map(m => `<span class="bench-mon ${m.fainted ? 'fainted' : ''}" title="${E(m.species)}">${E(m.species)}${m.fainted ? ' ✕' : m.hp != null && m.hp < 100 ? ' ' + m.hp + '%' : ''}${m.status && m.status !== 'fnt' ? ' ' + statusTag(m.status) : ''}</span>`).join('');
-  const oppBench = v.opponent.pokemon.filter(p => !p.active && (p.seen || p.fainted));
-  const ownBench = v.own.filter(p => !p.active && p.hp != null);
   return `<section class="card scene">${fieldBar(t)}
     <div class="side opp"><div class="side-head"><strong>${E(oppName)}</strong>${sideConditions(t?.sides?.[opp])}</div>
       <div class="scene-pair">${foes.map(m => monCard(m)).join('')}</div>${oppBench.length ? `<div class="bench">${bench(oppBench)}</div>` : ''}</div>
     <div class="side own"><div class="side-head"><strong>You</strong>${sideConditions(t?.sides?.[v.perspective])}</div>
-      <div class="scene-pair">${own.map(m => monCard(m)).join('')}</div>${ownBench.length ? `<div class="bench">${bench(ownBench.map(p => ({...p, status: p.status === 'fnt' ? null : p.status})))}</div>` : ''}</div>
+      <div class="scene-pair">${own.map(m => monCard(m)).join('')}</div>${ownBench.length ? `<div class="bench">${bench(ownBench)}</div>` : ''}</div>
   </section>`;
 }
 
@@ -174,6 +212,12 @@ function targetLabel(v, loc) {
   if (loc > 0) return `${v.activeOpp[loc - 1]?.species || 'Foe'} (foe ${loc === 1 ? 'left' : 'right'})`;
   const i = -loc - 1;
   return `${v.activeOwn[i]?.species || 'Ally'} (${i === v.slotOf ? 'self' : 'ally'})`;
+}
+
+function describePart(v, i, part) {
+  if (part.kind === 'pass') return 'Pass';
+  if (part.kind === 'switch') return `Switch to ${v.own[part.teamSlot]?.species || part.species}`;
+  return `${part.mega ? 'Mega Evolve, ' : ''}${part.name}${part.targetLoc != null ? ' → ' + targetLabel({...v, slotOf: i}, part.targetLoc) : ''}`;
 }
 
 function slotPanel(v, i) {
@@ -219,21 +263,31 @@ function slotPanel(v, i) {
   }
   const megaBox = canMega ? `<label class="mega-tick ${other?.mega ? 'muted' : ''}"><input type="checkbox" data-double="mega:${i}" ${mega[i] ? 'checked' : ''} ${other?.mega ? 'disabled' : ''}> Mega Evolve</label>` : '';
   const switchMenu = menu[i] === 'switch';
-  const summary = part ? part.kind === 'switch' ? `Switch to ${v.own[part.teamSlot]?.species || part.species}`
-    : `${part.mega ? 'Mega Evolve, ' : ''}${part.name}${part.targetLoc != null ? ' → ' + targetLabel({...v, slotOf: i}, part.targetLoc) : ''}`
-    : pick[i]?.kind === 'move' ? 'Pick a target' : 'Pick a move or switch';
+  const summary = part ? describePart(v, i, part) : pick[i]?.kind === 'move' ? 'Pick a target' : 'Pick a move or switch';
   return `<div class="slot-panel ${part ? 'done' : ''}"><div class="row between"><h3>${E(head)}</h3>${megaBox}</div>
     ${switchMenu ? `<div class="bench-grid">${switches.map(benchButton).join('') || '<p class="muted">No one to switch to.</p>'}</div>`
       : `<div class="move-grid">${slotMoves.map(moveButton).join('')}${extra}</div>${targets}`}
     <div class="row slot-foot">${switches.length || switchMenu ? btn(switchMenu ? 'Back to moves' : 'Switch', `menu:${i}`, false, 'small') : ''}<span class="${part ? 'green' : 'muted'}">${E(summary)}</span></div></div>`;
 }
 
+const header = (v, label, forfeit = v.canForfeit) => `<section class="notice"><div class="row between"><strong>${E(v.match)}</strong>${btn('Forfeit match', 'forfeit', !forfeit, 'small')}</div>
+    <p>Champions Reg M-A · ${E(v.sheetMode || 'closed')} sheets · ${E(label)}</p>${v.choiceError ? `<p class="red">${E(v.choiceError)}</p>` : ''}</section>`;
+
+// v.locked: the person's choice is sent and the opponent is deciding
+// (heldBattle). The view shows as it was, with a waiting panel in place of
+// the choices.
 export function renderDoubles(v) {
+  if (!v.locked && shown !== v.token) {
+    shown = v.token;
+    if (locked && locked.view.token !== v.token) locked = null;
+    play = startPlayback(lastView, v);
+    lastView = v.ended ? null : v;
+  }
+  if (!v.locked && play?.token === v.token && !play.done) return renderPlayback(play);
   if (v.ended) return renderGameEnd(v);
   if (match !== v.matchId) { match = v.matchId; pin = null; mode = 'all'; token = null; }
   if (token !== v.token) { token = v.token; selection = []; pick = [null, null]; mega = [false, false]; menu = ['moves', 'moves']; }
-  const header = `<section class="notice"><div class="row between"><strong>${E(v.match)}</strong>${btn('Forfeit match', 'forfeit', !v.canForfeit, 'small')}</div>
-    <p>Champions Reg M-A · ${E(v.sheetMode || 'closed')} sheets · ${v.phase === 'preview' ? 'Team preview' : 'Turn ' + v.turn}</p>${v.choiceError ? `<p class="red">${E(v.choiceError)}</p>` : ''}</section>`;
+  const top = header(v, v.phase === 'preview' ? 'Team preview' : 'Turn ' + v.turn, v.canForfeit && !v.locked);
   let content;
   if (v.phase === 'preview') {
     const chosen = 'team ' + selection.map(i => i + 1).join('');
@@ -248,15 +302,144 @@ export function renderDoubles(v) {
           return `<div class="preview-cell own" style="--row:${i + 2}">${mine}</div><div class="preview-cell opponent" style="--row:${i + 2}">${o ? monCard(oppMon(v, o)) : ''}</div>`;
         }).join('')}
       </div>
-      <div class="row section">${btn('Confirm four', 'preview', selection.length !== 4 || !v.actions.some(a => a.id === chosen), 'primary')}${btn('Clear', 'clear')}</div></section>`;
+      ${v.locked ? waiting(v, 'Team locked in') : `<div class="row section">${btn('Confirm four', 'preview', selection.length !== 4 || !v.actions.some(a => a.id === chosen), 'primary')}${btn('Clear', 'clear')}</div>`}</section>`;
   } else {
     const joint = v.actions.find(a => a.parts && a.parts.every((p, i) => p.id === chosenPart(v, i)?.id));
-    content = `${scene(v)}<section class="card section"><h2>${v.forced ? 'Choose replacements' : 'Choose your actions'}</h2>
+    content = v.locked ? `${scene(v)}<section class="card section">${waiting(v, v.forced ? 'Replacements locked in' : 'Moves locked in')}</section>` : `${scene(v)}<section class="card section"><h2>${v.forced ? 'Choose replacements' : 'Choose your actions'}</h2>
       <div class="slot-grid">${[0, 1].map(i => slotPanel(v, i)).join('')}</div>
       <div class="row section">${btn('Confirm', 'joint', !joint, 'primary')}${btn('Clear', 'clear')}${v.actions.filter(a => a.kind === 'default').map(() => btn('Automatic legal choice', 'automatic', false, 'primary')).join('')}</div></section>`;
   }
-  if (v.phase === 'preview') return header + content;
-  return header + `<div class="battle-layout"><div>${content}</div><aside class="battle-information">${inspector(v)}<div class="section">${log(v)}</div></aside></div>`;
+  if (v.phase === 'preview') return top + content;
+  return top + `<div class="battle-layout"><div>${content}</div><aside class="battle-information">${inspector(v)}<div class="section">${log(v)}</div></aside></div>`;
+}
+
+// ---- Turn playback ----
+
+// What the person locked in, while the opponent decides.
+function waiting(v, title) {
+  const parts = locked?.auto ? ['Automatic legal choice'] : v.phase === 'preview' ? []
+    : [0, 1].map(i => {
+      const part = chosenPart(v, i);
+      return part && part.kind !== 'pass' ? `${v.activeOwn[i]?.species || 'Slot ' + (i + 1)}: ${describePart(v, i, part)}` : null;
+    }).filter(Boolean);
+  return `<div class="locked-in"><h2>${E(title)}</h2>${parts.map(x => `<p>${E(x)}</p>`).join('')}
+    <p class="muted">Waiting for ${E(v.opponentTrainer?.name || 'your opponent')}…</p><div class="progress"><i></i></div></div>`;
+}
+
+// The view to show while the person's choice is with the server, or null.
+export function heldBattle() {
+  return locked ? {...locked.view, locked: true} : null;
+}
+
+// Plays the lines that take base (the view the person chose on) to v (the
+// next view, or the end of the game). null when there is nothing to play.
+function startPlayback(base, v) {
+  if (play) clearTimeout(play.timer);
+  if (!base || !v || base.matchId !== v.matchId || base.game !== v.game || (!v.ended && v.phase === 'preview')) return null;
+  const lines = v.ended ? lastTurnLines(v.replay?.log, base.turn) : newLines(base.log, v.log);
+  if (!lines?.length) return null;
+  const steps = playbackSteps(startState(base), lines);
+  if (!steps.some(x => x.delay)) return null;
+  const p = {token: v.token, base, view: v, lines, steps, i: 0, done: false, timer: null};
+  const next = () => {
+    p.timer = setTimeout(() => {
+      if (play !== p || p.done) return;
+      if (p.i >= p.steps.length - 1) p.done = true;
+      else { p.i++; next(); }
+      ui?.render();
+    }, p.steps[p.i].delay / speed);
+  };
+  next();
+  return p;
+}
+
+// The scene at a playback step: cards from the views (types, item, ability,
+// moves, stats) with the step's HP, status, stat stages and form.
+function playbackBoard(p, step) {
+  const {base, view} = p, s = step.state, own = s.perspective, opp = own === 'p1' ? 'p2' : 'p1';
+  const sources = view.ended ? [base] : [base, view];
+  const listOf = (v, side) => (side === own ? v.own : v.opponent?.pokemon) || [];
+  const find = m => {
+    for (const v of sources) {
+      const list = listOf(v, m.side), i = list.findIndex(q => (q.name != null ? q.name === m.name : q.species === m.species));
+      if (i >= 0) return {v, q: list[i], i};
+    }
+    return null;
+  };
+  const typesOf = species => {
+    for (const v of sources) for (const q of [...(v.own || []), ...(v.opponent?.pokemon || []), ...(v.activeOpp || [])]) if (q?.species === species) return q.types;
+    return null;
+  };
+  const card = (key, label) => {
+    const m = s.mons[key];
+    if (!m) return null;
+    const hit = find(m);
+    const c = hit ? (m.side === own ? ownMon(hit.v, hit.q, hit.i, label) : oppMon(hit.v, hit.q, label)) : {species: m.species, types: []};
+    const exact = m.side === own && m.current != null && m.max;
+    return {...c, species: m.species, types: typesOf(m.species) || c.types, hp: m.fainted ? 0 : m.hp, hpText: exact ? `${m.current}/${m.max}` : '',
+      current: exact ? m.current : null, max: exact ? m.max : null, status: m.status, fainted: m.fainted, boosts: m.boosts,
+      volatiles: m.volatiles, mega: m.mega, active: true, label, anim: step.anim[key] || null};
+  };
+  // Your bench is the four you brought (the preview lists all six).
+  const brought = view.ended ? null : new Set(view.own.map(q => q.name));
+  const bench = side => Object.entries(s.mons).filter(([k, m]) => m.side === side && !s.board[side].includes(k) && (m.seen || m.fainted)
+    && (side !== own || !brought || brought.has(m.name))).map(([, m]) => ({species: m.species, hp: m.fainted ? 0 : m.hp, status: m.status, fainted: m.fainted}));
+  const t = base.timers || {}, before = [t.weather, t.terrain, ...(t.field || []), ...(t.sides?.p1 || []), ...(t.sides?.p2 || [])].filter(Boolean);
+  const fresh = new Set(step.field);
+  const timer = name => ({...(before.find(c => c.name === name) || {name}), fresh: fresh.has(name)});
+  return {timers: {weather: s.field.weather ? timer(s.field.weather) : null, terrain: s.field.terrain ? timer(s.field.terrain) : null,
+    field: s.field.field.map(timer), sides: {p1: s.field.sides.p1.map(timer), p2: s.field.sides.p2.map(timer)}},
+  own: s.board[own].map((k, i) => card(k, i ? 'Right' : 'Left')), foes: s.board[opp].map((k, i) => card(k, i ? 'Right' : 'Left')),
+  ownBench: bench(own), oppBench: bench(opp)};
+}
+
+function renderPlayback(p) {
+  const {base, view} = p, step = p.steps[p.i];
+  const opts = {perspective: base.perspective, names: base.names};
+  const shownLines = [...base.log, ...p.lines.slice(0, step.lines)];
+  const newFrom = eventCount([...base.log, ...p.lines.slice(0, p.i ? p.steps[p.i - 1].lines : 0)], opts);
+  const what = base.phase === 'preview' ? 'Leads' : base.phase === 'switch' ? 'Replacements' : `Turn ${base.turn}`;
+  const panel = `<section class="card section playback"><div class="row between"><h2>${E(what)}</h2>
+    <div class="row">${btn(speed === 2 ? 'Speed: fast' : 'Speed: normal', 'play:speed', false, 'small')}${btn('Skip', 'play:skip', false, 'small primary')}</div></div>
+    <div class="bar playback-progress"><i style="width:${Math.round(100 * (p.i + 1) / p.steps.length)}%"></i></div></section>`;
+  animatePlayback();
+  return header(view.ended ? base : view, what, !view.ended && view.canForfeit)
+    // The commentary goes first while the turn plays, so its newest lines
+    // stay beside the board.
+    + `<div class="battle-layout"><div>${scene(base, playbackBoard(p, step))}${panel}</div>
+    <aside class="battle-information">${log({...base, log: shownLines}, newFrom)}<div class="section">${inspector(base)}</div></aside></div>`;
+}
+
+// Once a playback step is on the page: slide its HP bars and count its HP.
+function animatePlayback() {
+  if (typeof requestAnimationFrame !== 'function') return;
+  requestAnimationFrame(() => {
+    for (const el of document.querySelectorAll('[data-hp-to]')) {
+      el.style.transitionDuration = 0.6 / speed + 's';
+      el.getBoundingClientRect();
+      el.style.width = el.dataset.hpTo + '%';
+    }
+    for (const el of document.querySelectorAll('[data-count]')) {
+      const c = JSON.parse(el.dataset.count), start = performance.now(), ms = 600 / speed;
+      const frame = now => {
+        const k = Math.min(1, (now - start) / ms), e = 1 - (1 - k) ** 2;
+        const at = (a, b) => Math.round(a + (b - a) * e);
+        if (!el.isConnected) return;
+        el.textContent = (c.max ? `${at(c.curFrom, c.curTo)}/${c.max} · ` : '') + `${at(c.from, c.to)}%`;
+        if (k < 1) requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }
+  });
+}
+
+function playAction(a) {
+  if (a === 'play:speed') {
+    speed = speed === 2 ? 1 : 2;
+    try { globalThis.localStorage?.setItem('pm-turn-speed', String(speed)); } catch { /* no storage */ }
+  }
+  if (a === 'play:skip' && play) { clearTimeout(play.timer); play.done = true; }
+  ui?.render();
 }
 
 // ---- End of a game ----
@@ -376,6 +559,7 @@ function replayAction(a, ctx, el) {
 // ctx: {battle(), render(), choose(token, choice), forfeit(token), replay()
 // (the replay being shown, or null)}.
 export function installDoublesUI(ctx) {
+  ui = ctx;
   document.addEventListener('change', e => {
     const el = e.target.closest?.('[data-double="rp:seek"]');
     if (el) replayAction('rp:seek', ctx, el);
@@ -385,16 +569,24 @@ export function installDoublesUI(ctx) {
     if (!el || el.disabled) return;
     const a = el.dataset.double;
     if (a.startsWith('rp:')) { if (a !== 'rp:seek') replayAction(a, ctx, el); return; }
+    if (a.startsWith('play:')) { playAction(a); return; }
+    const [kind, x, y] = a.split(':');
+    // The commentary and the opponent panel work during playback and while
+    // waiting too.
+    if (kind === 'follow' || kind === 'inspect' || kind === 'log') {
+      if (kind === 'log') mode = x; else pin = kind === 'inspect' ? a.slice(8) : null;
+      ctx.render();
+      return;
+    }
     const v = ctx.battle();
     if (!v || v.gameType !== 'doubles') return;
     if (v.ended) { if (a === 'continue') await ctx.choose(v.token, 'continue'); return; }
-    if (a === 'forfeit') { if (confirm('Forfeit this match? This records a loss.')) await ctx.forfeit(v.token); return; }
-    const [kind, x, y] = a.split(':');
+    if (a === 'forfeit') {
+      if (confirm('Forfeit this match? This records a loss.')) { locked = null; if (play) play.done = true; await ctx.forfeit(v.token); }
+      return;
+    }
     const i = Number(x);
     switch (kind) {
-      case 'follow': pin = null; break;
-      case 'inspect': pin = a.slice(8); break;
-      case 'log': mode = x; break;
       case 'clear': selection = []; pick = [null, null]; mega = [false, false]; menu = ['moves', 'moves']; break;
       case 'pick': selection = selection.includes(i) ? selection.filter(j => j !== i) : selection.length < 4 ? [...selection, i] : selection; break;
       case 'move': {
@@ -412,15 +604,15 @@ export function installDoublesUI(ctx) {
       case 'pass': pick[i] = {kind: 'pass'}; break;
       case 'preview': {
         const id = 'team ' + selection.map(j => j + 1).join('');
-        if (v.actions.some(q => q.id === id)) await ctx.choose(v.token, id);
+        if (v.actions.some(q => q.id === id)) { locked = {view: v}; await ctx.choose(v.token, id); }
         return;
       }
       case 'joint': {
         const q = v.actions.find(o => o.parts && o.parts.every((p, j) => p.id === chosenPart(v, j)?.id));
-        if (q) await ctx.choose(v.token, q.id);
+        if (q) { locked = {view: v}; await ctx.choose(v.token, q.id); }
         return;
       }
-      case 'automatic': await ctx.choose(v.token, 'default'); return;
+      case 'automatic': locked = {view: v, auto: true}; await ctx.choose(v.token, 'default'); return;
       default: return;
     }
     ctx.render();

@@ -31,7 +31,9 @@ const KINDS = {local: 'Local', regional: 'Regional', international: 'Internation
 const PATHS = {cp: 'Championship Points', invite: 'Direct invite', japan: 'Japan Championships'};
 
 // context: {model(), act(type, payload), get(path) (GET /api/<path>), render(),
-// battleView(view), team() (the team builder's page or null), replayLog(log, names)}.
+// battleView(view), heldBattle() (the battle view to keep showing while the
+// person's choice is with the server, or null), team() (the team builder's
+// page or null), replayLog(log, names)}.
 export function installCircuitUI(context) { ctx = context; }
 
 export const circuitTab = () => ui.tab;
@@ -94,15 +96,18 @@ export function renderStart(model, notices) {
 export function renderCircuit(model, notices) {
   const c = model.career;
   if (!c || ui.starting) return renderStart(model, notices);
-  if (model.battle) ui.tab = 'Event';
-  const page = model.battle ? ctx.battleView(model.battle) : ui.replay ? replayPage() : ({Home: home, Calendar: calendar,
+  // Between locking in moves and the next battle view the server has no
+  // battle to show; the battle screen stays up meanwhile.
+  const battle = model.battle || (model.busy ? ctx.heldBattle?.() : null);
+  if (battle) ui.tab = 'Event';
+  const page = battle ? ctx.battleView(battle) : ui.replay ? replayPage() : ({Home: home, Calendar: calendar,
     Event: event, Tournaments: tournaments, Players: players, Team: () => ctx.team() || card('Team', '<p>Loading the team builder…</p>'),
     Rankings: rankings, History: history}[ui.tab])(c, model);
-  const busy = model.busy && !model.battle ? `<div class="notice">${E(model.progress || 'Working')}<div class="progress"><i></i></div></div>` : '';
+  const busy = model.busy && !battle ? `<div class="notice">${E(model.progress || 'Working')}<div class="progress"><i></i></div></div>` : '';
   return `<div class="shell"><aside class="sidebar"><div class="brand"><div class="mark"></div><div>POKÉMON<br>MANAGER<div class="tiny">${E(c.human.regionName)} circuit</div></div></div>
-    ${TABS.map(t => `<button class="${ui.tab === t ? 'active' : ''}" data-action="c:nav:${t}" ${model.battle ? 'disabled' : ''}>${E(t)}${t === 'Event' && c.active ? ' ●' : ''}</button>`).join('')}
+    ${TABS.map(t => `<button class="${ui.tab === t ? 'active' : ''}" data-action="c:nav:${t}" ${battle ? 'disabled' : ''}>${E(t)}${t === 'Event' && c.active ? ' ●' : ''}</button>`).join('')}
     <div class="foot">${E(c.human.flag)} ${E(c.human.name)}<br>Season ${c.year}<br><div class="spacer"></div>${button('New career', 'reset', 'small', model.busy)}</div></aside>
-    <main class="main"><header class="top"><div><div class="tiny">${E(c.human.name)} / ${E(c.human.regionName)}</div><h1>${model.battle ? 'Battle center' : ui.replay ? 'Replay' : E(ui.tab)}</h1></div>
+    <main class="main"><header class="top"><div><div class="tiny">${E(c.human.name)} / ${E(c.human.regionName)}</div><h1>${battle ? 'Battle center' : ui.replay ? 'Replay' : E(ui.tab)}</h1></div>
     <div><div class="tiny">Season ${c.year}</div><strong>${c.season.complete ? 'Season finished' : E(longDay(c.date))}</strong></div></header>
     ${notices}${busy}${page}</main></div>`;
 }
