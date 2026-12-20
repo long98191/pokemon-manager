@@ -11,7 +11,7 @@
     "demo": "node server.mjs --demo",
     "test": "node --test \"test/*.test.mjs\"",
     "test:showdown": "node --test \"test/*.integration.mjs\"",
-    "test:circuit": "node --test test/circuit-formats.test.mjs test/circuit-world.test.mjs test/circuit-season.test.mjs test/circuit-strength.test.mjs test/circuit-simulate.test.mjs test/circuit-career.test.mjs test/circuit-ui.test.mjs test/circuit-pages.test.mjs test/team-pool-ratings.test.mjs",
+    "test:circuit": "node --test test/circuit-formats.test.mjs test/circuit-world.test.mjs test/circuit-season.test.mjs test/circuit-strength.test.mjs test/circuit-simulate.test.mjs test/circuit-career.test.mjs test/circuit-ui.test.mjs test/circuit-pages.test.mjs test/team-pool-ratings.test.mjs test/turn-playback.test.mjs",
     "circuit:world": "node scripts/circuit-world.mjs",
     "circuit:season": "node scripts/circuit-season.mjs",
     "circuit:career": "node scripts/circuit-career.mjs",
