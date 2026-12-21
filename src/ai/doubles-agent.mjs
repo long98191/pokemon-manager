@@ -19,6 +19,7 @@ import {chooseAlpha5} from './baselines/doubles-alpha5-agent.mjs';
 import {chooseAttributeDoubles} from './baselines/doubles-attributes-agent.mjs';
 import {doublesPolicy,acceptsBenchmarkEstimator} from './doubles-policies.mjs';
 import {championsDex as dex} from '../teams/champions-engine.mjs';
+import {fixedDamageEstimator} from './doubles-fixed-damage.mjs';
 const gen=Generations.get(0);
 const ID=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const alive=p=>p&&!p.fainted&&(p.hp??100)>0;
@@ -205,6 +206,9 @@ export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,dia
   const factory=benchmarkEstimatorFactory&&acceptsBenchmarkEstimator(spec),crit=corrected&&view.phase!=='preview'&&clampDC(profile?.battling?.damageCalculation)>=CRIT_DC;
   let est=factory?benchmarkEstimatorFactory({view,sets,estimator,dex}):ladder?ladderEstimator({ladder,view,sets,priorModel,buildPosterior}):o.buildPosterior&&corrected&&view.phase!=='preview'?posteriorEstimator({view,sets,priorModel,buildPosterior}):estimator(view,sets,3,benchmarkCaptureDamage,!corrected);
   if(crit&&(factory||!ladder))est=critEstimator(est,{view});
+  // Alpha.6.5.10: Super Fang and the like halve the target's current HP (the
+  // calculator returns 0 for them). DC 1-2 trainers keep their attack-quality score.
+  if(o.fixedDamage&&corrected&&view.phase!=='preview'&&ladder?.estimate!=='qualitative')est=fixedDamageEstimator(est,dex);
   return chooseAlpha62({view,actions,sets,r,profile,dex,est,individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:corrected,legacySpeed:!!o.legacySpeed,speedV42:!!o.speedV42,speedV43:!!o.speedV43,calibration:o.calibration||'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit,benchmarkOutcomeForecast,ladder,opponentAction:o.predictionOracle?benchmarkOpponentAction:o.predictionReads?readAction:null,oracleBlend:o.oracleBlend??1,predictionCoverage:!!o.predictionCoverage,responseModel:o.responseModel||null,counterplay:o.counterplay??null,fixedBeam:o.fixedBeam??null,planTiers:!!o.planTiers,instinctTurns:o.instinctTurns??null,instinctRoll,disruption:o.disruption||false});
  }
  if(spec.agent==='alpha6')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});

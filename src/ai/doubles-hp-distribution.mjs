@@ -74,6 +74,15 @@ export function hitHP(points,rows,{hit,width=0,survive=false,floor=0},ws=createH
  const next=collect(ws),{hp,alive:left}=summarizeHP(next);
  return {points:next,amount:Math.max(0,before-hp),ko:Math.max(0,alive-left),saved};
 }
+// Alpha.6.5.10: a move that takes a share of the target's current HP (Super
+// Fang halves it). hit: the chance it is used on this target and connects;
+// each hit branch keeps (1 - fraction) of its own HP, so it never KOs.
+export function fractionHP(points,fraction,{hit},ws=createHPWorkspace()){
+ let before=0;const add=points.length*2>MAX_POINTS?put:point;
+ for(const p of points){before+=p.m*p.v;add(ws,p.v,p.m*(1-hit),p.e);add(ws,p.v*(1-fraction),p.m*hit,p.e);}
+ const next=collect(ws);
+ return {points:next,amount:Math.max(0,before-summarizeHP(next).hp),ko:0};
+}
 // Fixed HP loss in every branch (recoil, Life Orb, Rocky Helmet, residual damage).
 export function damageHP(points,loss){
  let amount=0,ko=0;const out=[];
