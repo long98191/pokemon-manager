@@ -1,5 +1,11 @@
 # Changelog
 
+### Test suite pruning
+- Each pull request ran the whole suite twice, once for the branch push and once for the pull request. `Game tests` now runs on push only for `main` and `develop`; pull requests run it once. Opt-in `[bench]` jobs are unchanged.
+- Removed `test/final-performance-gates.test.mjs` (2 tests) and its `test:final-performance` script: it checked the readiness gates of the Alpha.6.5.4.2.4.5.7 damage-turn candidates, a decision closed when the build posterior went into production (Alpha.6.5.4.3.3). The opt-in benchmark job and `scripts/final-performance-gates.mjs` stay.
+- Removed 5 tests from `test/doubles-alpha6.test.mjs` that were word-for-word copies of tests in `test/doubles-alpha62.test.mjs` and only exercised shared code (`doubles-knowledge.mjs`, `doubles-tuning.mjs`, the benchmark CLI). The alpha6 baseline's own sequence and agent tests stay.
+- `npm test`: 586 of 586 pass (was 593 locally, 596 on CI); `npm run test:showdown`: 99 of 99.
+
 ### Circuit UI.8 (weather and terrain tint)
 - The battle scene's card takes the colour of the field: weather tints it from the top edge (rain blue, sun orange, sandstorm tan, snow and hail icy white, strong winds grey-teal; primal rain and sun as rain and sun), terrain from the bottom edge (Electric yellow, Grassy green, Misty pink, Psychic purple). Both gradients fade out by the middle. The same tint shows in the replay viewer and on the end-of-game board.
 - The two sides' panels are now partly see-through so the tint shows behind them; the Pokémon cards stay opaque.

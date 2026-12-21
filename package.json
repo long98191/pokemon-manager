@@ -68,7 +68,6 @@
     "replays:decisions": "node scripts/replay-response-data.mjs",
     "fit:response-model": "node scripts/fit-response-model.mjs",
     "fit:dc-ladder": "node scripts/fit-dc-ladder.mjs",
-    "test:final-performance": "node --test test/final-performance-gates.test.mjs",
     "benchmark:competitive-damage": "node scripts/benchmark-competitive-damage.mjs",
     "test:damage-evidence": "node --test test/doubles-damage-evidence.test.mjs test/doubles-damage-evidence.integration.mjs",
     "benchmark:damage-evidence": "node scripts/benchmark-damage-evidence.mjs",
