@@ -90,6 +90,18 @@ tr.highlight td{border-bottom:2px solid var(--warn)}.team-line{font-size:12px;co
 .dc-panel textarea{width:100%;font:12px ui-monospace,monospace;background:#111c25;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px}
 @media(max-width:1250px){.dc-layout,.dc-results{grid-template-columns:1fr 1fr}.dc-fieldpanel{grid-column:1/-1;order:3}.dc-main{grid-column:1/-1;order:-1}}
 @media(max-width:800px){.dc-layout,.dc-results{grid-template-columns:1fr}}
+/* Weather tints the battle scene from the top, terrain from the bottom; both fade out by the middle (fieldTint in doubles-ui.js). */
+.scene{--wx:transparent;--tr:transparent;background-image:linear-gradient(to bottom,var(--wx),transparent 50%),linear-gradient(to top,var(--tr),transparent 50%)}
+.scene.wx-rain{--wx:rgba(61,127,208,.55)}
+.scene.wx-sun{--wx:rgba(232,140,46,.55)}
+.scene.wx-sand{--wx:rgba(190,150,90,.55)}
+.scene.wx-snow{--wx:rgba(190,228,245,.45)}
+.scene.wx-wind{--wx:rgba(120,170,185,.45)}
+.scene.tr-electric{--tr:rgba(232,200,40,.5)}
+.scene.tr-grassy{--tr:rgba(77,170,60,.55)}
+.scene.tr-misty{--tr:rgba(235,140,205,.5)}
+.scene.tr-psychic{--tr:rgba(180,80,215,.55)}
+.scene .side{background:rgba(19,31,40,.6)}
 
 /* In-game report form (doubles-ui.js reportPanel) */
 .report-panel { margin-top: 12px; }

@@ -52,6 +52,16 @@ function timer(c) {
   return `<span class="cond${c.fresh ? ' anim-pop' : ''}">${E(c.name)}${c.layers > 1 ? ' ×' + c.layers : ''}${turns ? ` <b>${E(turns)}</b>` : ''}</span>`;
 }
 
+// The battle scene's tint: weather fades down from the top, terrain up
+// from the bottom (style.css, .scene.wx-* and .scene.tr-*).
+const WEATHER_TINT = {RainDance: 'rain', PrimordialSea: 'rain', SunnyDay: 'sun', DesolateLand: 'sun', Sandstorm: 'sand',
+  Snow: 'snow', Hail: 'snow', DeltaStream: 'wind'};
+function fieldTint(t) {
+  const wx = WEATHER_TINT[t?.weather?.id];
+  const tr = /^(Electric|Grassy|Misty|Psychic) Terrain$/.exec(t?.terrain?.name || '')?.[1].toLowerCase();
+  return [wx && 'wx-' + wx, tr && 'tr-' + tr].filter(Boolean).join(' ');
+}
+
 function fieldBar(t) {
   if (!t) return '';
   const all = [t.weather && {...t.weather, name: t.weather.name}, t.terrain, ...(t.field || [])].filter(Boolean);
@@ -171,7 +181,7 @@ function scene(v, {timers: t, own, foes, oppBench, ownBench} = sceneBoard(v)) {
   const opp = v.perspective === 'p1' ? 'p2' : 'p1';
   const oppName = v.opponentTrainer ? `${v.opponentTrainer.flag || ''} ${v.opponentTrainer.name}` : v.names?.[opp] || 'Opponent';
   const bench = list => list.map(m => `<span class="bench-mon ${m.fainted ? 'fainted' : ''}" title="${E(m.species)}">${E(m.species)}${m.fainted ? ' ✕' : m.hp != null && m.hp < 100 ? ' ' + m.hp + '%' : ''}${m.status && m.status !== 'fnt' ? ' ' + statusTag(m.status) : ''}</span>`).join('');
-  return `<section class="card scene">${fieldBar(t)}
+  return `<section class="card scene ${fieldTint(t)}">${fieldBar(t)}
     <div class="side opp"><div class="side-head"><strong>${E(oppName)}</strong>${sideConditions(t?.sides?.[opp])}</div>
       <div class="scene-pair">${foes.map(m => monCard(m)).join('')}</div>${oppBench.length ? `<div class="bench">${bench(oppBench)}</div>` : ''}</div>
     <div class="side own"><div class="side-head"><strong>You</strong>${sideConditions(t?.sides?.[v.perspective])}</div>
@@ -534,7 +544,7 @@ export function renderReplay(r, close, {startAtEnd = false, reportable = !!ui?.r
     <input type="range" min="0" max="${frames.length - 1}" value="${replay.frame}" data-double="rp:seek" aria-label="Turn"><span class="tiny">${E(title)}</span>
     ${reportable && r.event && r.match != null ? reportButton({source: 'replay', event: r.event, match: r.match, game: r.game, turn: f.end ? (prev?.turn ?? f.turn) : Math.max(0, f.turn - 1)}) : ''}</div>
     ${reportable && report.open && report.target?.source === 'replay' ? reportPanel() : ''}`;
-  return `${controls}<div class="battle-layout section"><div><section class="card scene">${fieldBar(f.timers)}${side('p2')}${side('p1')}</section></div>
+  return `${controls}<div class="battle-layout section"><div><section class="card scene ${fieldTint(f.timers)}">${fieldBar(f.timers)}${side('p2')}${side('p1')}</section></div>
     <aside class="battle-information"><section class="card"><div class="row between"><h2>${replay.all ? 'Whole game' : E(heading)}</h2>${btn(replay.all ? 'This turn' : 'Whole game', 'rp:all', false, 'small')}</div>
     ${replay.all ? commentary(r.log, {names}, false) : f.turn === 0 && !f.end ? `<p class="muted">${r.sheets ? 'Both players see each other\'s open team sheets below.' : 'The players pick their four.'} Step forward to see the leads.</p>`
       : (f.end ? endSummary(r) : '') + commentary(events, {names}, false)}</section>${close ? `<div class="section">${close}</div>` : ''}</aside></div>
