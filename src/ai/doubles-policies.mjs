@@ -78,6 +78,10 @@
 //              Imprison, 6.5.9.3 the Torment prediction rule; 'encore-taunt',
 //              'disable' and 'imprison' keep the 6.5.8, 6.5.9.1 and 6.5.9.2
 //              moves only.
+//              fixedDamage (Alpha.6.5.10): Super Fang, Nature's Madness and
+//              Ruination take half the target's current HP in every damage
+//              estimate and in the turn simulator (doubles-fixed-damage.mjs);
+//              without it the calculator scores them as 0 damage.
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -102,6 +106,9 @@ const READS = {buildPosterior: true, damageLadder: true, predictionCoverage: tru
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
     'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, plan-building tiers and first-instinct turns, one beam size for every rating.',
+    {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true}),
+  alpha62('attributes-torment', 'baseline',
+    'Previous primary (Alpha 6.5.9.3): the Torment prediction rule; Super Fang, Nature\'s Madness and Ruination scored as 0 damage, so every target of them ties.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true}),
   alpha62('attributes-imprison', 'baseline',
     'Previous primary (Alpha 6.5.9.2): Encore, Taunt, Disable, Cursed Body, Imprison and priority blockers in the turn simulator; prediction still expects a Tormented foe to repeat its last move.',

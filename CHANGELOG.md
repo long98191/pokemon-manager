@@ -1,5 +1,20 @@
 # Changelog
 
+### Alpha.6.5.10 (Super Fang)
+- Bug: the AI's Maushold almost never used Super Fang, and when it did it usually hit its own ally (all 4 Super Fangs in a simulated circuit season; real players aimed 261 of 262 at a foe). The pinned `@smogon/calc` has no rule for Super Fang, Nature's Madness or Ruination and returns 0 damage, so the AI scored them as doing nothing: every target tied, and the tie fell on the ally (sometimes beside an ally Protect, where it costs nothing in the AI's eyes).
+- Fix (`src/ai/doubles-fixed-damage.mjs`, policy option `fixedDamage`, primary only): these moves take half the target's current HP in every damage estimate the AI makes (beam, opponent prediction, turn simulator), 90% accuracy for Super Fang, no damage to Ghosts unless the user has Scrappy or Mind's Eye, never scaled by Helping Hand or a critical hit, and never a KO. In the turn simulator's HP histogram each branch keeps half its own HP (`fractionHP` in `src/ai/doubles-hp-distribution.mjs`). DC 1-2 trainers keep their attack-quality score. New baseline `attributes-torment` is the 6.5.9.3 primary.
+- Usage at every attribute 12 (the same 160 primary-vs-primary Bo1 games on pool teams where side A carries Super Fang, Maushold brought in 56 of them, no errors):
+
+  | | Real players | Before | After |
+  |---|---|---|---|
+  | Super Fang, share of the carrier's moves | 23.7% (262 of 1,105) | 7.0% (11 of 157) | 38.6% (54 of 140) |
+  | Aimed at its own ally | 0.4% (1 of 262) | 64% (7 of 11) | 0% (0 of 54) |
+  | Follow Me, share of the carrier's moves | 38.0% | 24.2% | 16.4% |
+
+  Super Fang now lands like real players' (81% of uses hit, against 74%) but is used more often, mostly in place of Follow Me, which the AI still uses less than real players. Game time: 3.06 s a game after, 3.29 s before (4 processes on a 4-core cloud container).
+- Not covered yet: the calculator also returns 0 for one-hit KO moves (Fissure, Sheer Cold, Guillotine, Horn Drill), Endeavor, Fling, Beat Up and Counter, Mirror Coat and Metal Burst, so the AI still scores those as doing no damage.
+- Tests: `test/fixed-damage.test.mjs`: the estimate (half current HP, accuracy, Ghost immunity, Scrappy), the histogram rule, and a real battle where Maushold's Super Fang at either foe now outscores it at the ally at ratings 12 and 20, while the 6.5.9.3 primary scores a foe and the ally the same; and a seeded game without these moves plays exactly like the 6.5.9.3 primary. `npm test`: 593 of 593 pass.
+
 ### Circuit UI.7 (Damage Calc tab)
 - New Damage Calc tab in the circuit career, laid out like calc.pokemonshowdown.com: Pokémon 1, the field and Pokémon 2, with both Pokémon's four moves and their damage ranges on top. Click a move to see the full result line (for example "32 SpA Charizard-Mega-Y Heat Wave vs. 32 HP / 20+ SpD Incineroar in Sun: 44-52 (21.7 - 25.7%) -- 1.7% chance to 4HKO"), all 16 damage rolls and the accuracy.
 - Engine: `@smogon/calc` 0.12, the library behind the Showdown calculator and already a dependency of the battle AI. Its generation 0 is Champions (level 50, Stat Points 0 to 32 and 66 in all). Move data comes from the pinned Champions dex, as in the battle AI (`moveOverrides`), and accuracy follows the weather (Hurricane in rain). The smogon/damage-calc website itself is jQuery pages around this library, so only the library is used.

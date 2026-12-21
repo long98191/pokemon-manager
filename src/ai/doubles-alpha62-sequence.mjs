@@ -4,7 +4,7 @@ import {moveExecution,chargeEffect,weatherActive} from './doubles-move-execution
 import {stage,targetOf,changeStages,statusAllowed,canTaunt,supportEffect} from './doubles-effectiveness.mjs';
 import {priorityBlock,isDisabled,disableTurns,isImprisoning,CURSED_BODY_CHANCE,CURSED_BODY_TURNS} from './doubles-disruption.mjs';
 import {effectiveItem,effectiveAbility,weatherForAbility,sequenceMaxHP} from './doubles-knowledge.mjs';
-import {createHPWorkspace,fullHP,summarizeHP,hitHP,damageHP,healHP,berryHP} from './doubles-hp-distribution.mjs';
+import {createHPWorkspace,fullHP,summarizeHP,hitHP,damageHP,healHP,berryHP,fractionHP} from './doubles-hp-distribution.mjs';
 export const clamp01=x=>Math.max(0,Math.min(1,x));
 export const isLive=p=>!!p&&!p.fainted&&(p.hp??100)>0;
 export const monHP=p=>isLive(p)?clamp01((p.hp??100)/100):0;
@@ -207,7 +207,13 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   if(to.dist){
    // HP histogram: each branch takes the hit at its own HP; Focus Sash and
    // Sturdy save the full-HP branches, and the sash leaves once it most
-   // likely triggered.
+   // likely triggered. Alpha.6.5.10: Super Fang and the like take a share of
+   // each branch's own HP instead (doubles-fixed-damage.mjs), so they never KO.
+   if(d.fraction>0){
+    const r=fractionHP(to.dist,d.fraction,{hit:clamp01(prob*(1-to.protect))*(d.accuracy??1)},ws);to.dist=r.points;sync(to);
+    if(from.side===0&&to.side===0)features.friendlyFire+=r.amount;else if(to.side===0)features.incoming+=r.amount;else features.damage+=r.amount;
+    berry(to);return r.amount;
+   }
    const rows=hitRows(d,scale,metrics),old=to.alive,item=effectiveItem(to.p),width=config.damageWidth||0;if(metrics){metrics.hitOutcomes++;metrics.rollTerms+=rows.x.length*to.dist.length;}
    const sash=perceive.survival&&item==='focussash',sturdy=perceive.survival&&effectiveAbility(to.p)==='sturdy'&&!['moldbreaker','teravolt','turboblaze'].includes(effectiveAbility(from.p));
    const r=hitHP(to.dist,rows,{hit:clamp01(prob*(1-to.protect))*rows.accuracy,width,survive:sash||sturdy,floor:1/sequenceMaxHP(to.p)},ws);

@@ -38,6 +38,10 @@
 - Disable and Cursed Body (6.5.9.1) and Imprison (6.5.9.2) live in the same module and hook. `disruption: true` plays the current move set (`DISRUPTION_MOVES.current`); `'encore-taunt'` is the 6.5.8 set (baseline `attributes-encore-taunt`) `'disable'` the 6.5.9.1 set (baseline `attributes-disable`) and `'imprison'` the 6.5.9.2 set (baseline `attributes-imprison`). Torment (6.5.9.3) is a prediction rule only (`DISRUPTION_RULES`), not a disruption move. Add a named set for each new move so the previous primary stays reproducible. The observation stores the Disabled move's id as the value of `volatiles.Disable`; other code only tests it for truth. The game hides Imprisoned moves in the request, so the primary filters its own actions against an Imprisoning foe's known moves.
 - At TC 20 the counterplay check discounts disruption aimed at a Pokémon likely to switch out (a choice-locked one), so recognition tests that need the move chosen run at TC below 20.
 
+## Moves that halve HP (Alpha 6.5.10)
+
+- `@smogon/calc` 0.12 has no rule for Super Fang, Nature's Madness or Ruination and returns 0 damage (also for one-hit KO moves, Endeavor, Fling, Beat Up, Counter, Mirror Coat and Metal Burst, which are not handled yet). The primary's option `fixedDamage` wraps its estimator with `fixedDamageEstimator` (`src/ai/doubles-fixed-damage.mjs`): half the target's current HP, `fraction` on the result so the turn simulator's histogram halves each branch (`fractionHP`), `helpingHandApplied` so Helping Hand does not scale it. DC 1-2 (qualitative) is left alone. Baseline `attributes-torment` is the primary without it. Check a new rule against the calculator first: if a later `@smogon/calc` handles a move, drop it from `HP_FRACTION_MOVES`.
+
 ## Pokémon response model (Alpha 6.5.5.2)
 
 - The response model predicts what an opposing Pokémon does from name-free features (`src/ai/doubles-response-features.mjs`: move function, damage and KO estimates, speed order, history, HP). No species, move or player names are features, so it carries over to new regulations.
