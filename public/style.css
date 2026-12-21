@@ -90,3 +90,9 @@ tr.highlight td{border-bottom:2px solid var(--warn)}.team-line{font-size:12px;co
 .dc-panel textarea{width:100%;font:12px ui-monospace,monospace;background:#111c25;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px}
 @media(max-width:1250px){.dc-layout,.dc-results{grid-template-columns:1fr 1fr}.dc-fieldpanel{grid-column:1/-1;order:3}.dc-main{grid-column:1/-1;order:-1}}
 @media(max-width:800px){.dc-layout,.dc-results{grid-template-columns:1fr}}
+
+/* In-game report form (doubles-ui.js reportPanel) */
+.report-panel { margin-top: 12px; }
+.report-panel textarea { width: 100%; min-height: 6em; height: 7em; margin: 8px 0; }
+.report-panel label { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; }
+.report-panel code { word-break: break-all; }

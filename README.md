@@ -99,6 +99,12 @@ Environment variables for `npm start`:
 | `POKEMON_AI_TUNING` | `standard` | AI difficulty preset: `standard`, `gentle` or `challenging`. |
 | `POKEMON_AI_TUNING_FILE` | none | A JSON file with tuning overrides; see `config/doubles-tuning.example.json`. |
 | `POKEMON_AI_DEBUG` | off | `1` writes the AI's reasoning for each resolved turn. |
+| `POKEMON_REPORT_TOKEN` | none | A GitHub token that may create issues on the repository (a fine-grained token with Issues: read and write). With it, each in-game report is also filed as an issue labelled `ai-report`. |
+| `POKEMON_REPORT_REPO` | `long98191/pokemon-manager` | The repository those issues go to (`owner/name`). |
+
+### Reporting bugs and odd AI moves
+
+Press **Report** on the battle screen, on the end-of-game board or in a replay, say what looks wrong and send it. The report keeps the battle's seed, both teams and trainers' ratings, every choice you made, the log and the AI's scored plans for its last turns, so the turn can be played again exactly (`npm run report:replay -- <report>`). It is always saved in `saves/reports/`; with `POKEMON_REPORT_TOKEN` set it also becomes a GitHub issue.
 
 ## Saves and replays
 

@@ -270,8 +270,54 @@ function slotPanel(v, i) {
     <div class="row slot-foot">${switches.length || switchMenu ? btn(switchMenu ? 'Back to moves' : 'Switch', `menu:${i}`, false, 'small') : ''}<span class="${part ? 'green' : 'muted'}">${E(summary)}</span></div></div>`;
 }
 
-const header = (v, label, forfeit = v.canForfeit) => `<section class="notice"><div class="row between"><strong>${E(v.match)}</strong>${btn('Forfeit match', 'forfeit', !forfeit, 'small')}</div>
-    <p>Champions Reg M-A · ${E(v.sheetMode || 'closed')} sheets · ${E(label)}</p>${v.choiceError ? `<p class="red">${E(v.choiceError)}</p>` : ''}</section>`;
+const header = (v, label, forfeit = v.canForfeit) => `<section class="notice"><div class="row between"><strong>${E(v.match)}</strong><span class="row">${v.canReport ? reportButton({source: 'live', turn: v.phase === 'move' && v.turn > 1 ? v.turn - 1 : v.turn}) : ''}${btn('Forfeit match', 'forfeit', !forfeit, 'small')}</span></div>
+    <p>Champions Reg M-A · ${E(v.sheetMode || 'closed')} sheets · ${E(label)}</p>${v.choiceError ? `<p class="red">${E(v.choiceError)}</p>` : ''}</section>${report.open && report.target?.source === 'live' ? reportPanel() : ''}`;
+
+// ---- Reports ----
+
+// The Report button opens a form under the battle header (live battles and
+// the game-end view) or above a replay. Sending it saves the report in
+// saves/reports/ and, with a token set, files a GitHub issue
+// (src/report/, server route /api/report).
+const report = {open: false, target: null, category: 'ai', note: '', about: '', turn: '', sending: false, result: null, error: null};
+const reportTargets = new Map();
+function reportButton(target) {
+  const key = JSON.stringify(target);
+  reportTargets.set(key, target);
+  return btn('Report', 'report:open:' + key, false, 'small', 'Report a bug or odd AI behaviour');
+}
+function reportPanel() {
+  const r = report, t = r.target;
+  const result = r.result ? `<p class="green">Saved to <code>${E(r.result.file)}</code>.${r.result.issue ? ` Filed as <a href="${E(r.result.issue.url)}" target="_blank" rel="noopener">issue #${E(r.result.issue.number)}</a>.` : ''}</p>
+      ${r.result.issueError ? `<p class="amber">GitHub issue not filed: ${E(r.result.issueError)}</p>` : !r.result.issue ? '<p class="muted">No GitHub issue: set POKEMON_REPORT_TOKEN to file one.</p>' : ''}` : '';
+  return `<section class="card report-panel"><div class="row between"><h2>Report ${t.source === 'replay' ? 'this replay' : 'this battle'}</h2>${btn('Close', 'report:close', r.sending, 'small')}</div>
+    <p class="muted">Saves the battle so far, your choices and the AI's plans, so the turn can be played again exactly.</p>
+    <div class="row wrap"><label>Kind <select data-report="category">${[['ai', 'AI behaviour'], ['bug', 'Bug']].map(([k, l]) => `<option value="${k}" ${r.category === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label>Turn <input type="number" min="0" data-report="turn" value="${E(r.turn)}" style="width:5em"></label>
+    <label>About <input data-report="about" value="${E(r.about)}" placeholder="Pokémon or move (optional)"></label></div>
+    <textarea data-report="note" rows="4" placeholder="What looks wrong? What did you expect?">${E(r.note)}</textarea>
+    <div class="row">${btn(r.sending ? 'Sending…' : 'Send report', 'report:send', r.sending, 'primary small')}</div>
+    ${r.error ? `<p class="red">${E(r.error)}</p>` : ''}${result}</section>`;
+}
+async function reportAction(a, ctx) {
+  if (a.startsWith('report:open:')) {
+    const target = reportTargets.get(a.slice('report:open:'.length));
+    if (!target) return;
+    Object.assign(report, {open: true, target, turn: target.turn ?? '', note: '', about: '', result: null, error: null});
+  } else if (a === 'report:close') {
+    report.open = false;
+  } else if (a === 'report:send' && report.open && !report.sending) {
+    if (!report.note.trim()) { report.error = 'Write what looks wrong first.'; ctx.render(); return; }
+    const t = report.target, turn = report.turn === '' ? null : Number(report.turn);
+    report.sending = true; report.error = null; ctx.render();
+    try {
+      report.result = await ctx.report({...t, turn: Number.isInteger(turn) ? turn : null, category: report.category, note: report.note, about: report.about});
+      report.note = '';
+    } catch (e) { report.error = e.message; }
+    report.sending = false;
+  }
+  ctx.render();
+}
 
 // v.locked: the person's choice is sent and the opponent is deciding
 // (heldBattle). The view shows as it was, with a waiting panel in place of
@@ -449,8 +495,8 @@ function playAction(a) {
 function renderGameEnd(v) {
   const r = v.replay, res = v.result;
   const head = `<section class="notice"><div class="row between"><div><strong>${E(v.match)}</strong><p>${E(res.text)}</p></div>
-    ${btn(res.matchOver ? 'Finish match' : `Continue to game ${v.game + 1}`, 'continue', false, 'primary')}</div></section>`;
-  return head + `<div class="section">${renderReplay(r, null, {startAtEnd: true})}</div>`;
+    <span class="row">${v.canReport ? reportButton({source: 'live', turn: res.turns}) : ''}${btn(res.matchOver ? 'Finish match' : `Continue to game ${v.game + 1}`, 'continue', false, 'primary')}</span></div></section>`;
+  return head + (report.open && report.target?.source === 'live' ? reportPanel() : '') + `<div class="section">${renderReplay(r, null, {startAtEnd: true, reportable: false})}</div>`;
 }
 
 // ---- Replays ----
@@ -459,7 +505,7 @@ const replay = {key: null, frame: 0, playing: null, all: false};
 
 // r: the server's replay ({frames, moveTypes, log, names, p1, p2, winner,
 // turns, label, game, teams}). close: the action that closes the viewer.
-export function renderReplay(r, close, {startAtEnd = false} = {}) {
+export function renderReplay(r, close, {startAtEnd = false, reportable = !!ui?.report} = {}) {
   const key = `${r.event}|${r.match}|${r.game}${startAtEnd ? '|end' : ''}`;
   if (replay.key !== key) { stopReplay(); Object.assign(replay, {key, frame: startAtEnd ? Math.max(0, (r.frames?.length || 1) - 1) : 0, all: false}); }
   const frames = r.frames || [];
@@ -485,7 +531,9 @@ export function renderReplay(r, close, {startAtEnd = false} = {}) {
   const heading = f.end ? `Turn ${prev?.turn ?? f.turn} and the result` : f.turn === 0 ? 'Team preview' : f.turn === 1 ? 'Leads' : `Turn ${f.turn - 1}`;
   const controls = `<div class="row replay-controls">${btn('⏮', 'rp:first', replay.frame === 0, 'small', 'First')}${btn('◀ Prev', 'rp:prev', replay.frame === 0, 'small')}
     ${btn(replay.playing ? 'Pause' : 'Play', 'rp:play', false, 'small primary')}${btn('Next ▶', 'rp:next', replay.frame >= frames.length - 1, 'small')}${btn('⏭', 'rp:last', replay.frame >= frames.length - 1, 'small', 'Last')}
-    <input type="range" min="0" max="${frames.length - 1}" value="${replay.frame}" data-double="rp:seek" aria-label="Turn"><span class="tiny">${E(title)}</span></div>`;
+    <input type="range" min="0" max="${frames.length - 1}" value="${replay.frame}" data-double="rp:seek" aria-label="Turn"><span class="tiny">${E(title)}</span>
+    ${reportable && r.event && r.match != null ? reportButton({source: 'replay', event: r.event, match: r.match, game: r.game, turn: f.end ? (prev?.turn ?? f.turn) : Math.max(0, f.turn - 1)}) : ''}</div>
+    ${reportable && report.open && report.target?.source === 'replay' ? reportPanel() : ''}`;
   return `${controls}<div class="battle-layout section"><div><section class="card scene">${fieldBar(f.timers)}${side('p2')}${side('p1')}</section></div>
     <aside class="battle-information"><section class="card"><div class="row between"><h2>${replay.all ? 'Whole game' : E(heading)}</h2>${btn(replay.all ? 'This turn' : 'Whole game', 'rp:all', false, 'small')}</div>
     ${replay.all ? commentary(r.log, {names}, false) : f.turn === 0 && !f.end ? `<p class="muted">${r.sheets ? 'Both players see each other\'s open team sheets below.' : 'The players pick their four.'} Step forward to see the leads.</p>`
@@ -557,10 +605,15 @@ function replayAction(a, ctx, el) {
 // ---- Events ----
 
 // ctx: {battle(), render(), choose(token, choice), forfeit(token), replay()
-// (the replay being shown, or null)}.
+// (the replay being shown, or null), report(payload) (sends a report; circuit
+// career only)}.
 export function installDoublesUI(ctx) {
   ui = ctx;
+  // Report form fields are kept as typed, without a re-render.
+  const field = e => { const el = e.target.closest?.('[data-report]'); if (el) report[el.dataset.report] = el.value; };
+  document.addEventListener('input', field);
   document.addEventListener('change', e => {
+    field(e);
     const el = e.target.closest?.('[data-double="rp:seek"]');
     if (el) replayAction('rp:seek', ctx, el);
   });
@@ -568,6 +621,7 @@ export function installDoublesUI(ctx) {
     const el = e.target.closest('[data-double]');
     if (!el || el.disabled) return;
     const a = el.dataset.double;
+    if (a.startsWith('report:')) { await reportAction(a, ctx); return; }
     if (a.startsWith('rp:')) { if (a !== 'rp:seek') replayAction(a, ctx, el); return; }
     if (a.startsWith('play:')) { playAction(a); return; }
     const [kind, x, y] = a.split(':');
