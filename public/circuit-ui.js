@@ -2,7 +2,7 @@
 // new-career form, Home, Calendar, Event, Tournaments (closed events of any
 // kept season: results, final standings, usage, replays, the human's own
 // games), Players (profiles; any player's name links to theirs), Team,
-// Rankings and History.
+// Damage Calc (public/damage-calc.js), Rankings and History.
 //
 // app.js owns polling, actions and the battle and team-builder modules; this
 // module renders the circuit pages from the server's view (model.career) and
@@ -25,7 +25,7 @@ const ui = {tab: 'Home', manual: true, starting: false, form: {name: '', residen
   // Players: the profile shown, recently viewed players and the search box.
   players: {id: null, recent: [], query: ''}};
 
-export const TABS = ['Home', 'Calendar', 'Event', 'Tournaments', 'Players', 'Team', 'Rankings', 'History'];
+export const TABS = ['Home', 'Calendar', 'Event', 'Tournaments', 'Players', 'Team', 'Damage Calc', 'Rankings', 'History'];
 const KINDS = {local: 'Local', regional: 'Regional', international: 'International', japanQualifier: 'Qualifier ladder',
   japanChampionship: 'Japan Championships', worlds: 'World Championships'};
 const PATHS = {cp: 'Championship Points', invite: 'Direct invite', japan: 'Japan Championships'};
@@ -102,6 +102,7 @@ export function renderCircuit(model, notices) {
   if (battle) ui.tab = 'Event';
   const page = battle ? ctx.battleView(battle) : ui.replay ? replayPage() : ({Home: home, Calendar: calendar,
     Event: event, Tournaments: tournaments, Players: players, Team: () => ctx.team() || card('Team', '<p>Loading the team builder…</p>'),
+    'Damage Calc': () => ctx.calc?.() || card('Damage Calc', '<p>Loading the damage calculator…</p>'),
     Rankings: rankings, History: history}[ui.tab])(c, model);
   const busy = model.busy && !battle ? `<div class="notice">${E(model.progress || 'Working')}<div class="progress"><i></i></div></div>` : '';
   return `<div class="shell"><aside class="sidebar"><div class="brand"><div class="mark"></div><div>POKÉMON<br>MANAGER<div class="tiny">${E(c.human.regionName)} circuit</div></div></div>
