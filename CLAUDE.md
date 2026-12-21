@@ -42,6 +42,11 @@
 
 - `@smogon/calc` 0.12 has no rule for Super Fang, Nature's Madness or Ruination and returns 0 damage (also for one-hit KO moves, Endeavor, Fling, Beat Up, Counter, Mirror Coat and Metal Burst, which are not handled yet). The primary's option `fixedDamage` wraps its estimator with `fixedDamageEstimator` (`src/ai/doubles-fixed-damage.mjs`): half the target's current HP, `fraction` on the result so the turn simulator's histogram halves each branch (`fractionHP`), `helpingHandApplied` so Helping Hand does not scale it. DC 1-2 (qualitative) is left alone. Baseline `attributes-torment` is the primary without it. Check a new rule against the calculator first: if a later `@smogon/calc` handles a move, drop it from `HP_FRACTION_MOVES`.
 
+## Sleep, poison and paralysis moves (Alpha 6.5.10.1)
+
+- Option `statusMoves` (primary only, `src/ai/doubles-status-moves.mjs`): `STATUS_MOVES` maps each move to its status; `statusMoveLands` holds the immunities (keep it in step with the simulator); the primary drops plans that aim these moves at the partner. In the turn simulator a Pokémon put to sleep before it moves loses its action and a sleeping one acts with `wakeChance`. Baseline `attributes-fixed-damage` is the primary without it.
+- `STATUS_UTILITY` for sleep and Yawn was tuned on usage, not win rate: 160 games on pool teams carrying Sleep Powder, Hypnosis or Yawn, compared with open-sheet Reg M-A replays (real 41% / 26% / 28% of a carrier's moves). Re-check usage after changing them.
+
 ## Pokémon response model (Alpha 6.5.5.2)
 
 - The response model predicts what an opposing Pokémon does from name-free features (`src/ai/doubles-response-features.mjs`: move function, damage and KO estimates, speed order, history, HP). No species, move or player names are features, so it carries over to new regulations.

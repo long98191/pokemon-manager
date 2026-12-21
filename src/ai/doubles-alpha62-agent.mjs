@@ -10,6 +10,7 @@ import {responseOptions} from './doubles-response-features.mjs';
 import {fittedResponseProbabilities} from './doubles-response-model.mjs';
 import {predictionLadder} from './doubles-prediction-ladder.mjs';
 import {planTier,instinctChance,ALL_PLANS} from './doubles-plan-tiers.mjs';
+import {STATUS_MOVES,STATUS_UTILITY,isStatusMove} from './doubles-status-moves.mjs';
 import {disruptionContext,statusValue,lockedMoveValue,futureFactor,priorityBlock,encoreable,disableable,disabledMove,isDisabled,disableTurns,disruptionMoves,disruptionRules,isImprisoning,isTormented,IMPRISON_TURNS} from './doubles-disruption.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
@@ -70,7 +71,9 @@ function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
   const t=targetOf(side,part.targetLoc,slot),q=(t.side===side?own:foes)[t.slot],hostile=t.side!==side;
   const choices=m.id==='partingshot'?reserveCandidates(view,side).sort((a,b)=>foes.filter(isLive).reduce((n,f)=>n+Math.max(0,...(f.types||[]).map(t=>typeMult(dex,t,a)))-Math.max(0,...(f.types||[]).map(t=>typeMult(dex,t,b))),0)):[];
   const event={...e,kind:'support',utility,accuracy:typeof m.accuracy==='number'?m.accuracy/100:1,boosts:m.self?.boosts|| (m.target==='self'?m.boosts:null),targetStatus:({willowisp:'brn',thunderwave:'par'})[m.id],taunt:m.id==='taunt',targetBoosts:m.id==='partingshot'?{atk:-1,spa:-1}:null,pivotChoices:choices};
-  event.effect=supportEffect(event,p,q,hostile);
+  // Alpha.6.5.10.1: sleep, poison and paralysis moves carry their status (doubles-status-moves.mjs).
+  if(c.statusMoves&&isStatusMove(m.id)){event.statusMove=true;event.targetStatus=STATUS_MOVES[m.id];event.utility=STATUS_UTILITY[event.targetStatus]*c.mechanics;}
+  event.effect=supportEffect(event,p,q,hostile,view.field);
   // Alpha.6.5.8: Encore and Taunt (6.5.9.1: and Disable) are valued by the turn simulator (doubles-disruption.mjs), not a flat bonus.
   if(c.disruption?.moves.has(m.id)){event.utility=0;event.disrupt=true;event.encore=m.id==='encore';event.disable=m.id==='disable';event.imprison=m.id==='imprison';event.effect=hostile||m.id==='imprison'?1:0;}
   return event;
@@ -92,7 +95,7 @@ function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Ma
     const targeted=['normal','adjacentFoe','any'].includes(m.target),locs=targeted?view.activeOwn.flatMap((q,j)=>isLive(q)?[j+1]:[]):[null];
     for(const targetLoc of locs){
      const e=eventFor(view,dex,1,i,{...part,targetLoc},m,c,last[1][i],sets);
-     const value=m.id==='tailwind'?(view.opponent.sideConditions.Tailwind?0:.36):m.id==='trickroom'?.22:protection.has(m.id)?(protection.has(prev)?.03:.10+.25*(1-monHP(p))):['partingshot','willowisp','thunderwave','taunt','followme','ragepowder','helpinghand','wideguard'].includes(m.id)?.18:boosting.has(m.id)?.16:0;
+     const value=m.id==='tailwind'?(view.opponent.sideConditions.Tailwind?0:.36):m.id==='trickroom'?.22:protection.has(m.id)?(protection.has(prev)?.03:.10+.25*(1-monHP(p))):(['partingshot','willowisp','thunderwave','taunt','followme','ragepowder','helpinghand','wideguard'].includes(m.id)||c.statusMoves&&isStatusMove(m.id))?.18:boosting.has(m.id)?.16:0;
      const partner=view.activeOpp[1-i],partnerMoves=(partner?.sheet?.moves||partner?.revealedMoves||[]).map(id),chargeWeather=executionRefined&&e.kind==='weather'&&e.weather!==view.field.weather&&(e.weather==='RainDance'?partnerMoves.includes('electroshot'):e.weather==='SunnyDay'&&partnerMoves.some(x=>['solarbeam','solarblade'].includes(x))),v=chargeWeather?Math.max(value,.10):value;
      const factor=e.kind==='support'?Math.max(0,e.effect||0):1;if(v*factor>0||fitted)rows.push({...e,source,weight:Math.max(0,v*factor)*(.7+.6*c.anticipation)});
     }continue;
@@ -386,10 +389,10 @@ export function disruptionQuick(ctx,events,get,parts,view){
   add+=ctx.lockValue(1,j,last,2)+(first?ctx.weights.lock*ctx.lockGap(1,j,last):0);});
  return add;
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false,statusMoves=false}){
  // The Damage Calculation ladder replaces the interim perception width and
  // tells the turn simulator what the trainer recognises.
- const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{})},weights=alpha5Weights(c);
+ const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{}),...(statusMoves?{statusMoves:true}:{})},weights=alpha5Weights(c);
  // Alpha.6.5.6.2: Tactical Coordination decides which pairings the trainer thinks of.
  const plan=planTiers?planTier(profile?.battling?.tacticalCoordination):ALL_PLANS;
  const v44=!legacySpeed&&!speedV42&&!speedV43,executionRefined=v44&&calibration!=='beam',beamRefined=v44&&calibration!=='execution',timings={},started=performance.now(),mark=()=>performance.now();let damageMs=0,damageInvocations=0;
@@ -399,7 +402,8 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  // Alpha.6.5.8: never Encore, Taunt or Disable the partner.
  const disrupting=disruptionMoves(disruption),jailed=new Set(disrupting?.has('imprison')?view.activeOpp.filter(q=>isLive(q)&&isImprisoning(q)).flatMap(q=>moveIds(q.sheet?.moves||q.revealedMoves)):[]);
  // Alpha.6.5.9.2: the game hides an Imprisoned move from the request, so leave out moves an Imprisoning foe is known to have.
- let valid=actions.filter(a=>a.parts&&!(disrupting&&a.parts.some(p=>p.kind==='move'&&disrupting.has(id(p.move))&&p.targetLoc<0)));
+ // Alpha.6.5.10.1: never put the partner to sleep, poison it or paralyse it.
+ let valid=actions.filter(a=>a.parts&&!(disrupting&&a.parts.some(p=>p.kind==='move'&&disrupting.has(id(p.move))&&p.targetLoc<0))&&!(statusMoves&&a.parts.some(p=>p.kind==='move'&&isStatusMove(p.move)&&p.targetLoc<0)));
  if(jailed.size){const free=valid.filter(a=>!a.parts.some(p=>p.kind==='move'&&jailed.has(id(p.move))&&id(p.move)!=='struggle'));if(free.length)valid=free;}if(!valid.length)return {actionId:actions[0].id,metrics:{...est.metrics(),expanded:actions.length,retained:1,responses:0,evaluated:0,scenarios:0}};
  // Speed hypotheses depend on the public view only. Build them first so an
  // estimator that shares one investment vector between Speed and damage can

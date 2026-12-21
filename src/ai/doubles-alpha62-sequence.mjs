@@ -1,6 +1,7 @@
 import {weightedDamage} from './damage-distribution.mjs';
 import {moveExecution,chargeEffect,weatherActive} from './doubles-move-execution.mjs';
 // Alpha.6 expected-state extensions; Showdown remains authoritative.
+import {wakeChance,actsWhileAsleep} from './doubles-status-moves.mjs';
 import {stage,targetOf,changeStages,statusAllowed,canTaunt,supportEffect} from './doubles-effectiveness.mjs';
 import {priorityBlock,isDisabled,disableTurns,isImprisoning,CURSED_BODY_CHANCE,CURSED_BODY_TURNS} from './doubles-disruption.mjs';
 import {effectiveItem,effectiveAbility,weatherForAbility,sequenceMaxHP} from './doubles-knowledge.mjs';
@@ -146,6 +147,10 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  // Alpha.6.5.8 (primary only): Encore, Taunt and priority blockers, as the
  // trainer's Battle Knowledge sees them (doubles-disruption.mjs).
  const dis=config?.disruption||null;
+ // Alpha.6.5.10.1: a sleeping Pokémon acts only if it wakes up; one put to
+ // sleep before it moves loses its action (doubles-status-moves.mjs).
+ const statusMoves=!!config?.statusMoves;
+ if(statusMoves)for(const x of state)x.asleep=x.alive&&x.p?.status==='slp'?1-wakeChance(x.p):0;
  if(dis)for(const x of state)x.last=dis.last?.[x.side]?.[x.slot]||'';
  const entry=a=>{const w=weatherForAbility(a.p);if(w)weather=w;if(effectiveAbility(a.p)==='intimidate')for(const q of state.filter(x=>x.side!==a.side&&x.alive)){const ability=effectiveAbility(q.p);if(['clearbody','whitesmoke','fullmetalbody','innerfocus','oblivious','owntempo','scrappy','hypercutter'].includes(ability)||effectiveItem(q.p)==='clearamulet')continue;q.p={...q.p,boosts:changeStages(q.p,{atk:-1},true).boosts};}};
  const updateHP=a=>({...a.p,hp:100*a.hp/Math.max(a.alive,1e-8),current:undefined});
@@ -311,7 +316,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   if(!megaDone&&!queue.some(e=>e.kind==='switch')){megaDone=true;for(const e of sortEvents(queue.filter(e=>e.megaMon))){const a=get(e.side,e.slot);if(a.alive){const oldAbility=effectiveAbility(a.p);a.p={...e.megaMon,boosts:a.p.boosts};if(effectiveAbility(a.p)!==oldAbility)entry(a);}}}
   sortEvents(queue);const e=queue.shift(),a=get(e.side,e.slot),ally=get(e.side,1-e.slot);
   if(e.kind==='pass')continue;
-  let chance=a.alive*(1-a.flinch);
+  let chance=a.alive*(1-a.flinch)*(statusMoves&&e.kind!=='switch'&&a.asleep&&!actsWhileAsleep(e.move)?1-a.asleep:1);
   if(e.kind==='switch'){if(!isLive(e.replacement))continue;swapIn(a,e.replacement);if(e.side===0){features.position+=(e.position||0);features.resource+=e.resource||0;}execution.push({side:e.side,slot:e.slot,move:'switch',probability:1});continue;}
   if(!chance||e.invalid)continue;
   // A Taunt that landed earlier this turn stops a status move (Battle Knowledge 5+).
@@ -348,15 +353,17 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
    if(dis?.moves.has(e.move)){if(e.move==='imprison')imprison(e,a,chance);else disrupt(e,a,chance);continue;}
    const t=targetOf(e.side,e.part?.targetLoc,e.slot),q=get(t.side,t.slot),hostile=t.side!==e.side;
    const guarded=!!dis&&hostile&&!!q&&guardedFrom(a,q,e);
-   const success=chance*(q?.alive??0)*(1-(q?.protect||0))*(e.accuracy??1),effect=guarded?0:supportEffect(e,a.p,q?.p,hostile);
+   const success=chance*(q?.alive??0)*(1-(q?.protect||0))*(e.accuracy??1),effect=guarded?0:supportEffect(e,a.p,q?.p,hostile,{...field,weather});
    const prob=e.boosts?chance:success;
    if(e.side===0){features.support+=(e.utility||0)*effect*prob;features.productiveSupport+=effect>0?prob:0;features.ineffective+=effect<=0?chance:0;}
    if(e.boosts&&chance>=.5)a.p={...a.p,boosts:changeStages(a.p,e.boosts).boosts};
    let changed=false;
    const pranksterBlocked=hostile&&effectiveAbility(a.p)==='prankster'&&q?.p?.types?.includes('Dark')||guarded;
+   if(e.statusMove&&e.targetStatus==='slp'&&effect!==0&&!pranksterBlocked&&q?.alive&&!q.acted)q.asleep=1-(1-(q.asleep||0))*(1-success);
    if(q?.alive&&success>=.5&&!pranksterBlocked){
     if(e.targetBoosts){const result=changeStages(q.p,e.targetBoosts,hostile);q.p={...q.p,boosts:result.boosts};changed=result.changed;}
-    if(e.targetStatus&&statusAllowed(q.p,e.targetStatus,a.p,{id:e.move,category:'Status',hostile}))q.p={...q.p,status:e.targetStatus};
+    if(e.statusMove){if(effect!==0&&!pranksterBlocked){if(e.targetStatus==='yawn')q.p={...q.p,volatiles:{...q.p.volatiles,Yawn:true}};else q.p={...q.p,status:e.targetStatus};}}
+    else if(e.targetStatus&&statusAllowed(q.p,e.targetStatus,a.p,{id:e.move,category:'Status',hostile}))q.p={...q.p,status:e.targetStatus};
     if(e.taunt&&canTaunt(q.p))q.p={...q.p,volatiles:{...q.p.volatiles,Taunt:true}};
    }
    // Parting Shot only pivots after a successful stat change, and cannot

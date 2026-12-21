@@ -82,6 +82,11 @@
 //              Ruination take half the target's current HP in every damage
 //              estimate and in the turn simulator (doubles-fixed-damage.mjs);
 //              without it the calculator scores them as 0 damage.
+//              statusMoves (Alpha.6.5.10.1): sleep, poison and paralysis
+//              moves carry their status in the turn simulator, with the game's
+//              immunities; a Pokémon put to sleep before it moves loses its
+//              action and a sleeping one acts only if it wakes; these moves
+//              are never aimed at the partner (doubles-status-moves.mjs).
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -106,6 +111,9 @@ const READS = {buildPosterior: true, damageLadder: true, predictionCoverage: tru
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
     'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, plan-building tiers and first-instinct turns, one beam size for every rating.',
+    {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true, statusMoves: true}),
+  alpha62('attributes-fixed-damage', 'baseline',
+    'Previous primary (Alpha 6.5.10): Super Fang, Nature\'s Madness and Ruination take half the target\'s HP; sleep, poison and paralysis moves other than Will-O-Wisp and Thunder Wave do nothing in the turn simulator, so a plan can aim them at its own partner.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true}),
   alpha62('attributes-torment', 'baseline',
     'Previous primary (Alpha 6.5.9.3): the Torment prediction rule; Super Fang, Nature\'s Madness and Ruination scored as 0 damage, so every target of them ties.',

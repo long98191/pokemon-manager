@@ -1,5 +1,6 @@
 // Shared state-dependent support checks for prediction and actual evaluation.
 import {effectiveAbility,effectiveItem} from './doubles-knowledge.mjs';
+import {statusMoveLands} from './doubles-status-moves.mjs';
 const mid=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 export const stage=x=>Math.max(-6,Math.min(6,Math.round(Number.isFinite(x)?x:0)));
 export const live=p=>!!p&&!p.fainted&&(p.hp??100)>0;
@@ -36,7 +37,9 @@ export function estimatedPP(dex,p,m,view){
  const max=known??(Number.isFinite(m.pp)?Math.min(20,Math.floor(m.pp*8/5)):Infinity);
  return Math.max(0,max-(p.moveUses?.[m.id]||0));
 }
-export function supportEffect(e,source,target,hostile){
+export function supportEffect(e,source,target,hostile,field){
+ // Alpha.6.5.10.1: the status moves' own immunities; an ally's status is a loss.
+ if(e.statusMove)return statusMoveLands(e.move,target,source,field)?(hostile?1:-1):0;
  if(e.boosts){const x=changeStages(source,e.boosts);return x.requested?x.applied/x.requested:0;}
  if(e.targetBoosts){if(!live(target)||(hostile&&effectiveAbility(source)==='prankster'&&target.types?.includes('Dark')))return 0;const x=changeStages(target,e.targetBoosts,hostile);return x.requested?(hostile?-1:1)*x.applied/x.requested:0;}
  if(e.targetStatus)return statusAllowed(target,e.targetStatus,source,{id:e.move,category:'Status',hostile})?(hostile?1:-1):0;
