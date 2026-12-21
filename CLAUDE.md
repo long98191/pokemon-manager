@@ -82,6 +82,12 @@
 - The battle scene's field turn counts and replay frames come from the battle log (`src/battle/doubles-scene.mjs`); `test/battle-scene.test.mjs` pins the counting rules, which were checked against the pinned simulator. Re-check them there if the simulator is updated.
 - `npm run circuit:career -- --plan first --events 2 --workers 4` plays a career headless with real battles (the human's matches by their stand-in AI, all battling attributes 12) and prints how long each event took. Report its times with the worker count and machine.
 
+## In-game reports (`src/report/`)
+
+- Long reports bugs and odd AI moves from the game (Report button). Reports arrive as GitHub issues labelled `ai-report` (body = summary + plans table + the report JSON in a ```json block) or as files from `saves/reports/` uploaded to the project. To work one: save the issue body to a file (`gh api repos/<repo>/issues/<n> --jq .body > r.md`), run `npm run report:replay -- r.md --turn N`, and check "Replay matches the reported log" first: a report made on an older commit (`commit` field) may not replay on newer code, so check out that commit to reproduce.
+- A report is plain data: `recipe` (doublesBattle inputs), `choices` (the person's choice strings in order, `__forfeit__` included), `log`, `aiDecisions` (rescored with diagnostics, not the live roll). Keep `battleRecipe` in step with anything new that changes a battle's outcome (a new doublesBattle option the circuit passes), or old reports stop replaying.
+- The controller keeps the current game's recipe, choices and last three AI move decisions (`reportContext`); the person's choices also go into the game's replay record (`choices`), which replay pages strip.
+
 ## AI team pool (`src/teams/team-pool.mjs`, `src/teams/spread-guesser.mjs`)
 
 - The pool is built from open-sheet Showdown replays: `npm run build:team-pool -- --replays <ots-format.jsonl.gz>` (the files `replays:download` writes; the M-A to M-D ones are in the project files under `replays/`). It writes `data/competitive/reg-ma/team-pool.json`, one team a line. Commit the pool, never the replays.

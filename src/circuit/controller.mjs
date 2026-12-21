@@ -24,7 +24,8 @@
 import {DEVELOPMENT_FORMAT} from '../teams/formats.mjs';
 import {initLibrary, libraryAction} from '../teams/library.mjs';
 import {DEFAULT_CIRCUIT} from './config.mjs';
-import {HUMAN_ID, advanceWorld, displayName, flag} from './world.mjs';
+import {HUMAN_ID, advanceWorld, displayName, flag, battlerProfile} from './world.mjs';
+import {PRIMARY_DOUBLES_POLICY} from '../ai/doubles-policies.mjs';
 import {createSeason, openEvent, closeEvent, register, humanEnters, seasonSummary} from './season.mjs';
 import {nextMatches, reportMatch} from './tournament.mjs';
 import {circuitEngine} from './simulate.mjs';
@@ -43,6 +44,7 @@ import {newCircuitCareer, checkCareer, seasonSeed, addNews, isHumanMatch, waveMa
   qualificationView, seasonRecord, payoutBands} from './career.mjs';
 import {BATTLING_ATTRIBUTES, PERSONALITY_ATTRIBUTES} from '../ai/battler-profile.mjs';
 import {join} from 'node:path';
+import {battleRecipe, decisionState, scorePlans, buildReport} from '../report/battle-report.mjs';
 
 // Events whose winners make the news.
 const HEADLINE = new Set(['regional', 'international', 'japanChampionship', 'worlds']);
@@ -146,10 +148,62 @@ export class CircuitController {
     const {year, ev, res} = this.closedEvent(eventId, {open: true});
     const g = eventReplays(this.seasonDir(year), ev.id).find(x => x.match === match && x.game === Number(game));
     if (!g) throw Error('Replay not found');
-    const {seed, ...visible} = g;
+    const {seed, choices, ...visible} = g;
     // AI teams' titles are pool ids, so only the human's team keeps its name.
     if (visible.teams) visible.teams = visible.teams[HUMAN_ID] ? {[HUMAN_ID]: visible.teams[HUMAN_ID]} : {};
     return {...this.describeGame(visible, ev, res), ...replayFrames(g.log, championsDex), sheets: this.openSheets(eventId, year, [g.p1, g.p2])};
+  }
+
+  // ---- In-game reports (src/report/) ----
+
+  // A report on the battle being played (or the game that just ended): its
+  // recipe, the person's choices, the log so far and the AI's scored plans
+  // for its last move decisions up to the reported turn.
+  battleReport({category = 'ai', note = '', turn = null, about = '', commit = null} = {}) {
+    const ctx = this.reportContext, v = this.pending?.view;
+    if (!ctx || !v?.canReport) throw Error('No battle to report');
+    const at = Number.isInteger(turn) && turn >= 0 ? turn : (v.ended ? v.result?.turns : v.turn) ?? 0;
+    const ai = ctx.recipe.a.id === HUMAN_ID ? ctx.recipe.b.id : ctx.recipe.a.id;
+    const policy = ctx.recipe.agents?.[ai] || PRIMARY_DOUBLES_POLICY;
+    const relevant = ctx.decisions.filter(d => d.turn <= at && d.phase === 'move' && !d.forced).slice(-2);
+    const aiDecisions = relevant.map(d => { try { return scorePlans(d, policy); } catch (e) { return {turn: d.turn, playerId: d.playerId, chose: d.chose, error: String(e?.message || e), plans: []}; } });
+    return buildReport({kind: 'live', category, note, commit, recipe: ctx.recipe, choices: ctx.choices, log: v.ended ? v.replay?.log || ctx.log : v.log || ctx.log, aiDecisions,
+      context: {...ctx.context, turn: at, phase: v.ended ? 'ended' : v.phase, about: String(about || '').slice(0, 200)}});
+  }
+
+  // A report on a game in the replay viewer: the game's record (seed, log,
+  // the person's choices when it was theirs) and the players' teams and
+  // current ratings, enough to play it again and check it against the log.
+  replayReport({event, match, game, category = 'ai', note = '', turn = null, about = '', commit = null} = {}) {
+    this.needState();
+    if (!this.replayDir) throw Error('Replays are not kept');
+    const {year, ev, res} = this.closedEvent(String(event), {open: true});
+    const g = eventReplays(this.seasonDir(year), ev.id).find(x => x.match === String(match) && x.game === Number(game));
+    if (!g) throw Error('Replay not found');
+    const {sheets, text} = this.gameTeams(ev.id, year);
+    const side = id => { const p = this.state.world.players.find(x => x.id === id); return {id, name: p ? displayName(p) : id, team: text(id), battlerProfile: p ? battlerProfile(p) : null}; };
+    const human = [g.p1, g.p2].includes(HUMAN_ID);
+    const recipe = {seed: g.seed, formatId: DEVELOPMENT_FORMAT, sheetMode: sheets, timeoutMs: 60000, a: side(g.p1), b: side(g.p2),
+      agents: {[g.p1]: PRIMARY_DOUBLES_POLICY, [g.p2]: PRIMARY_DOUBLES_POLICY}, tuningByPlayer: {[g.p1]: 'standard', [g.p2]: 'standard'},
+      manualId: human && g.choices ? HUMAN_ID : null};
+    const d = this.describeGame({match: g.match, game: g.game, p1: g.p1, p2: g.p2}, ev, res);
+    return buildReport({kind: 'replay', category, note, commit, recipe, choices: g.choices || [], log: g.log,
+      context: {career: this.state.id, year, event: ev.id, eventName: ev.name, match: g.match, label: d.label, game: g.game + 1, turn: Number.isInteger(turn) ? turn : null,
+        phase: 'replay', about: String(about || '').slice(0, 200), teamsCurrent: true, humanChoicesKept: !!g.choices, players: d.names}});
+  }
+
+  // Team texts of an event's players and its sheet mode.
+  gameTeams(eventId, year) {
+    const teams = this.poolTeams();
+    if (this.state.active?.event === eventId) {
+      const ev = this.state.season.open.find(e => e.id === eventId);
+      const {team, humanTeam} = this.teamFields(ev);
+      return {sheets: ev?.format?.sheets || 'open', text: id => { const i = team(id); return i === -1 ? humanTeam?.text ?? null : i != null ? teams?.[i]?.text ?? null : null; }};
+    }
+    const record = readEventRecord(this.seasonDir(year), eventId);
+    const rows = new Map(record ? recordRows(record).map(r => [r.id, r]) : []);
+    const samePool = record?.pool == null || record.pool === teams?.length;
+    return {sheets: record?.format?.sheets || 'open', text: id => { const r = rows.get(id); return r?.team === -1 ? record.humanTeam?.text ?? null : samePool && r?.team != null ? teams?.[r.team]?.text ?? null : null; }};
   }
 
   // The open team sheets of players at an event (species, item, ability,
@@ -276,7 +330,7 @@ export class CircuitController {
       const res = data.results[ev.index] ?? {};
       for (const g of eventReplays(this.seasonDir(year), id)) {
         if (g.p1 !== HUMAN_ID && g.p2 !== HUMAN_ID) continue;
-        const {log, seed, ...visible} = g;
+        const {log, seed, choices, ...visible} = g;
         games.push({...this.describeGame(visible, ev, res), event: id, date: ev.date});
       }
     }
@@ -670,12 +724,23 @@ export class CircuitController {
       const g = ++game;
       if (conceded) return {winner: opp, turns: 0, forfeit: true, log: [`|message|${displayName(me)} conceded the match.`]};
       const title = `${displayName(me)} vs ${displayName(them)} · ${label}` + (m.bestOf > 1 ? ` · game ${g} (${score.me}–${score.opponent})` : '');
-      const r = await this.battle({...opts, manualId: HUMAN_ID, onChoice: view => new Promise(resolve => {
-        this.pending = {view: {...view, token: ++this.serial, matchId: m.id, event: ev.name, label,
-          game: g, bestOf: m.bestOf, score: {...score}, match: title,
-          opponentTrainer: {id: opp, name: displayName(them), flag: flag(them.nationality), region: them.residence}}, resolve};
-      })});
+      // In-game reports (src/report/): the battle's inputs, every choice made
+      // and the AI's last few move decisions, kept until the next game.
+      const choices = [], decisions = [];
+      const report = this.reportContext = {recipe: battleRecipe({...opts, manualId: HUMAN_ID}), choices, decisions, log: [],
+        context: {career: this.state.id, year: this.state.season.year, event: ev.id, eventName: ev.name, match: m.id, label, game: g}};
+      const r = await this.battle({...opts, manualId: HUMAN_ID, benchmarkDecisionDiagnostics: false,
+        onBenchmarkDecision: ctx => { if (ctx.playerId !== HUMAN_ID && ctx.view.phase === 'move' && !ctx.view.forced) { decisions.push(decisionState(ctx)); if (decisions.length > 3) decisions.shift(); } },
+        onChoice: view => new Promise(resolve => {
+          report.log = view.log || report.log;
+          this.pending = {view: {...view, token: ++this.serial, matchId: m.id, event: ev.name, label,
+            game: g, bestOf: m.bestOf, score: {...score}, match: title, canReport: true,
+            opponentTrainer: {id: opp, name: displayName(them), flag: flag(them.nationality), region: them.residence}},
+          resolve: choice => { choices.push({turn: view.turn ?? 0, phase: view.phase, choice}); resolve(choice); }};
+        })});
       this.pending = null;
+      report.log = r.log || report.log;
+      r.choices = choices;
       if (r.forfeit && r.winner === opp) conceded = true;
       if (r.winner === HUMAN_ID) score.me++; else if (r.winner === opp) score.opponent++;
       // The game is over: show how the last turn played out and the final
@@ -685,7 +750,7 @@ export class CircuitController {
         const ids = {p1: opts.a?.id ?? null, p2: opts.b?.id ?? null};
         const won = r.winner === HUMAN_ID, matchOver = Math.max(score.me, score.opponent) > m.bestOf / 2;
         await new Promise(resolve => {
-          this.pending = {view: {ended: true, gameType: 'doubles', token: ++this.serial, matchId: m.id, event: ev.name, label, game: g, bestOf: m.bestOf, match: title,
+          this.pending = {view: {ended: true, gameType: 'doubles', token: ++this.serial, matchId: m.id, event: ev.name, label, game: g, bestOf: m.bestOf, match: title, canReport: true,
             result: {winner: r.winner === HUMAN_ID ? 'you' : r.winner === opp ? 'opponent' : null, turns: r.turns, score: {...score}, matchOver,
               text: `${r.winner === null ? 'Draw' : won ? 'You won' : `${displayName(them)} won`} game ${g} in ${r.turns} turns${m.bestOf > 1 ? ` · match ${score.me}–${score.opponent}` : ''}.`},
             replay: {event: ev.id, match: m.id, game: g - 1, log: r.log, p1: 'p1', p2: 'p2', perspective: ids.p1 === HUMAN_ID ? 'p1' : 'p2',

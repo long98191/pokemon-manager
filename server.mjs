@@ -45,5 +45,15 @@ const server=createServer(async(req,res)=>{try{checkRequest(req,port);const u=ne
  if(req.method==='GET'&&u.pathname==='/api/calc/sets')return json(res,200,calc.commonSets(String(u.searchParams.get('species')||'')));
  if(req.method==='POST'&&u.pathname==='/api/calc')return json(res,200,calc.calculateMatchup(await readJson(req,20000)));
  return json(res,405,{error:'Method not allowed'});
+}if(circuit&&u.pathname==='/api/report'){
+ // In-game bug and AI behaviour reports (src/report/): saved to saves/reports/,
+ // and filed as a GitHub issue when POKEMON_REPORT_TOKEN is set.
+ const {storeReport,reportSettings,currentCommit}=await import('./src/report/report-store.mjs'),settings=reportSettings();
+ if(req.method==='GET')return json(res,200,{issues:!!settings.token,repo:settings.repo});
+ if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
+ const p=await readJson(req,20000)??{},turn=Number.isInteger(p.turn)?p.turn:null,args={category:p.category==='bug'?'bug':'ai',note:String(p.note??''),about:String(p.about??''),turn,commit:currentCommit(root)};
+ const report=p.source==='replay'?ctrl.replayReport({...args,event:p.event,match:p.match,game:p.game}):ctrl.battleReport(args);
+ const out=await storeReport(report,{dir:join(dir,'reports'),settings});
+ return json(res,200,{file:out.file.slice(root.length+1),issue:out.issue,issueError:out.issueError,repo:settings.repo});
 }if(req.method==='GET'&&u.pathname==='/api/preset'){let style=u.searchParams.get('style');if(!Object.hasOwn(archetypes,style))throw Error('Unknown preset');return json(res,200,{text:getFormat(ctrl.state?.formatId||defaultFormat).champions?championsPreset(style):exportTeam(archetypes[style])});}if(circuit&&req.method==='GET'){const v=circuitRoute(u);if(v!==undefined)return json(res,200,v);}if(req.method==='GET'&&u.pathname==='/api/state')return json(res,200,ctrl.view());if(req.method==='GET'&&u.pathname==='/api/progress')return json(res,200,ctrl.progressView());if(req.method==='GET'&&u.pathname==='/api/replay')return json(res,200,ctrl.replay(u.searchParams.get('id')));if(req.method==='POST'&&u.pathname==='/api/action'){let {type,payload}=await readJson(req,20000)??{};if(typeof type!=='string')throw Error('Missing action type');ctrl.action(type,payload??{});return json(res,200,ctrl.view());}json(res,404,{error:'Not found'});}catch(e){const status=errorStatus(e);if(status>=500)console.error(e);if(!res.headersSent)json(res,status,{error:status>=500?'Internal server error: '+(e?.message||String(e)):e.message});}});
 server.listen(port,'127.0.0.1',()=>console.log(`Pokémon Manager (${mode}${circuit?', circuit career':''}) — http://127.0.0.1:${port}`));
