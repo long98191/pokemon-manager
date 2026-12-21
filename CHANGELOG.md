@@ -1,5 +1,10 @@
 # Changelog
 
+### Test suite pruning
+- Each pull request ran the whole suite twice, once for the branch push and once for the pull request. `Game tests` now runs on push only for `main` and `develop`; pull requests run it once. Opt-in `[bench]` jobs are unchanged.
+- Removed `test/final-performance-gates.test.mjs` (2 tests) and its `test:final-performance` script: it checked the readiness gates of the Alpha.6.5.4.2.4.5.7 damage-turn candidates, a decision closed when the build posterior went into production (Alpha.6.5.4.3.3). The opt-in benchmark job and `scripts/final-performance-gates.mjs` stay.
+- Removed 5 tests from `test/doubles-alpha6.test.mjs` that were word-for-word copies of tests in `test/doubles-alpha62.test.mjs` and only exercised shared code (`doubles-knowledge.mjs`, `doubles-tuning.mjs`, the benchmark CLI). The alpha6 baseline's own sequence and agent tests stay.
+- `npm test`: 589 of 589 pass (596 before); `npm run test:showdown`: 99 of 99.
 ### Circuit UI.9 (in-game reports)
 - New **Report** button on the battle screen, the end-of-game board and the replay viewer. It opens a short form (AI behaviour or bug, the turn, which Pokémon or move, a note) and sends a report that can replay the turn exactly: the battle's recipe (seed, both teams, trainers' ratings, AI policies), every choice the person made, the log so far, and the AI's plans for its last two move decisions, scored again with the turn simulator's damage, KO, incoming and friendly-fire numbers.
 - Every report is saved to `saves/reports/`. With `POKEMON_REPORT_TOKEN` set (and optionally `POKEMON_REPORT_REPO`) it is also filed as a GitHub issue labelled `ai-report`, with the plans as a table and the whole report as JSON (the oldest log lines are dropped if it would pass GitHub's size limit). A refused issue never loses the file.

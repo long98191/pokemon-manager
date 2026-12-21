@@ -11,6 +11,9 @@ permissions:
   contents: read
 jobs:
   test:
+    # A pull request runs the tests once, on its pull_request event. A push runs
+    # them only on main and develop, so a pushed PR branch is not tested twice.
+    if: github.event_name != 'push' || github.ref_name == 'main' || github.ref_name == 'develop'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -55,7 +58,6 @@ jobs:
       - run: npm run test:sequence-performance
       - run: npm run test:observation-performance
       - run: npm run test:build-damage-calibration
-      - run: npm run test:final-performance
       - run: npm run benchmark:final-performance -- --teams-per-side 1 --max-states 8 --audit-states 4 --accuracy-states 2 --out reports/alpha6542457-smoke.json
       - run: npm run benchmark:final-performance -- --teams-per-side 3 --seeds 2 --repeats 3 --out reports/alpha6542457-turns36.json
       - uses: actions/upload-artifact@v4
