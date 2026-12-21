@@ -1,5 +1,20 @@
 # Changelog
 
+### Alpha.6.5.10.1 (sleep and status moves)
+- Bug (in-game report, issue 49): the AI's Venusaur used Sleep Powder on its own Mega Charizard Y. The turn simulator knew only Will-O-Wisp and Thunder Wave: Sleep Powder, Spore, Hypnosis, Yawn, Toxic, Stun Spore and Glare did nothing in it wherever they were aimed, so a plan that slept the partner scored the same as one that slept a foe, and the tie could fall on the partner. The AI also rarely used these moves at all.
+- Fix (`src/ai/doubles-status-moves.mjs`, policy option `statusMoves`, primary only): these moves are never aimed at the partner; each carries its status into the turn simulator with the game's immunities (powder against Grass, Overcoat and Safety Goggles; Insomnia, Vital Spirit, Sweet Veil and Electric Terrain against sleep; Poison and Steel types against poison unless Corrosion; Electric types against paralysis; Misty Terrain, Good as Gold, Magic Bounce, Purifying Salt, Leaf Guard in sun; one status at a time); a Pokémon put to sleep before it moves loses its action; a sleeping Pokémon acts only with the chance it wakes this turn (sleep lasts 1-3 move attempts; the observation now counts the attempts spent asleep, `sleepChecks`); and sleep and Yawn have a value for the turns after this one. New baseline `attributes-fixed-damage` is the 6.5.10 primary.
+- Usage at every attribute 12 (the same 160 primary-vs-primary Bo1 games on pool teams where side A carries Sleep Powder, Hypnosis or Yawn, no errors; real players from open-sheet Reg M-A replays):
+
+  | Share of the carrier's moves | Real players | Before | After |
+  |---|---|---|---|
+  | Sleep Powder | 41.4% (708 of 1,710) | 1.6% (3 of 188) | 19.3% (34 of 176) |
+  | Hypnosis | 26.4% | 1.1% | 24.5% |
+  | Yawn | 27.9% | 0.9% | 13.0% |
+  | Aimed at its own partner | 0 of 708 Sleep Powders | 2 of 3 Sleep Powders | 0 |
+
+  Sleep's value was tuned by sweeping it (0.3 to 4): Sleep Powder stops rising near 19%, so it stays below real players' rate. Game time: 3.12 s a game after, 3.31 s before (4 processes on a 4-core cloud container).
+- Tests: `test/status-moves.test.mjs`: the wake chance, the immunities, a real battle where Venusaur has no plan that sleeps its partner at ratings 1, 12 and 20 while the 6.5.10 primary scores Sleep Powder at the partner and at a foe the same, and a seeded game without these moves that plays exactly like the 6.5.10 primary.
+
 ### Test suite pruning
 - Each pull request ran the whole suite twice, once for the branch push and once for the pull request. `Game tests` now runs on push only for `main` and `develop`; pull requests run it once. Opt-in `[bench]` jobs are unchanged.
 - Removed `test/final-performance-gates.test.mjs` (2 tests) and its `test:final-performance` script: it checked the readiness gates of the Alpha.6.5.4.2.4.5.7 damage-turn candidates, a decision closed when the build posterior went into production (Alpha.6.5.4.3.3). The opt-in benchmark job and `scripts/final-performance-gates.mjs` stay.

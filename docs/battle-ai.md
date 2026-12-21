@@ -30,6 +30,8 @@ Battle Knowledge decides which battle mechanics the damage estimate and the turn
 
 **Moves that halve HP.** `@smogon/calc` returns 0 damage for Super Fang, Nature's Madness and Ruination. The primary (option `fixedDamage`, Alpha.6.5.10) answers them in `src/ai/doubles-fixed-damage.mjs` instead: half the target's current HP at the move's accuracy, nothing against a Ghost (Normal moves) unless the user has Scrappy or Mind's Eye, no Helping Hand or critical-hit scaling, never a KO; the HP histogram halves each branch's own HP. Its baseline without the rule is `attributes-torment`. One-hit KO moves, Endeavor, Fling, Beat Up, Counter, Mirror Coat and Metal Burst still come out as 0 damage.
 
+**Sleep, poison and paralysis moves.** The primary (option `statusMoves`, Alpha.6.5.10.1, `src/ai/doubles-status-moves.mjs`) never aims Sleep Powder, Spore, Hypnosis, Yawn, Toxic, Stun Spore, Glare, Thunder Wave or Will-O-Wisp at its partner, and the turn simulator applies their status with the game's immunities. A Pokémon put to sleep before it moves loses its action, and a sleeping one acts only with the chance it wakes (`wakeChance`, from the move attempts it has spent asleep, `sleepChecks` in the observation). `STATUS_UTILITY` holds each status's value for later turns, scaled by Battle Knowledge's mechanics. Its baseline without the rule is `attributes-fixed-damage`.
+
 `test/doubles-policies.test.mjs` pins each policy's settings, so a behaviour change has to be a deliberate edit to that table.
 
 CI benchmark jobs are opt-in: run the Game tests workflow manually, or push a commit whose subject starts with `[bench]`, for example `[bench] Tune speed priors`.

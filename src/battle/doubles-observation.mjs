@@ -48,6 +48,8 @@ export class DoublesObservation{
  if(tag==='-damage'||tag==='-heal'||tag==='-sethp'){const update=condition(b);if(update.hp!=null||update.fainted)Object.assign(p,update);if(tag==='-sethp'&&/^p[12][ab]: /.test(c||'')){const q=this.board[c.slice(0,2)]?.[c[2]==='b'?1:0],other=condition(tail[0]);if(q&&(other.hp!=null||other.fainted))Object.assign(q,other);}}
  if(tag==='faint'){p.hp=0;p.fainted=true;p.active=false;}
  if(tag==='-status')p.status=b;if(tag==='-curestatus')p.status=null;
+ // Move attempts spent asleep: the AI's chance that it wakes (doubles-status-moves.mjs).
+ if(tag==='-status'&&b==='slp')p.sleepChecks=0;if(tag==='cant'&&b==='slp')p.sleepChecks=(p.sleepChecks||0)+1;if(tag==='-curestatus')delete p.sleepChecks;
  if(tag==='-item'){p.revealedItem=b;p.itemRemoved=false;}if(tag==='-enditem'){p.revealedItem=b;p.itemRemoved=true;}
  if(tag==='-ability'){p.revealedAbility=b;if(!p.transformed&&!p.formTemporary&&!p.registeredAbility&&Object.values(this.dex.species.get(p.registeredSpecies||p.species).abilities||{}).map(moveKey).includes(moveKey(b)))p.registeredAbility=b;}
  if(tag==='-boost'||tag==='-unboost')p.boosts[b]=Math.max(-6,Math.min(6,(p.boosts[b]||0)+(tag==='-boost'?1:-1)*Number(c)));

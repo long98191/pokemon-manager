@@ -67,7 +67,7 @@ The game is a playable alpha. It is balanced around Champions Regulation M-A dou
 - AI players don't change their 4 between games of a match.
 - The metagame does not evolve: AI teams don't copy or counter what wins (design discussed, not built).
 - How much the personality traits change results is not measured yet.
-- The circuit strength model and team ratings were fitted before the latest AI changes (Encore through Torment, and Super Fang) and are due to be re-fitted.
+- The circuit strength model and team ratings were fitted before the latest AI changes (Encore through Torment, Super Fang, and sleep and status moves) and are due to be re-fitted.
 - The AI still sees a few rare moves as doing no damage: one-hit KO moves (Fissure, Sheer Cold, Guillotine, Horn Drill), Endeavor, Fling, Beat Up, Counter, Mirror Coat and Metal Burst.
 - Memory use is high on many-core machines (about 0.5 GB per battle worker).
 - Only Regulation M-A is supported. There is no Team Building attribute for AI players.
