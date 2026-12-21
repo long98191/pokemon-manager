@@ -59,6 +59,7 @@ The game is a playable alpha. It is balanced around Champions Regulation M-A dou
 - **AI players:** five battling attributes (Damage Calculation, Battle Knowledge, Prediction, Team Selection, Tactical Coordination) and five personality traits (Aggression, Risk Tolerance, Prediction Tendency, Switching Tendency, Setup Preference). Higher ratings measurably win more on benchmark ladders. The AI knows status moves such as Encore, Taunt, Disable, Imprison and Torment, and plays from what it can see (its own team, the open sheet and the battle so far), never the opponent's hidden choices.
 - **AI teams:** a pool of 4,723 real Regulation M-A teams taken from open-sheet Showdown games, with guessed Stat Point spreads. Stronger players tend to bring stronger teams.
 - **Pages:** calendar, live standings and bracket, CP payouts, event and Mega usage stats, player profiles, past tournaments and seasons, and replays of every fully simulated game.
+- **Damage Calc tab:** damage ranges between any two Pokémon, like the Showdown calculator (same engine, Champions rules): Stat Points, natures, items, Mega Evolution, boosts, status, HP, weather, terrain and screens. Load sets from your teams, the AI team pool's common builds, or a pasted Showdown set.
 
 **Not done yet / known limits**
 
