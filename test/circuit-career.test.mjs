@@ -170,6 +170,11 @@ test('a career: register, advance, play manual and auto, results, replays, next 
       assert.equal(b.label, 'Round 1');
       assert.match(b.match, new RegExp(`Round 1 · game ${asked + 1} \\(${asked}–0\\)`));
       asked++;
+      // In-game reports: the battle's recipe and the choices so far.
+      const rep = ctrl.battleReport({note: 'Odd target', category: 'bug'});
+      assert.equal(rep.kind, 'live');assert.equal(rep.category, 'bug');assert.equal(rep.recipe.manualId, HUMAN_ID);
+      assert.ok(Number.isInteger(rep.recipe.seed));assert.equal(rep.choices.length, 0);assert.equal(rep.context.label, 'Round 1');assert.equal(rep.context.game, asked);
+      assert.equal(b.canReport, true);
       assert.throws(() => ctrl.action('choice', {token: b.token, choice: 'move 9'}), /not available/);
       ctrl.action('choice', {token: b.token, choice: 'move 1'});
     });
@@ -204,6 +209,13 @@ test('a career: register, advance, play manual and auto, results, replays, next 
     assert.ok(games.some(g => g.match === m1.id && g.game === 0));
     assert.ok(!readdirSync(join(dir, ctrl.state.id, '2027')).some(f => f.includes('.w')), 'parts merged');
     assert.equal(ctrl.replay(local.id, m1.id, 1).winner, HUMAN_ID);
+    // The person's choices are kept with their games (not shown in replays),
+    // so a report from the replay viewer can play the game again.
+    assert.deepEqual(games.find(g => g.match === m1.id && g.game === 0).choices, [{turn: 1, choice: 'move 1'}]);
+    assert.equal(ctrl.replay(local.id, m1.id, 0).choices, undefined);
+    const fromReplay = ctrl.replayReport({event: local.id, match: m1.id, game: 0, note: 'Why this lead?', turn: 1});
+    assert.equal(fromReplay.kind, 'replay');assert.equal(fromReplay.recipe.manualId, HUMAN_ID);assert.equal(fromReplay.choices.length, 1);
+    assert.equal(fromReplay.context.game, 1);assert.equal(fromReplay.context.label, 'Round 1');assert.deepEqual(fromReplay.log, ['|win']);
     assert.match(ctrl.replay(local.id, m2.id, 1).log[0], /conceded the match/);
     const listed = ctrl.event(local.id).games;
     assert.ok(listed.length >= 3 && listed.every(g => !g.log && g.names[g.p1] && g.names[g.p2]));

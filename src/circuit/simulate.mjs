@@ -66,7 +66,7 @@ export async function simulateMatch(m, {battle, side, sheetMode = 'open', onGame
     const r = await battle({a: p1, b: p2, seed, formatId: DEVELOPMENT_FORMAT, sheetMode, timeoutMs,
       agents: {[A.id]: PRIMARY_DOUBLES_POLICY, [B.id]: PRIMARY_DOUBLES_POLICY}, tuningByPlayer: {[A.id]: 'standard', [B.id]: 'standard'}});
     if (r.winner !== null && r.winner !== m.a && r.winner !== m.b) throw Error(`Game winner ${r.winner} is not in match ${m.id}`);
-    onGame?.({match: m.id, game, seed, p1: p1.id, p2: p2.id, winner: r.winner, turns: r.turns, forfeit: !!r.forfeit, log: r.log});
+    onGame?.({match: m.id, game, seed, p1: p1.id, p2: p2.id, winner: r.winner, turns: r.turns, forfeit: !!r.forfeit, log: r.log, ...(r.choices ? {choices: r.choices} : {})});
     return r.winner;
   }});
   return {...result, full: true};
