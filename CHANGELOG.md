@@ -1,5 +1,10 @@
 # Changelog
 
+### Circuit UI.8 (weather and terrain tint)
+- The battle scene's card takes the colour of the field: weather tints it from the top edge (rain blue, sun orange, sandstorm tan, snow and hail icy white, strong winds grey-teal; primal rain and sun as rain and sun), terrain from the bottom edge (Electric yellow, Grassy green, Misty pink, Psychic purple). Both gradients fade out by the middle. The same tint shows in the replay viewer and on the end-of-game board.
+- The two sides' panels are now partly see-through so the tint shows behind them; the Pokémon cards stay opaque.
+- `fieldTint` in `public/doubles-ui.js` maps the field timers' weather id and terrain name to classes; the colours live in `public/style.css` (`.scene.wx-*`, `.scene.tr-*`).
+
 ### Alpha.6.5.10 (Super Fang)
 - Bug: the AI's Maushold almost never used Super Fang, and when it did it usually hit its own ally (all 4 Super Fangs in a simulated circuit season; real players aimed 261 of 262 at a foe). The pinned `@smogon/calc` has no rule for Super Fang, Nature's Madness or Ruination and returns 0 damage, so the AI scored them as doing nothing: every target tied, and the tie fell on the ally (sometimes beside an ally Protect, where it costs nothing in the AI's eyes).
 - Fix (`src/ai/doubles-fixed-damage.mjs`, policy option `fixedDamage`, primary only): these moves take half the target's current HP in every damage estimate the AI makes (beam, opponent prediction, turn simulator), 90% accuracy for Super Fang, no damage to Ghosts unless the user has Scrappy or Mind's Eye, never scaled by Helping Hand or a critical hit, and never a KO. In the turn simulator's HP histogram each branch keeps half its own HP (`fractionHP` in `src/ai/doubles-hp-distribution.mjs`). DC 1-2 trainers keep their attack-quality score. New baseline `attributes-torment` is the 6.5.9.3 primary.
