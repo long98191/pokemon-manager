@@ -32,7 +32,8 @@ function json(res,status,value){res.writeHead(status,{'Content-Type':'applicatio
 const port=Number(process.env.PORT||4173);
 const server=createServer(async(req,res)=>{try{checkRequest(req,port);const u=new URL(req.url,'http://127.0.0.1');if(req.method==='GET'&&routes[u.pathname]){let file=routes[u.pathname];res.writeHead(200,{'Content-Type':mime[file.split('.').at(-1)]});res.end(readFileSync(join(root,'public',file)));return;}if(u.pathname.startsWith('/api/builder/')){
  if(!builder)throw Error('Full team builder requires Showdown mode');
- const format=ctrl.state?.formatId||defaultFormat,op=u.pathname.slice('/api/builder/'.length);
+ // ?regulation=M-A to M-D: the Damage Calc tab can look at another regulation than the career's.
+ const asked=u.searchParams.get('regulation'),format=asked?regulationFormat(asked):ctrl.state?.formatId||defaultFormat,op=u.pathname.slice('/api/builder/'.length);
  if(req.method==='GET'&&op==='catalog')return json(res,200,builder.catalog(format));
  if(req.method==='GET'&&op==='species')return json(res,200,await builder.speciesDetails(format,u.searchParams.get('name')));
  if(req.method==='POST'){const p=await readJson(req,64000);
@@ -41,10 +42,10 @@ const server=createServer(async(req,res)=>{try{checkRequest(req,port);const u=ne
  if(op==='validate')return json(res,200,builder.validateDraft(p.text,format));}
  return json(res,404,{error:'Unknown builder operation'});
 }if(u.pathname==='/api/calc'||u.pathname==='/api/calc/sets'){
- // Damage calculator tab (Champions Reg M-A): src/calc/damage-calc.mjs.
+ // Damage calculator tab (Champions, any regulation): src/calc/damage-calc.mjs.
  if(!builder)throw Error('The damage calculator requires Showdown mode');
  const calc=await import('./src/calc/damage-calc.mjs');
- if(req.method==='GET'&&u.pathname==='/api/calc/sets')return json(res,200,calc.commonSets(String(u.searchParams.get('species')||'')));
+ if(req.method==='GET'&&u.pathname==='/api/calc/sets')return json(res,200,calc.commonSets(String(u.searchParams.get('species')||''),{regulation:u.searchParams.get('regulation')||undefined}));
  if(req.method==='POST'&&u.pathname==='/api/calc')return json(res,200,calc.calculateMatchup(await readJson(req,20000)));
  return json(res,405,{error:'Method not allowed'});
 }if(circuit&&u.pathname==='/api/report'){

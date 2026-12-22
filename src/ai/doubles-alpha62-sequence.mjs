@@ -5,6 +5,7 @@ import {wakeChance,actsWhileAsleep} from './doubles-status-moves.mjs';
 import {stage,targetOf,changeStages,statusAllowed,canTaunt,supportEffect} from './doubles-effectiveness.mjs';
 import {priorityBlock,isDisabled,disableTurns,isImprisoning,CURSED_BODY_CHANCE,CURSED_BODY_TURNS} from './doubles-disruption.mjs';
 import {effectiveItem,effectiveAbility,weatherForAbility,sequenceMaxHP,sameWeather} from './doubles-knowledge.mjs';
+import {terrainOf,terrainForAbility,seedStat,withTerrain,terrainPriority,isGrounded,blocksStatus,isCommanding,COMMANDER_BOOSTS,TERRAIN_ENDERS} from './doubles-regulation-mechanics.mjs';
 import {createHPWorkspace,fullHP,summarizeHP,hitHP,damageHP,healHP,berryHP,fractionHP} from './doubles-hp-distribution.mjs';
 export const clamp01=x=>Math.max(0,Math.min(1,x));
 export const isLive=p=>!!p&&!p.fainted&&(p.hp??100)>0;
@@ -143,7 +144,12 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  const histogram=damageCorrections&&!perceive.qualitative,ws=histogram?createHPWorkspace():null;
  const sync=a=>{const x=summarizeHP(a.dist);a.hp=x.hp;a.alive=x.alive;if(a.hp<1e-8||a.alive<1e-8){a.hp=0;a.alive=0;a.dist=[];}};
  const state=board.flatMap((side,s)=>side.map((p,i)=>actor(p,s,i,histogram))),initial=state.map(x=>x.hp),features={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},execution=[],queue=events.filter(Boolean).map(e=>({...e})),guards=[0,0];let room=trickRoom,roomSet=0,roomOdds=[trickRoom?1:0,0,0],redirect=[null,null],weather=field.weather||null,megaDone=false;const conditions=sideConditions.map(x=>({...x})),bench=reserves.map(x=>[...x]);
- const boardContext=()=>({...field,weather,sideConditions:conditions,conditions:{...field.conditions,'Trick Room':room}});
+ // Alpha.6.5.13 (primary only): terrain, Grassy Glide, Good as Gold and
+ // Commander (doubles-regulation-mechanics.mjs).
+ const rules=!!config?.regulationRules,startTerrain=rules?terrainOf(field.conditions):null;let terrain=startTerrain;
+ const boardContext=()=>({...field,weather,sideConditions:conditions,conditions:{...(terrain===startTerrain?field.conditions:withTerrain(field.conditions,terrain)),'Trick Room':room}});
+ const priorityOf=e=>(e.priority||0)+(rules&&e.move==='grassyglide'?terrainPriority(e.move,get(e.side,e.slot).p,terrain):0);
+ const hiddenInDondozo=a=>rules&&isCommanding(a.p,get(a.side,1-a.slot).alive?get(a.side,1-a.slot).p:null);
  // Alpha.6.5.8 (primary only): Encore, Taunt and priority blockers, as the
  // trainer's Battle Knowledge sees them (doubles-disruption.mjs).
  const dis=config?.disruption||null;
@@ -152,7 +158,11 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  const statusMoves=!!config?.statusMoves;
  if(statusMoves)for(const x of state)x.asleep=x.alive&&x.p?.status==='slp'?1-wakeChance(x.p):0;
  if(dis)for(const x of state)x.last=dis.last?.[x.side]?.[x.slot]||'';
- const entry=a=>{const w=weatherForAbility(a.p);if(w)weather=w;if(effectiveAbility(a.p)==='intimidate')for(const q of state.filter(x=>x.side!==a.side&&x.alive)){const ability=effectiveAbility(q.p);if(['clearbody','whitesmoke','fullmetalbody','innerfocus','oblivious','owntempo','scrappy','hypercutter'].includes(ability)||effectiveItem(q.p)==='clearamulet')continue;q.p={...q.p,boosts:changeStages(q.p,{atk:-1},true).boosts};}};
+ const eatSeed=a=>{const k=a.alive?seedStat(a.p,terrain):null;if(k)a.p=removeItem({...a.p,boosts:changeStages(a.p,{[k]:1}).boosts});};
+ const setTerrain=t=>{terrain=t;for(const x of state)eatSeed(x);};
+ // Dondozo and Tatsugiri side by side: Tatsugiri goes into its mouth.
+ const command=a=>{for(const x of [a,get(a.side,1-a.slot)])if(hiddenInDondozo(x)){const d=get(x.side,1-x.slot);d.p={...d.p,boosts:changeStages(d.p,COMMANDER_BOOSTS).boosts};}};
+ const entry=a=>{const w=weatherForAbility(a.p);if(w)weather=w;if(rules){const t=terrainForAbility(a.p);if(t&&t!==terrain)setTerrain(t);else eatSeed(a);}if(effectiveAbility(a.p)==='intimidate')for(const q of state.filter(x=>x.side!==a.side&&x.alive)){const ability=effectiveAbility(q.p);if(['clearbody','whitesmoke','fullmetalbody','innerfocus','oblivious','owntempo','scrappy','hypercutter'].includes(ability)||effectiveItem(q.p)==='clearamulet')continue;q.p={...q.p,boosts:changeStages(q.p,{atk:-1},true).boosts};}};
  const updateHP=a=>({...a.p,hp:100*a.hp/Math.max(a.alive,1e-8),current:undefined});
  const account=(target,amount,ko,source)=>{if(source===target.side){if(target.side===0){features.incoming+=amount;features.lost+=ko;}else{features.damage+=amount;features.ko+=ko;}}};
  // amount is unconditional (already times the chance to be up); with a
@@ -170,20 +180,20 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   if(a.dist){const threshold=item==='sitrusberry'||item==='oranberry'?.5:['figyberry','wikiberry','magoberry','aguavberry','iapapaberry'].includes(item)?.25:null;if(threshold==null)return;const r=berryHP(a.dist,threshold,berryGain(a,item));if(!(r.eaten>0))return;a.dist=r.points;sync(a);credit(a,r.gain);if(r.uneaten<.5*a.alive)a.p=removeItem(a.p);return;}
   if((item==='sitrusberry'&&frac<=.5)||(item==='oranberry'&&frac<=.5)||(['figyberry','wikiberry','magoberry','aguavberry','iapapaberry'].includes(item)&&frac<=.25)){heal(a,a.alive*(item==='sitrusberry'?.25:item==='oranberry'?10/sequenceMaxHP(a.p):1/3));a.p=removeItem(a.p);}};
  const same=(p,q)=>p&&q&&(p.id!=null&&q.id!=null?p.id===q.id:p.name===q.name&&p.species===q.species);
- const swapIn=(a,next)=>{const old=a.p;if(old&&a.alive&&!old.fainted)bench[a.side].push({...old,hp:100*a.hp/Math.max(a.alive,1e-8),boosts:{},volatiles:{},active:false});bench[a.side]=bench[a.side].filter(p=>!same(p,next));Object.assign(a,actor({...next,active:true,boosts:{},volatiles:{},...(actionSpeed?{unburdenActive:false}:{})},a.side,a.slot,histogram));a.acted=true;entry(a);};
+ const swapIn=(a,next)=>{const old=a.p;if(old&&a.alive&&!old.fainted)bench[a.side].push({...old,hp:100*a.hp/Math.max(a.alive,1e-8),boosts:{},volatiles:{},active:false});bench[a.side]=bench[a.side].filter(p=>!same(p,next));Object.assign(a,actor({...next,active:true,boosts:{},volatiles:{},...(actionSpeed?{unburdenActive:false}:{})},a.side,a.slot,histogram));a.acted=true;entry(a);if(rules)command(a);};
  const get=(s,i)=>state[key(s,i)];
  // The simulator replaces actor objects on every mechanical mutation.
  // Compare references and alive membership, plus dynamic field flags. A
  // change invalidates all slot/event speeds, including Gas/Air Lock effects.
  // Cache by event (rather than blindly by slot) to preserve callback semantics.
- const effectiveSpeeds=optimizeSequence?new Map():null,previous=optimizeSequence?state.map(()=>({})):null;let previousWeather,previousRoom,previousTailwind0,previousTailwind1,sortContext,sortActive;
+ const effectiveSpeeds=optimizeSequence?new Map():null,previous=optimizeSequence?state.map(()=>({})):null;let previousWeather,previousTerrain,previousRoom,previousTailwind0,previousTailwind1,sortContext,sortActive;
  function orderingContext(){if(metrics)metrics.speedContextBuilds++;return boardContext();}
  function activeBoard(){return actionSpeed?state.filter(x=>x.alive&&x.p).map(x=>({pokemon:x.p,side:x.side===0?'own':'opponent'})):undefined;}
  function prepareSort(){
   if(!optimizeSequence)return;
-  const dirty=previousWeather!==weather||previousRoom!==room||previousTailwind0!==conditions[0].Tailwind||previousTailwind1!==conditions[1].Tailwind||state.some((x,i)=>previous[i].p!==x.p||previous[i].alive!==!!x.alive||previous[i].factor!==x.speedFactor);
+  const dirty=previousWeather!==weather||previousTerrain!==terrain||previousRoom!==room||previousTailwind0!==conditions[0].Tailwind||previousTailwind1!==conditions[1].Tailwind||state.some((x,i)=>previous[i].p!==x.p||previous[i].alive!==!!x.alive||previous[i].factor!==x.speedFactor);
   if(!dirty)return;
-  previousWeather=weather;previousRoom=room;previousTailwind0=conditions[0].Tailwind;previousTailwind1=conditions[1].Tailwind;
+  previousWeather=weather;previousTerrain=terrain;previousRoom=room;previousTailwind0=conditions[0].Tailwind;previousTailwind1=conditions[1].Tailwind;
   for(let i=0;i<state.length;i++){const x=state[i],q=previous[i];q.p=x.p;q.alive=!!x.alive;q.factor=x.speedFactor;}
   effectiveSpeeds.clear();sortContext=undefined;sortActive=undefined;if(metrics)metrics.speedInvalidations++;
  }
@@ -196,7 +206,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  const before=(a,b)=>{
   if(metrics)metrics.comparatorCalls++;
   if(a.kind==='switch'&&b.kind!=='switch')return -1;if(b.kind==='switch'&&a.kind!=='switch')return 1;
-  const priority=(b.priority||0)-(a.priority||0);if(priority)return priority;
+  const priority=priorityOf(b)-priorityOf(a);if(priority)return priority;
   let difference;
   if(optimizeSequence)difference=effective(b)-effective(a);
   else{const av=get(a.side,a.slot),bv=get(b.side,b.slot),ctx=orderingContext(),active=activeBoard();if(metrics)metrics.speedCalls+=2;difference=speed(bv.p,b.side,b,ctx,active)*bv.speedFactor-speed(av.p,a.side,a,ctx,active)*av.speedFactor;}
@@ -245,9 +255,9 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  // Priority moves aimed at an opponent: Armor Tail, Queenly Majesty, Dazzling
  // and Psychic Terrain (Battle Knowledge 9+).
  function guardedFrom(a,q,e){
-  if(!dis.knowledge.blockers||!(e.priority>0)||!q.alive)return false;
+  if(!dis.knowledge.blockers||!(priorityOf(e)>0)||!q.alive)return false;
   const ally=get(q.side,1-q.slot);
-  return !!priorityBlock({source:a.p,target:q.p,targetAlly:ally?.alive?ally.p:null,priority:e.priority,field:boardContext()});
+  return !!priorityBlock({source:a.p,target:q.p,targetAlly:ally?.alive?ally.p:null,priority:priorityOf(e),field:boardContext()});
  }
  // Encore, Taunt and Disable: what lands, what it changes this turn and what
  // the turns after are worth (positive for us, negative when aimed at us).
@@ -259,6 +269,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   const vol=x=>Object.keys(q.p?.volatiles||{}).some(v=>v.toLowerCase().replace(/[^a-z]/g,'')===x);
   if(effectiveAbility(a.p)==='prankster'&&q.p?.types?.includes('Dark'))return fail();
   if(guardedFrom(a,q,e))return fail();
+  if(rules&&(blocksStatus(q.p,a.p)||hiddenInDondozo(q)))return fail();
   if(k.reflect&&[q,ally].some(x=>x?.alive&&effectiveAbility(x.p)==='aromaveil'))return fail();
   if(k.reflect&&effectiveAbility(q.p)==='magicbounce'&&!['moldbreaker','teravolt','turboblaze'].includes(effectiveAbility(a.p))){
    // Reflected: a Taunt lands on the user, an Encore fails.
@@ -315,7 +326,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  while(queue.length){
   if(!megaDone&&!queue.some(e=>e.kind==='switch')){megaDone=true;for(const e of sortEvents(queue.filter(e=>e.megaMon))){const a=get(e.side,e.slot);if(a.alive){const oldAbility=effectiveAbility(a.p);a.p={...e.megaMon,boosts:a.p.boosts};if(effectiveAbility(a.p)!==oldAbility)entry(a);}}}
   sortEvents(queue);const e=queue.shift(),a=get(e.side,e.slot),ally=get(e.side,1-e.slot);
-  if(e.kind==='pass')continue;
+  if(e.kind==='pass'||hiddenInDondozo(a))continue;
   let chance=a.alive*(1-a.flinch)*(statusMoves&&e.kind!=='switch'&&a.asleep&&!actsWhileAsleep(e.move)?1-a.asleep:1);
   if(e.kind==='switch'){if(!isLive(e.replacement))continue;swapIn(a,e.replacement);if(e.side===0){features.position+=(e.position||0);features.resource+=e.resource||0;}execution.push({side:e.side,slot:e.slot,move:'switch',probability:1});continue;}
   if(!chance||e.invalid)continue;
@@ -343,7 +354,8 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   if(e.kind==='protect'){a.protect=chance*(e.success??1);if(e.side===0)features.resource+=e.resource||0;continue;}
   if(e.kind==='redirect'){redirect[e.side]={slot:e.slot,chance,powder:e.powder};continue;}
   if(e.kind==='wideguard'){guards[e.side]=chance;continue;}
-  if(e.kind==='helpinghand'){ally.help=chance;continue;}
+  if(e.kind==='helpinghand'){if(rules&&ally.p&&blocksStatus(ally.p,a.p)){if(e.side===0)features.ineffective+=chance;continue;}ally.help=chance;continue;}
+  if(e.kind==='terrain'){const changes=terrain!==e.terrain;if(chance>=.5&&changes)setTerrain(e.terrain);if(e.side===0){features.support+=(changes?e.utility||0:0)*chance;features.productiveSupport+=changes?chance:0;features.ineffective+=changes?0:chance;}continue;}
   if(e.kind==='heal'){if(e.side===0)features.resource+=e.resource||0;heal(a,(e.heal||.5)*chance);continue;}
   if(e.kind==='weather'){const changes=config?.weatherIds?!sameWeather(weather,e.weather):weather!==e.weather;if(chance>=.5&&changes)weather=e.weather;if(e.side===0){features.support+=(changes?e.utility||0:0)*chance;features.productiveSupport+=changes?chance:0;features.ineffective+=changes?0:chance;}continue;}
   if(e.kind==='tailwind'){const changes=!conditions[e.side].Tailwind;if(chance>=.5&&changes)conditions[e.side].Tailwind=1;if(e.side===0){features.support+=(changes?e.utility||0:0)*chance;features.productiveSupport+=changes?chance:0;features.ineffective+=changes?0:chance;}continue;}
@@ -373,7 +385,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   if(e.kind==='support'){
    if(dis?.moves.has(e.move)){if(e.move==='imprison')imprison(e,a,chance);else disrupt(e,a,chance);continue;}
    const t=targetOf(e.side,e.part?.targetLoc,e.slot),q=get(t.side,t.slot),hostile=t.side!==e.side;
-   const guarded=!!dis&&hostile&&!!q&&guardedFrom(a,q,e);
+   const guarded=!!dis&&hostile&&!!q&&guardedFrom(a,q,e)||rules&&!!q&&q!==a&&(blocksStatus(q.p,a.p)||hiddenInDondozo(q));
    const success=chance*(q?.alive??0)*(1-(q?.protect||0))*(e.accuracy??1),effect=guarded?0:supportEffect(e,a.p,q?.p,hostile,{...field,weather});
    const prob=e.boosts?chance:success;
    if(e.side===0){features.support+=(e.utility||0)*effect*prob;features.productiveSupport+=effect>0?prob:0;features.ineffective+=effect<=0?chance:0;}
@@ -425,7 +437,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   // Shield Dust and Covert Cloak block the ones aimed at the target.
   const statChanges=damageCorrections?e.statChanges:null,sheerForce=effectiveAbility(a.p)==='sheerforce';let landed=0;
   for(const target of targets){
-   if(!target.alive)continue;
+   if(!target.alive||target!==a&&hiddenInDondozo(target))continue;
    if(dis&&target.side!==e.side&&guardedFrom(a,target,e))continue;
    const d=damage(updateHP(a),updateHP(target),e,target.side,damageCorrections?{...boardContext(),spreadTargets:damageContext.spreadTargets,helpingHand:damageContext.helpingHand}:boardContext()),scale=d.helpingHandApplied||!perceive.helpingHand?1:1+.5*a.help,guard=e.spread?1-guards[target.side]:1;
    const item=effectiveItem(target.p),amount=apply(a,target,d,chance*guard,scale)||0;dealt+=amount*sequenceMaxHP(target.p);if(amount>0)target.tookHit=true;
@@ -445,9 +457,10 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
    if(statChanges.user&&landed>=.5)shiftStages(a,statChanges.user,false);
    if(!sheerForce)for(const x of statChanges.secondary)if(x.self&&landed*x.chance>=.5)shiftStages(a,x.boosts,false);
   }
+  if(rules&&dealt>0&&TERRAIN_ENDERS.has(e.move)&&chance>=.5)terrain=null;
   if(dealt>0&&a.alive){const max=sequenceMaxHP(a.p);if(e.recoil)selfDamage(a,dealt*e.recoil/max);if(e.drain)heal(a,dealt*e.drain/max);if(effectiveItem(a.p)==='lifeorb'&&effectiveAbility(a.p)!=='magicguard')selfDamage(a,.1*chance);berry(a);}
  }
- if(!forced)for(const a of state){if(!a.alive)continue;const item=effectiveItem(a.p);if(item==='leftovers'||(item==='blacksludge'&&a.p.types?.includes('Poison')))heal(a,a.alive/16);if(a.p.status==='brn'&&effectiveAbility(a.p)!=='magicguard')selfDamage(a,a.alive/16);if(a.p.status==='psn'&&effectiveAbility(a.p)!=='magicguard')selfDamage(a,a.alive/8);if(weather==='Sandstorm'&&!a.p.types?.some(t=>['Rock','Ground','Steel'].includes(t))&&!['magicguard','overcoat','sandforce','sandrush','sandveil'].includes(effectiveAbility(a.p))&&effectiveItem(a.p)!=='safetygoggles')selfDamage(a,a.alive/16);berry(a);}
+ if(!forced)for(const a of state){if(!a.alive)continue;if(terrain==='Grassy Terrain'&&isGrounded(a.p)&&!hiddenInDondozo(a))heal(a,a.alive/16);const item=effectiveItem(a.p);if(item==='leftovers'||(item==='blacksludge'&&a.p.types?.includes('Poison')))heal(a,a.alive/16);if(a.p.status==='brn'&&effectiveAbility(a.p)!=='magicguard')selfDamage(a,a.alive/16);if(a.p.status==='psn'&&effectiveAbility(a.p)!=='magicguard')selfDamage(a,a.alive/8);if(weather==='Sandstorm'&&!a.p.types?.some(t=>['Rock','Ground','Steel'].includes(t))&&!['magicguard','overcoat','sandforce','sandrush','sandveil'].includes(effectiveAbility(a.p))&&effectiveItem(a.p)!=='safetygoggles')selfDamage(a,a.alive/16);berry(a);}
  // Real progress, not a reward for blindly using any damaging move.
  features.progress=Math.max(0,features.damage+features.ko*.5);
  return {features,execution,field:boardContext(),remaining:state.map(x=>({hp:x.hp,alive:x.alive,p:x.p})),initial};

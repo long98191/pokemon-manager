@@ -114,9 +114,16 @@
 - The spread guesser keeps what a sheet shows. Natures are the most common for the closest known match, never drawn. Stat Points come from a replica set with the same build and nature when there is one, else from the build model (`productionBuildPrior`): 'sample' draws among its listed spreads that spend at least 64 points, 'likely' takes the most probable. `npm run benchmark:spread-guesser` scores it on held-out replica teams.
 - Long decided not to add a Team Building attribute for now (backlog). The circuit picks pool teams by skill (see the circuit section); rebuilding the pool means rating it again.
 
+## Newer regulations' mechanics (Alpha 6.5.13)
+
+- `src/ai/doubles-regulation-mechanics.mjs`, option `regulationRules` (primary only; baseline `attributes-weather-ids` is the primary without it). Damage: what `@smogon/calc` 0.12 lacks for M-D (Assault Vest, Transistor, Dragon's Maw, Storm Drain, Toxic Boost, Dragon Energy's power, new species' weights, new Mega Stones against Knock Off), shared with the Damage Calc tab. Turn rules: terrain setters and seeds, Grassy Glide's priority, Grassy Terrain healing, Good as Gold, Commander, First Impression. Known at every rating.
+- `test/regulation-mechanics.test.mjs` compares damage with one real simulator hit per rule. If a `@smogon/calc` update makes it fail, the calculator now has the rule: drop ours. For another regulation, first list the pool's abilities, items, moves and species that the calculator does not know, then compare the AI's damage with the simulator's on pool sets.
+- M-D usage left Encore at 2.2 times real players' rate (29.8% against 13.4%, 400 games): its weights were set on M-A.
+- Tatsugiri commands whenever it (ability Commander) and Dondozo are both active: the rule reads the board, not a volatile.
+
 ## Regulations (M-A to M-D)
 
-- Long decided (22 Dec): a career follows the real regulation lengths from season one's start: M-A 10 weeks, M-B 12, M-C 12, then M-D, which stays. Built in steps: engines (Regulations.1), pools (Regulations.2), the AI's and calculator's M-D gaps, then the calendar rotation.
+- Long decided (22 Dec): a career follows the real regulation lengths from season one's start: M-A 10 weeks, M-B 12, M-C 12, then M-D, which stays. Built in steps: engines (Regulations.1), pools (Regulations.2), the AI's and calculator's M-D gaps (Regulations.3 = Alpha 6.5.13), then the calendar rotation.
 - `championsEngine(formatId)` (`src/teams/champions-engine.mjs`) gives a regulation's `dex`, `simDex` (for BattleStream), `validator`, `Teams` and `Streams`. `championsDex` and friends are M-A only: code that can meet another regulation takes a `formatId` or a dex, and `dexFormat(dex)` names a dex's regulation. Each regulation has its own dex object, so caches keyed by dex never mix them.
 - M-A stays on `@pkmn/sim` 0.10.10; M-B to M-D share the newer release, loaded on first use. M-A games must not change: compare seeded logs before and after touching the engine or anything that takes a dex.
 - Team pools are `data/competitive/reg-m?/team-pool.json`, species ratings `data/circuit/team-pool-ratings.json` (M-A) and `team-pool-ratings-reg-m?.json`. Build with `npm run build:team-pool -- --format <format> --replays <files>`; M-D was built from the `-dec22` replay files in the project files with `--ladder-min 1381 --bo3-min 1137`. Rate with `benchmark:team-pool -- --format <format>` and `fit:team-pool-ratings`.

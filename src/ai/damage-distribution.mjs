@@ -1,4 +1,5 @@
 // Offline engine truth never enters this production calculation adapter.
+import {regulationMove,applyRegulationStats} from './doubles-regulation-mechanics.mjs';
 export const DAMAGE_REVISION='alpha65411';
 const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 export function weightedDamage(rolls,weights){
@@ -78,12 +79,16 @@ export function moveAccuracy(m,field,a,b){
  if((weather==='Sun'||weather==='Harsh Sunshine')&&['thunder','hurricane'].includes(id(m.id)))return .5;
  return base;
 }
-export function correctedDamage({gen,calculate,Move,a,b,m,field,context,pipeline=false,itemSuppression={}}){
+// regulation: {dex, vest} adds what the calculator lacks for the newer
+// regulations (doubles-regulation-mechanics.mjs); null leaves it out.
+export function correctedDamage({gen,calculate,Move,a,b,m,field,context,pipeline=false,itemSuppression={},regulation=null}){
+ if(regulation)m=regulationMove(a,m);
  const accuracy=moveAccuracy(m,field,a,b);
  const overrides=moveOverrides(gen,m,context),branches=hitCountBranches(m,a.ability,a.item,accuracy);
  // context.crit: every hit is a critical hit (doubles-crit.mjs takes its ratio to normal damage).
  const crit=context?.crit?{isCrit:true}:{};
  choiceCompatibility(a,b,m,pipeline?itemSuppression:undefined);
+ if(regulation)applyRegulationStats(a,b,m,{...itemSuppression,...regulation});
  if(pipeline&&branches.length>1&&repeatMoves.has(m.id)&&!m.multiaccuracy&&!hitSensitive.has(id(a.ability))&&!hitSensitive.has(id(b.ability))&&!['focussash','focusband','rockyhelmet','weaknesspolicy','keeberry','marangaberry'].includes(id(b.item))){
   const move=new Move(gen,m.name,{ability:a.ability,item:a.item,hits:1,...crit,overrides:{...overrides,multihit:1}}),r=calculate(gen,a,b,move,field),rows=incrementalHitRows(r.damage,branches);
   if(rows)return {rows,accuracy};
