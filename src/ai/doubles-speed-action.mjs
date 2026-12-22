@@ -8,7 +8,8 @@ import {findRegisteredForm} from '../battle/form-identity.mjs';
 import {createSpeedPriorModel,buildPriorDatabase,auditReplicaTeams} from './doubles-speed-priors.mjs';
 import {auditLadderSpreads} from './doubles-speed-ladder.mjs';
 import {readFileSync} from 'node:fs';
-import {championsValidator,ChampionsTeams} from '../teams/champions-engine.mjs';
+import {championsEngine} from '../teams/champions-engine.mjs';
+import {dexFormat} from '../teams/dex-format.mjs';
 export const ACTION_SPEED_REVISION='action-speed-2';
 const id=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const identity=p=>p?.observationId||p?.id;
@@ -21,10 +22,13 @@ const models=new WeakMap(),sources=new WeakMap();
 // and build priors so the archive is read and validated once per process.
 export function productionCompetitiveSources(dex){
  if(sources.has(dex))return sources.get(dex);
+ // Every regulation learns from the M-A archive: its Pokémon stay legal in the
+ // later ones, and a Pokémon it lacks falls back to the role rules.
+ const {validator,Teams}=championsEngine(dexFormat(dex));
  const read=name=>JSON.parse(readFileSync(new URL('../../data/competitive/reg-ma/'+name,import.meta.url),'utf8'));
- const audit=auditReplicaTeams({dex,teams:read('replica-teams.json'),validateTeam:sets=>championsValidator.validateTeam(ChampionsTeams.import(ChampionsTeams.export(sets).replace(/^Stat Points:/gm,'EVs:')))});
+ const audit=auditReplicaTeams({dex,teams:read('replica-teams.json'),validateTeam:sets=>validator.validateTeam(Teams.import(Teams.export(sets).replace(/^Stat Points:/gm,'EVs:')))});
  if(!audit.accepted.length)throw Error('No legal production Speed prior teams');
- const legalSpecies=dex.species.all().filter(s=>s.exists&&Number.isFinite(s.baseStats?.spe)&&!championsValidator.checkSpecies({species:s.name,ability:s.abilities?.[0],item:'',moves:[]},s,s,{}));
+ const legalSpecies=dex.species.all().filter(s=>s.exists&&Number.isFinite(s.baseStats?.spe)&&!validator.checkSpecies({species:s.name,ability:s.abilities?.[0],item:'',moves:[]},s,s,{}));
  const archive=read('ladder-season1-spreads.json'),ladder=auditLadderSpreads({dex,archive,legalSpecies}),out={audit,legalSpecies,archive,ladder};
  sources.set(dex,out);return out;
 }

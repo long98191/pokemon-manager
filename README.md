@@ -70,7 +70,7 @@ The game is a playable alpha. It is balanced around Champions Regulation M-A dou
 - The circuit strength model and team ratings were fitted before the latest AI changes (Encore through Torment, Super Fang, sleep and status moves, and Trick Room) and are due to be re-fitted.
 - The AI still sees a few rare moves as doing no damage: one-hit KO moves (Fissure, Sheer Cold, Guillotine, Horn Drill), Endeavor, Fling, Beat Up, Counter, Mirror Coat and Metal Burst.
 - Memory use is high on many-core machines (about 0.5 GB per battle worker).
-- Only Regulation M-A is supported. There is no Team Building attribute for AI players.
+- The circuit career plays Regulation M-A only. Regulations M-B, M-C and M-D can be played in the Kanto career (`--regulation`), without AI teams or damage calculator data of their own yet. There is no Team Building attribute for AI players.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
 
@@ -82,6 +82,7 @@ The original Kanto Circuit career (a smaller fictional circuit with 32 AI traine
 | --- | --- | --- |
 | `npm start` | Competitive circuit career, Champions Reg M-A doubles | `saves/circuit-regma.json` |
 | `node server.mjs --kanto` | Kanto career with Champions Reg M-A doubles | `saves/champions-regma.json` |
+| `node server.mjs --regulation M-D` | Kanto career in a later regulation (`M-B`, `M-C` or `M-D`) | `saves/champions-regmd.json` (one per regulation) |
 | `npm run singles` | Kanto career with Gen 9 OU singles | `saves/showdown.json` |
 | `npm run demo` | Kanto career on a simplified built-in engine (no `npm install` needed) | `saves/demo.json` |
 

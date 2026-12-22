@@ -7,6 +7,7 @@ import {effectiveItem,effectiveAbility,megaForm,speedEstimate,opponentSequenceSt
 import {alpha5Config,neutralSkill,alpha5Weights,resolveAlpha6Tuning} from './doubles-tuning.mjs';
 import {clamp01,isLive,monHP,moveID,protection,spreadMove,attackStatChanges,simulateSequence,createSequenceMetrics} from './doubles-alpha62-sequence.mjs';
 import {responseOptions} from './doubles-response-features.mjs';
+import {dexFormat} from '../teams/dex-format.mjs';
 import {fittedResponseProbabilities} from './doubles-response-model.mjs';
 import {predictionLadder} from './doubles-prediction-ladder.mjs';
 import {planTier,instinctChance,ALL_PLANS} from './doubles-plan-tiers.mjs';
@@ -21,7 +22,7 @@ const species=(dex,p)=>dex.species.get(p.species);
 function learnset(dex,p){
  let cache=pools.get(dex);if(!cache)pools.set(dex,cache=new Map());
  const sp=species(dex,p),key=sp.id||id(p.species);if(cache.has(key))return cache.get(key);
- let moves=[];try{const pool=dex.species.getMovePool?.(key),fmt=dex.formats?.get?.('gen9championsvgc2026regma'),rules=fmt?dex.formats.getRuleTable?.(fmt):null;if(pool&&typeof pool[Symbol.iterator]==='function')moves=[...pool].map(x=>dex.moves.get(x)).filter(m=>m.exists&&!m.isNonstandard&&!rules?.isBanned?.('move:'+m.id)&&m.category!=='Status'&&m.basePower>0&&!['self','adjacentAlly','adjacentAllyOrSelf','randomNormal'].includes(m.target));}catch{}
+ let moves=[];try{const pool=dex.species.getMovePool?.(key),fmt=dex.formats?.get?.(dexFormat(dex)),rules=fmt?dex.formats.getRuleTable?.(fmt):null;if(pool&&typeof pool[Symbol.iterator]==='function')moves=[...pool].map(x=>dex.moves.get(x)).filter(m=>m.exists&&!m.isNonstandard&&!rules?.isBanned?.('move:'+m.id)&&m.category!=='Status'&&m.basePower>0&&!['self','adjacentAlly','adjacentAllyOrSelf','randomNormal'].includes(m.target));}catch{}
  cache.set(key,moves);return moves;
 }
 export function legalThreatMoves(dex,p,targets,c){

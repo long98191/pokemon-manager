@@ -3,12 +3,14 @@ import {readFileSync,writeFileSync,renameSync,mkdirSync,existsSync} from 'node:f
 import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {archetypes,exportTeam} from './src/data.mjs';
-import {DEFAULT_FORMAT,DEVELOPMENT_FORMAT,getFormat} from './src/teams/formats.mjs';
+import {DEFAULT_FORMAT,DEVELOPMENT_FORMAT,getFormat,regulationFormat} from './src/teams/formats.mjs';
 import {Controller} from './src/controller.mjs';
 import {demoBattle,demoValidate} from './src/demo-engine.mjs';
 import {checkRequest,readJson,errorStatus} from './src/http/guard.mjs';
 const root=dirname(fileURLToPath(import.meta.url)),mode=process.argv.includes('--demo')?'demo':'showdown';let battle=demoBattle,validate=demoValidate,builder=null,championsPreset=null;
-const defaultFormat=mode==='demo'||process.argv.includes('--singles')?DEFAULT_FORMAT:DEVELOPMENT_FORMAT;
+// --regulation M-B|M-C|M-D plays the Kanto career in a later regulation; the circuit career is M-A only for now.
+const regulationAt=process.argv.indexOf('--regulation'),championsFormat=regulationAt<0?DEVELOPMENT_FORMAT:regulationFormat(String(process.argv[regulationAt+1]||'').toUpperCase());
+const defaultFormat=mode==='demo'||process.argv.includes('--singles')?DEFAULT_FORMAT:championsFormat;
 let battlePool=null;
 if(mode==='showdown'){try{const engine=await import('./src/showdown.mjs');battle=engine.showdownBattle;validate=engine.showdownValidate;builder=await import('./src/teams/catalog.mjs');championsPreset=(await import('./src/teams/champions-presets.mjs')).championsPreset;}catch(e){console.error('Showdown dependency not available. Run npm install first, or npm run demo for the simplified preview.\n'+e.message);process.exit(1);}}
 // Unattended tournament matches play on worker threads (POKEMON_BATTLE_WORKERS, default half the cores; 0 or 1 turns this off).
@@ -16,7 +18,7 @@ if(mode==='showdown'){const {createBattlePool,battleWorkers}=await import('./src
 // Champions mode plays the competitive circuit career (save version 2, its own
 // file); --kanto keeps the Kanto career there. Demo and singles modes play Kanto.
 const circuit=mode==='showdown'&&defaultFormat===DEVELOPMENT_FORMAT&&!process.argv.includes('--kanto');
-const dir=join(root,'saves');mkdirSync(dir,{recursive:true});const savePath=join(dir,circuit?'circuit-regma.json':`${defaultFormat===DEVELOPMENT_FORMAT?'champions-regma':mode}.json`);
+const dir=join(root,'saves');mkdirSync(dir,{recursive:true});const savePath=join(dir,circuit?'circuit-regma.json':`${getFormat(defaultFormat).champions?'champions-'+defaultFormat.slice(-5):mode}.json`);
 const load=()=>existsSync(savePath)?JSON.parse(readFileSync(savePath,'utf8')):null,save=s=>{writeFileSync(savePath+'.tmp',JSON.stringify(s));renameSync(savePath+'.tmp',savePath);};
 const debug=process.env.POKEMON_AI_DEBUG==='1';
 const ctrl=circuit?new (await import('./src/circuit/controller.mjs')).CircuitController({battle,battlePool,validate,load,save,debug,replayDir:join(dir,'circuit-replays'),startingTeam:()=>championsPreset('Balance')})
