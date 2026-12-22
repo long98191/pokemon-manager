@@ -19,6 +19,9 @@ const SETS={
  scizor:{species:'Scizor',ability:'Technician',item:'Lum Berry',moves:['Bullet Punch','Close Combat','Swords Dance','Protect'],nature:'Adamant',evs:ev({hp:32,atk:32,def:2})},
  kingambit:{species:'Kingambit',ability:'Defiant',item:'Lum Berry',moves:['Swords Dance','Kowtow Cleave','Sucker Punch','Protect'],nature:'Adamant',evs:ev({hp:32,atk:32,spd:2})},
  sinistcha:{species:'Sinistcha',ability:'Hospitality',item:'Leftovers',moves:['Trick Room','Rage Powder','Matcha Gotcha','Life Dew'],nature:'Bold',evs:ev({hp:32,def:16,spd:18})},
+ // The Disable tests' own Sinistcha leaves Trick Room home: since 6.5.11 the AI
+ // sets its own room, which would change how their scripted turns play out.
+ sinistchaAI:{species:'Sinistcha',ability:'Hospitality',item:'Leftovers',moves:['Protect','Rage Powder','Matcha Gotcha','Life Dew'],nature:'Bold',evs:ev({hp:32,def:16,spd:18})},
  farigiraf:{species:'Farigiraf',ability:'Armor Tail',item:'Sitrus Berry',moves:['Trick Room','Psychic','Helping Hand','Protect'],nature:'Bold',evs:ev({hp:32,def:23,spd:11})},
  milotic:{species:'Milotic',ability:'Competitive',item:'Mystic Water',moves:['Icy Wind','Scald','Protect','Recover'],nature:'Bold',evs:ev({hp:32,def:21,spd:1,spe:12})},
  aerodactyl:{species:'Aerodactyl',ability:'Unnerve',item:'White Herb',moves:['Tailwind','Rock Slide','Dual Wingbeat','Protect'],nature:'Jolly',evs:ev({hp:2,atk:32,spe:32})},
@@ -29,7 +32,7 @@ const SETS={
 };
 // Six Pokemon a team: the four named (brought, in order) and two that stay home.
 const team=(...names)=>teamText([...names,'milotic','aerodactyl'].map(n=>structuredClone(SETS[n])));
-const AI=team('whimsicott','kingambitAI','incineroar','garchomp'),DISABLER=team('sableye','sinistcha','incineroar','garchomp'),JAILER=team('farigirafAI','kingambitAI','incineroar','garchomp');
+const AI=team('whimsicott','kingambitAI','incineroar','garchomp'),DISABLER=team('sableye','sinistchaAI','incineroar','garchomp'),JAILER=team('farigirafAI','kingambitAI','incineroar','garchomp');
 const profile=(r=20)=>({battling:{damageCalculation:r,battleKnowledge:r,prediction:r,teamSelection:r,tacticalCoordination:r},personality:{aggression:10,riskTolerance:10,predictionTendency:10,switchingTendency:10,setupPreference:10}});
 const profileWith=(bk,tc)=>({...profile(12),battling:{...profile(12).battling,battleKnowledge:bk,tacticalCoordination:tc}});
 
@@ -184,11 +187,15 @@ test('Imprison against a Trick Room setter, and the opposing Trick Room then fai
  const state=await capture({ai:JAILER,opponent,script:{},turn:1});
  for(const [bk,tc] of [[12,12],[20,20]]){
   const s=score(state,profileWith(bk,tc));
-  assert.ok(s.uses(s.chosen,'imprison'),`BK ${bk} TC ${tc}: chose ${s.chosen.label}`);
+  // Since 6.5.11 Farigiraf's own Trick Room has a price too (the opponent's
+  // room has none until 6.5.12): at BK/TC 12 it edges out Imprison, which
+  // stays the runner-up; at 20 Imprison wins.
+  if(bk>=20)assert.ok(s.uses(s.chosen,'imprison'),`BK ${bk} TC ${tc}: chose ${s.chosen.label}`);
+  else assert.ok([...s.rows].sort((a,b)=>b.score-a.score).slice(0,2).some(x=>s.uses(x,'imprison')),`BK ${bk} TC ${tc}: Imprison in the top two`);
   assert.ok(s.best('imprison').features.support>0);
  }
  let log=[];
- await doublesBattle({a:{id:'A',name:'AI',team:JAILER,battlerProfile:profileWith(12,12)},b:{id:'B',name:'Script',team:opponent,battlerProfile:profile()},seed:41,sheetMode:'open',manualId:'B',agents:{A:PRIMARY_DOUBLES_POLICY},tuningByPlayer:{A:'standard'},fixedPreview:{A:'1234'},timeoutMs:120000,benchmarkDecisionDiagnostics:false,
+ await doublesBattle({a:{id:'A',name:'AI',team:JAILER,battlerProfile:profileWith(20,20)},b:{id:'B',name:'Script',team:opponent,battlerProfile:profile()},seed:41,sheetMode:'open',manualId:'B',agents:{A:PRIMARY_DOUBLES_POLICY},tuningByPlayer:{A:'standard'},fixedPreview:{A:'1234'},timeoutMs:120000,benchmarkDecisionDiagnostics:false,
   onChoice:view=>view.phase==='preview'?'team 1234':view.turn>=2?'__forfeit__':view.forced?view.actions[0].id:pick(view,['trickroom','protect'])}).then(r=>{log=r.log;});
  assert.ok(log.some(l=>/^\|cant\|p2a: Sinistcha\|move: Imprison\|Trick Room/.test(l)),'Trick Room stopped by Imprison');
 });
@@ -203,7 +210,7 @@ test('no Imprison when the foes share no move with the user, at any rating',{tim
 });
 
 test('prediction drops the moves an Imprisoning user shares with a foe',{timeout:300000},async()=>{
- const state=await capture({ai:JAILER,aiProfile:profileWith(12,12),opponent:team('sinistcha','garchomp','kingambit','incineroar'),script:{1:['trickroom','protect']},turn:2});
+ const state=await capture({ai:JAILER,aiProfile:profileWith(20,20),opponent:team('sinistcha','garchomp','kingambit','incineroar'),script:{1:['trickroom','protect']},turn:2});
  assert.ok(state.view.activeOwn[0].volatiles.Imprison);
  const d=chooseDoubles({...state,r:()=>.5,policy:PRIMARY_DOUBLES_POLICY,profile:profileWith(12,12),diagnostics:true});
  assert.ok(!d.predictions[0].some(x=>x.move==='trickroom'),JSON.stringify(d.predictions[0].map(x=>x.move||x.kind)));

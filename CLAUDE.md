@@ -47,6 +47,13 @@
 - Option `statusMoves` (primary only, `src/ai/doubles-status-moves.mjs`): `STATUS_MOVES` maps each move to its status; `statusMoveLands` holds the immunities (keep it in step with the simulator); the primary drops plans that aim these moves at the partner. In the turn simulator a Pokémon put to sleep before it moves loses its action and a sleeping one acts with `wakeChance`. Baseline `attributes-fixed-damage` is the primary without it.
 - `STATUS_UTILITY` for sleep and Yawn was tuned on usage, not win rate: 160 games on pool teams carrying Sleep Powder, Hypnosis or Yawn, compared with open-sheet Reg M-A replays (real 41% / 26% / 28% of a carrier's moves). Re-check usage after changing them.
 
+## Trick Room setting (Alpha 6.5.11)
+
+- Option `roomSwing` (primary only, `src/ai/doubles-trick-room.mjs`): our own fresh room is priced by the speed-order swing (`roomPrice`, once a decision, stored as `c.room`), gated by Battle Knowledge (`ROOM_TIERS`) and Tactical Coordination (`roomForesight`). Long decided (22 Dec) that every rating knows not to reverse its own room: the primary drops Trick Room plans under its own room and plans with two Trick Rooms. Baseline `attributes-status-moves` is the primary without it.
+- `TRICK_ROOM_WEIGHTS` were set on usage, not win rate: 120 games on pool teams carrying Trick Room against open-sheet Reg M-A replays (real: 31% of sides with a setter set the room, 45.8% of lead setters on turn 1). Re-check usage after changing them.
+- The observation keeps who started each field condition and when in `view.fieldStarts` (`{turn, side}`); `field.conditions` stays a plain flag because other code tests it for truth. `roomState(view)` gives the room's owner and turns left (5 turns counting the one it is set in). The opponent's room is not priced yet: the anti-Trick Room plan (6.5.12) should reuse `pairSwing` for it. Long re-runs the circuit strength fit after that patch.
+- Recognition tests (`test/trick-room.test.mjs`) need the scripted side's leads to Protect when a test needs a healthy setter on turn 2. Teams that carry Trick Room in other recognition tests now set it, which changes their scripted turns: give the AI's own Pokémon a different move when the room is not what a test is about.
+
 ## Pokémon response model (Alpha 6.5.5.2)
 
 - The response model predicts what an opposing Pokémon does from name-free features (`src/ai/doubles-response-features.mjs`: move function, damage and KO estimates, speed order, history, HP). No species, move or player names are features, so it carries over to new regulations.
