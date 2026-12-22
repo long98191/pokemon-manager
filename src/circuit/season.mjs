@@ -44,7 +44,7 @@
 // - Regional winners and International top 4 get direct invites, on top of
 //   their region's CP spots unless directInvitesCountAgainstZone is set.
 import {rng, hash} from '../util.mjs';
-import {championshipPoints, countedPoints} from './config.mjs';
+import {championshipPoints, countedPoints, regulationAt, eventRegulation} from './config.mjs';
 import {eventFormat} from './formats.mjs';
 import {ladderQualifiers} from './ladder.mjs';
 import {createTournament, runTournament, tournamentPlacements} from './tournament.mjs';
@@ -105,7 +105,7 @@ export function seasonCalendar(config, year) {
   events.sort((a, b) => a.week - b.week || PRIORITY[a.kind] - PRIORITY[b.kind]
     || regionOrder.indexOf(a.region) - regionOrder.indexOf(b.region) || a.number - b.number);
   return events.map((e, index) => ({index, id: e.region ? `${year}-${e.region}-${e.kind}-${e.number}` : `${year}-${e.kind}`,
-    name: eventName(config, e), date: weekDate(year, e.week), ...e}));
+    name: eventName(config, e), date: weekDate(year, e.week), regulation: regulationAt(config, year, e.week), ...e}));
 }
 
 export function createSeason(world, config, {seed} = {}) {
@@ -156,7 +156,7 @@ export function openEvent(season, world, config, {ahead = false} = {}) {
       if (PREMIER.has(ev.kind) && residence.get(id) !== ev.region) season.travel[id] = (season.travel[id] || 0) + 1;
     }
     const open = {id: ev.id, index: ev.index, name: ev.name, kind: ev.kind, region: ev.region, week: ev.week, date: ev.date,
-      seed: hash(season.seed, 'event', ev.id), players, format: eventFormat(config, ev.kind, players.length)};
+      regulation: eventRegulation(ev), seed: hash(season.seed, 'event', ev.id), players, format: eventFormat(config, ev.kind, players.length)};
     season.open.push(open);
     season.next++;
     return open;

@@ -21,9 +21,15 @@
 // results (every match is seeded). The human's event is saved after each wave
 // and after each of their own matches; a wave cut short is played again
 // without the fully simulated matches that had finished.
-import {DEVELOPMENT_FORMAT} from '../teams/formats.mjs';
+//
+// Regulations change through a career (config.regulations). Every event has
+// its own (eventRegulation); state.formatId is the one the human builds teams
+// for. Advancing stops when the next event is the first of a new regulation:
+// state.formatId moves on and state.regulationChange tells the human, who may
+// change team before advancing again.
+import {DEVELOPMENT_FORMAT, getFormat} from '../teams/formats.mjs';
 import {initLibrary, libraryAction} from '../teams/library.mjs';
-import {DEFAULT_CIRCUIT} from './config.mjs';
+import {DEFAULT_CIRCUIT, eventRegulation, eventFormatId} from './config.mjs';
 import {HUMAN_ID, advanceWorld, displayName, flag, battlerProfile} from './world.mjs';
 import {PRIMARY_DOUBLES_POLICY} from '../ai/doubles-policies.mjs';
 import {createSeason, openEvent, closeEvent, register, humanEnters, seasonSummary} from './season.mjs';
@@ -37,10 +43,10 @@ import {eventRecord, liveEventRecord, writeEventRecord, readEventRecord, recordR
 import {usageStats, usageStages} from './usage.mjs';
 import {leaderboard, worldsField} from './season.mjs';
 import {replayFrames} from '../battle/doubles-scene.mjs';
-import {championsDex, ChampionsTeams} from '../teams/champions-engine.mjs';
+import {championsEngine} from '../teams/champions-engine.mjs';
 import {existsSync, readdirSync} from 'node:fs';
 import {newCircuitCareer, checkCareer, seasonSeed, addNews, isHumanMatch, waveMatches, matchLabel, labelFromId,
-  recordHumanMatch, humanFinish, ordinal, careerView, leaderboardView, standingsView, regionChoices,
+  recordHumanMatch, humanFinish, ordinal, scheduleRegulations, careerView, leaderboardView, standingsView, regionChoices,
   qualificationView, seasonRecord, payoutBands} from './career.mjs';
 import {BATTLING_ATTRIBUTES, PERSONALITY_ATTRIBUTES} from '../ai/battler-profile.mjs';
 import {join} from 'node:path';
@@ -56,7 +62,7 @@ export class CircuitController {
     Object.assign(this, {battle, battlePool, validate, save, replayDir, config, loadTeams, ratings, startingTeam,
       formatId, concurrency, fidelity, saveEveryMs, debug});
     this.state = load();
-    if (this.state) { checkCareer(this.state, config); initLibrary(this.state); }
+    if (this.state) { checkCareer(this.state, config); initLibrary(this.state); scheduleRegulations(this.state, config); }
     this.busy = false;
     this.pending = null;
     this.progress = '';
@@ -151,7 +157,7 @@ export class CircuitController {
     const {seed, choices, ...visible} = g;
     // AI teams' titles are pool ids, so only the human's team keeps its name.
     if (visible.teams) visible.teams = visible.teams[HUMAN_ID] ? {[HUMAN_ID]: visible.teams[HUMAN_ID]} : {};
-    return {...this.describeGame(visible, ev, res), ...replayFrames(g.log, championsDex), sheets: this.openSheets(eventId, year, [g.p1, g.p2])};
+    return {...this.describeGame(visible, ev, res), ...replayFrames(g.log, this.dex(ev)), sheets: this.openSheets(eventId, year, [g.p1, g.p2])};
   }
 
   // ---- In-game reports (src/report/) ----
@@ -166,7 +172,7 @@ export class CircuitController {
     const ai = ctx.recipe.a.id === HUMAN_ID ? ctx.recipe.b.id : ctx.recipe.a.id;
     const policy = ctx.recipe.agents?.[ai] || PRIMARY_DOUBLES_POLICY;
     const relevant = ctx.decisions.filter(d => d.turn <= at && d.phase === 'move' && !d.forced).slice(-2);
-    const aiDecisions = relevant.map(d => { try { return scorePlans(d, policy); } catch (e) { return {turn: d.turn, playerId: d.playerId, chose: d.chose, error: String(e?.message || e), plans: []}; } });
+    const aiDecisions = relevant.map(d => { try { return scorePlans(d, policy, {formatId: ctx.recipe.formatId ?? undefined}); } catch (e) { return {turn: d.turn, playerId: d.playerId, chose: d.chose, error: String(e?.message || e), plans: []}; } });
     return buildReport({kind: 'live', category, note, commit, recipe: ctx.recipe, choices: ctx.choices, log: v.ended ? v.replay?.log || ctx.log : v.log || ctx.log, aiDecisions,
       context: {...ctx.context, turn: at, phase: v.ended ? 'ended' : v.phase, about: String(about || '').slice(0, 200)}});
   }
@@ -183,7 +189,7 @@ export class CircuitController {
     const {sheets, text} = this.gameTeams(ev.id, year);
     const side = id => { const p = this.state.world.players.find(x => x.id === id); return {id, name: p ? displayName(p) : id, team: text(id), battlerProfile: p ? battlerProfile(p) : null}; };
     const human = [g.p1, g.p2].includes(HUMAN_ID);
-    const recipe = {seed: g.seed, formatId: DEVELOPMENT_FORMAT, sheetMode: sheets, timeoutMs: 60000, a: side(g.p1), b: side(g.p2),
+    const recipe = {seed: g.seed, formatId: eventFormatId(ev), sheetMode: sheets, timeoutMs: 60000, a: side(g.p1), b: side(g.p2),
       agents: {[g.p1]: PRIMARY_DOUBLES_POLICY, [g.p2]: PRIMARY_DOUBLES_POLICY}, tuningByPlayer: {[g.p1]: 'standard', [g.p2]: 'standard'},
       manualId: human && g.choices ? HUMAN_ID : null};
     const d = this.describeGame({match: g.match, game: g.game, p1: g.p1, p2: g.p2}, ev, res);
@@ -194,13 +200,14 @@ export class CircuitController {
 
   // Team texts of an event's players and its sheet mode.
   gameTeams(eventId, year) {
-    const teams = this.poolTeams();
     if (this.state.active?.event === eventId) {
       const ev = this.state.season.open.find(e => e.id === eventId);
+      const teams = this.poolTeams(ev);
       const {team, humanTeam} = this.teamFields(ev);
       return {sheets: ev?.format?.sheets || 'open', text: id => { const i = team(id); return i === -1 ? humanTeam?.text ?? null : i != null ? teams?.[i]?.text ?? null : null; }};
     }
     const record = readEventRecord(this.seasonDir(year), eventId);
+    const teams = this.poolTeams(record);
     const rows = new Map(record ? recordRows(record).map(r => [r.id, r]) : []);
     const samePool = record?.pool == null || record.pool === teams?.length;
     return {sheets: record?.format?.sheets || 'open', text: id => { const r = rows.get(id); return r?.team === -1 ? record.humanTeam?.text ?? null : samePool && r?.team != null ? teams?.[r.team]?.text ?? null : null; }};
@@ -210,21 +217,24 @@ export class CircuitController {
   // nature and moves, as both players see them), or null at a closed-sheet
   // event or when the teams were not kept.
   openSheets(eventId, year, ids) {
-    const teams = this.poolTeams();
-    let setsOf;
+    let setsOf, at;
     if (this.state.active?.event === eventId) {
       const ev = this.state.season.open.find(e => e.id === eventId);
       if (ev?.format?.sheets !== 'open') return null;
+      at = ev;
+      const teams = this.poolTeams(ev);
       const {team, humanTeam} = this.teamFields(ev);
-      setsOf = id => { const i = team(id); return i === -1 ? this.teamSets(humanTeam?.text) : i != null ? teams?.[i]?.sets : null; };
+      setsOf = id => { const i = team(id); return i === -1 ? this.teamSets(humanTeam?.text, ev) : i != null ? teams?.[i]?.sets : null; };
     } else {
       const record = this.replayDir ? readEventRecord(this.seasonDir(year), eventId) : null;
       if (record?.format?.sheets !== 'open') return null;
+      at = record;
+      const teams = this.poolTeams(record);
       const rows = new Map(recordRows(record).map(r => [r.id, r]));
       const samePool = record.pool == null || record.pool === teams?.length;
-      setsOf = id => { const r = rows.get(id); return r?.team === -1 ? this.teamSets(record.humanTeam?.text) : samePool && r?.team != null ? teams?.[r.team]?.sets : null; };
+      setsOf = id => { const r = rows.get(id); return r?.team === -1 ? this.teamSets(record.humanTeam?.text, record) : samePool && r?.team != null ? teams?.[r.team]?.sets : null; };
     }
-    const dex = championsDex;
+    const dex = this.dex(at);
     const sheet = sets => sets?.length ? sets.map(x => ({species: dex.species.get(x.species)?.name || x.species, types: dex.species.get(x.species)?.types || [],
       item: x.item || '', ability: x.ability || '', nature: x.nature || '',
       moves: (x.moves || []).map(m => ({name: dex.moves.get(m)?.name || m, type: dex.moves.get(m)?.type || null}))})) : null;
@@ -274,7 +284,7 @@ export class CircuitController {
     const res = data.results[ev.index] ?? null;
     if (!res && !(open && this.state.active?.event === eventId)) throw Error(`${ev.name} has not finished`);
     const {index, id, name, kind, region, date, week, online} = ev;
-    return {year, ev: {index, id, name, kind, region, date, week, online: !!online}, res: res || {}};
+    return {year, ev: {index, id, name, kind, region, date, week, regulation: eventRegulation(ev), online: !!online}, res: res || {}};
   }
 
   // A player (or a retired one) as the pages show them.
@@ -308,7 +318,7 @@ export class CircuitController {
     const events = data.calendar.filter(ev => data.results[ev.index]).map(ev => {
       const res = data.results[ev.index];
       const r = mine.get(ev.id);
-      return {id: ev.id, name: ev.name, kind: ev.kind, region: ev.region, date: ev.date,
+      return {id: ev.id, name: ev.name, kind: ev.kind, region: ev.region, date: ev.date, regulation: eventRegulation(ev),
         result: res.cancelled ? {cancelled: true, field: res.field} : {field: res.field, winner: this.person(res.winner)},
         mine: r ? {place: r.place, field: r.field, record: r.record, cp: r.cp} : null};
     }).reverse();
@@ -344,8 +354,8 @@ export class CircuitController {
     const record = this.replayDir ? readEventRecord(this.seasonDir(year), ev.id) : null;
     if (!record) throw Error(`Final standings of ${ev.name} were not kept`);
     const rows = recordRows(record);
-    const teams = record.pool != null && record.pool === this.poolTeams()?.length ? this.poolTeams() : null;
-    const row = r => ({...r, ...this.person(r.id), species: r.team === -1 ? this.teamSpecies(record.humanTeam?.text)
+    const teams = record.pool != null && record.pool === this.poolTeams(record)?.length ? this.poolTeams(record) : null;
+    const row = r => ({...r, ...this.person(r.id), species: r.team === -1 ? this.teamSpecies(record.humanTeam?.text, record)
       : teams && r.team != null ? teams[r.team].sets.map(x => x.species) : null});
     const at = rows.findIndex(r => r.id === HUMAN_ID);
     return {event: ev, total: rows.length, offset, ladder: record.format?.format === 'ladder',
@@ -357,13 +367,13 @@ export class CircuitController {
   // count only Mega Evolutions.
   usage(eventId, {scope = 'all', megas = false} = {}) {
     const s = this.needState();
-    const opts = {scope, megas: !!megas, teamSets: text => this.teamSets(text)};
+    const optsFor = at => ({scope, megas: !!megas, teamSets: text => this.teamSets(text, at)});
     if (s.active?.event === eventId) {
       const ev = s.season.open.find(e => e.id === eventId);
-      const teams = this.poolTeams();
-      if (!ev || !teams) throw Error('Usage is not available for this event');
+      const teams = ev && this.poolTeams(ev);
+      if (!teams) throw Error('Usage is not available for this event');
       const record = liveEventRecord(s.active.tournament, ev, this.teamFields(ev));
-      return {...usageStats(record, teams, championsDex, opts), name: ev.name};
+      return {...usageStats(record, teams, this.dex(ev), optsFor(ev)), name: ev.name};
     }
     const {year, ev} = this.closedEvent(eventId);
     const key = `${eventId}|${scope}|${!!megas}`;
@@ -371,22 +381,29 @@ export class CircuitController {
     if (!cache.has(key)) {
       const record = this.replayDir ? readEventRecord(this.seasonDir(year), ev.id) : null;
       if (!record) throw Error(`Usage at ${ev.name} was not kept`);
-      cache.set(key, {...usageStats(record, this.poolTeams() || [], championsDex, opts), name: ev.name});
+      cache.set(key, {...usageStats(record, this.poolTeams(record) || [], this.dex(record), optsFor(record)), name: ev.name});
     }
     return cache.get(key);
   }
 
-  poolTeams() {
-    if (this.fidelity === 'quick' && !this.cache.teams) return null;
-    return (this.cache.teams ??= this.loadTeams());
+  // The next three take an event or event record (at) for its regulation.
+  // poolTeams: the regulation's AI team pool, or null when nothing is simulated.
+  poolTeams(at) { return this.fidelity === 'quick' ? null : this.regulationTeams(eventFormatId(at)); }
+
+  regulationTeams(formatId) {
+    const cache = (this.cache.teams ??= new Map());
+    if (!cache.has(formatId)) cache.set(formatId, this.loadTeams(formatId));
+    return cache.get(formatId);
   }
 
-  teamSets(text) {
+  dex(at) { return championsEngine(eventFormatId(at)).dex; }
+
+  teamSets(text, at) {
     if (!text) return [];
-    try { return ChampionsTeams.import(text) || []; } catch { return []; }
+    try { return championsEngine(eventFormatId(at)).Teams.import(text) || []; } catch { return []; }
   }
 
-  teamSpecies(text) { return this.teamSets(text).map(x => x.species); }
+  teamSpecies(text, at) { return this.teamSets(text, at).map(x => x.species); }
 
   // player id -> their events in a season (playerEvents), cached; the current
   // season's cache is rebuilt when an event closes.
@@ -422,9 +439,9 @@ export class CircuitController {
     if (!p) throw Error('Unknown player: ' + id);
     const retired = !!p.retired;
     const region = config.regions[p.residence];
-    const teams = this.poolTeams();
     const teamOf = e => {
-      if (e.team === -1) return {own: true, title: e.teamTitle || 'Own team', species: this.teamSpecies(e.teamText)};
+      if (e.team === -1) return {own: true, title: e.teamTitle || 'Own team', species: this.teamSpecies(e.teamText, e)};
+      const teams = e.team == null ? null : this.poolTeams(e);
       if (!teams || e.team == null || (e.pool != null && e.pool !== teams.length)) return null;
       return {title: teams[e.team].title, index: e.team, species: teams[e.team].sets.map(x => x.species)};
     };
@@ -434,7 +451,7 @@ export class CircuitController {
       const byEvent = new Map(data.calendar.map(e => [e.id, e]));
       const events = (this.seasonPlayers(year).get(id) || []).map(e => {
         const ev = byEvent.get(e.event);
-        return {event: e.event, name: ev?.name || e.event, kind: e.kind, date: ev?.date || null, place: e.place, field: e.field,
+        return {event: e.event, name: ev?.name || e.event, kind: e.kind, date: ev?.date || null, regulation: eventRegulation(e), place: e.place, field: e.field,
           record: {w: e.w, l: e.l, d: e.d}, team: teamOf(e)};
       }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
       const finishes = (data.finishes?.[id] || []).map(([index, place, cp]) => ({event: data.calendar[index].id, name: data.calendar[index].name,
@@ -478,8 +495,11 @@ export class CircuitController {
       favourites: {events: counted,
         teams: [...teamCount.values()].sort((a, b) => b.events - a.events || a.best - b.best).slice(0, 3),
         species: [...speciesCount].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 8)
-          .map(([name, n]) => ({name, events: n, types: championsDex.species.get(name)?.types || []}))}};
+          .map(([name, n]) => ({name, events: n, types: this.latestDex().species.get(name)?.types || []}))}};
   }
+
+  // Knows every Pokémon the career has met: later regulations only add.
+  latestDex() { return championsEngine(this.needState().formatId).dex; }
 
   needState() {
     if (!this.state) throw Error('Start a career first');
@@ -539,7 +559,7 @@ export class CircuitController {
     if (this.cache.engine?.year === year) return this.cache.engine.engine;
     const quick = this.fidelity === 'quick';
     const engine = circuitEngine({world: this.state.world, config: this.config, fidelity: this.fidelity,
-      teams: quick ? [] : (this.cache.teams ??= this.loadTeams()), ratings: this.ratings,
+      teams: quick ? [] : formatId => this.regulationTeams(formatId), ratings: this.ratings,
       battle: this.battlePool ? this.battlePool.battle : this.battle, followed: [HUMAN_ID],
       onGame: g => this.archive().add(g),
       ownTeam: (ev, id) => id === HUMAN_ID && this.state.active?.event === ev.id
@@ -566,6 +586,7 @@ export class CircuitController {
     const running = new Map();
     const play = ev => running.set(ev.id, Promise.resolve(engine.playEvent(ev)).then(t => ({ev, t})));
     let lastSave = Date.now(), closed = 0;
+    s.regulationChange = null;
     // Events left in flight by a run that stopped part-way start again.
     for (const ev of season.open) play(ev);
     try {
@@ -573,6 +594,13 @@ export class CircuitController {
         while (running.size < this.concurrency) {
           const next = season.calendar[season.next];
           if (!next) break;
+          // So does the first event of a new regulation, where the human is
+          // told and may change team.
+          if (eventFormatId(next) !== s.formatId) {
+            if (running.size) break;
+            this.changeRegulation(next);
+            return;
+          }
           const mine = humanEnters(season, world, config, HUMAN_ID, next);
           // The human's event waits for every earlier event to close.
           if (mine && running.size) break;
@@ -605,11 +633,19 @@ export class CircuitController {
     this.checkpoint();
   }
 
+  changeRegulation(ev) {
+    const s = this.state;
+    s.regulationChange = {from: getFormat(s.formatId).regulation, to: eventRegulation(ev), date: ev.date};
+    s.formatId = eventFormatId(ev);
+    addNews(s, `Regulation ${s.regulationChange.to} begins. Check your team before the next event.`);
+    this.checkpoint();
+  }
+
   // The human's registered team must be legal before their event opens.
   checkTeam(ev) {
     const text = this.state.human.team;
     if (!text) throw Error(`Register a team before ${ev.name}`);
-    try { this.validate(text, this.formatId); } catch (e) {
+    try { this.validate(text, eventFormatId(ev)); } catch (e) {
       throw Error(`Your registered team is not legal for ${ev.name}: ${e.message || e}`);
     }
   }
@@ -645,10 +681,11 @@ export class CircuitController {
   // How an event's records name teams: team(id) is a pool index (-1 for the
   // human's own team, kept as humanTeam), with the pool's size.
   teamFields(ev) {
-    const teams = this.poolTeams();
+    const teams = this.poolTeams(ev);
     const engine = teams ? this.engine() : null;
-    const index = teams && (this.cache.teamIndex?.teams === teams ? this.cache.teamIndex.map
-      : (this.cache.teamIndex = {teams, map: new Map(teams.map((x, i) => [x, i]))}).map);
+    const indexes = (this.cache.teamIndex ??= new Map());
+    if (teams && !indexes.has(teams)) indexes.set(teams, new Map(teams.map((x, i) => [x, i])));
+    const index = teams && indexes.get(teams);
     const mine = this.state.active?.event === ev.id ? this.state.active.team : null;
     const team = id => (id === HUMAN_ID && mine ? -1 : index ? index.get(engine.teamOf(ev, id)) ?? null : null);
     return {team, poolSize: teams?.length ?? null, humanTeam: mine && {title: mine.name, text: mine.text}};
@@ -754,7 +791,7 @@ export class CircuitController {
             result: {winner: r.winner === HUMAN_ID ? 'you' : r.winner === opp ? 'opponent' : null, turns: r.turns, score: {...score}, matchOver,
               text: `${r.winner === null ? 'Draw' : won ? 'You won' : `${displayName(them)} won`} game ${g} in ${r.turns} turns${m.bestOf > 1 ? ` · match ${score.me}–${score.opponent}` : ''}.`},
             replay: {event: ev.id, match: m.id, game: g - 1, log: r.log, p1: 'p1', p2: 'p2', perspective: ids.p1 === HUMAN_ID ? 'p1' : 'p2',
-              names, winner: r.winner === ids.p1 ? 'p1' : r.winner === ids.p2 ? 'p2' : null, turns: r.turns, ...replayFrames(r.log, championsDex)}}, resolve};
+              names, winner: r.winner === ids.p1 ? 'p1' : r.winner === ids.p2 ? 'p2' : null, turns: r.turns, ...replayFrames(r.log, this.dex(ev))}}, resolve};
           this.revision++;
         });
         this.pending = null;
@@ -803,6 +840,7 @@ export class CircuitController {
     const {retired, joined} = advanceWorld(s.world, config);
     s.season = createSeason(s.world, config, {seed: seasonSeed(s.seed, s.world.year)});
     this.cache.engine = null;
+    s.regulationChange = null;
     addNews(s, `The ${s.world.year} season begins: ${retired.length} players retired and ${joined.length} joined.`);
     this.checkpoint();
   }

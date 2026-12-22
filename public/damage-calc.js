@@ -227,7 +227,13 @@ function inner() {
 // The whole tab. The first call loads the lists and runs the first calculation.
 let started = false;
 export function renderDamageCalc() {
-  if (!started) { started = true; void start(); }
+  if (!started) {
+    started = true;
+    // Opens on the career's regulation.
+    const current = ctx?.regulation?.();
+    if (REGULATIONS.includes(current)) state.regulation = current;
+    void start();
+  }
   return `<div id="dc-root">${inner()}</div>`;
 }
 async function start() {

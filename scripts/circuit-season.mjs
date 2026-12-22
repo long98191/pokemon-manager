@@ -50,7 +50,7 @@ let pool = null, teams = null;
 if (opts.simulate !== 'quick') {
   const {loadCircuitTeams} = await import('../src/circuit/teams.mjs');
   const {createBattlePool} = await import('../src/battle/battle-pool.mjs');
-  teams = loadCircuitTeams();
+  teams = loadCircuitTeams;
   pool = createBattlePool({workers: opts.workers});
 }
 

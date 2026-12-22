@@ -11,6 +11,8 @@
 // Worlds spots each for North America and Europe (real: 80), and a cap on
 // events entered outside the home region.
 
+import {REGULATIONS, regulationFormat} from '../teams/formats.mjs';
+
 // CP by placement. A band pays only when the event has at least `kicker`
 // players. Bands run from the previous band's `to` + 1 down to `to`.
 const band = (to, points, kicker) => ({to, points, kicker});
@@ -71,6 +73,11 @@ export const DEFAULT_CIRCUIT = deepFreeze({
       events: {japanQualifier: {count: 1, field: 640, weeks: [38], online: true},
         japanChampionship: {count: 1, field: 128, weeks: [41], places: ['Tokyo']}}},
   },
+  // The regulation each week is played in. A career follows the real lengths
+  // from its first season's start (Long, 22 December): M-A 10 weeks, M-B 12,
+  // M-C 12, then M-D for good. from: the first week, in season firstYear.
+  regulations: {firstYear: 2027, changes: [
+    {from: 0, regulation: 'M-A'}, {from: 10, regulation: 'M-B'}, {from: 22, regulation: 'M-C'}, {from: 34, regulation: 'M-D'}]},
   // The World Championships, in August, after every event that earns CP.
   worlds: {week: 50},
   // How each kind of event is played. `swiss` overrides the general rule in
@@ -148,6 +155,21 @@ export const DEFAULT_CIRCUIT = deepFreeze({
   },
 });
 
+// The regulation ('M-A' to 'M-D') of a week of season `year`. Seasons before
+// firstYear play the first one and later seasons the last. A config without a
+// schedule plays M-A throughout.
+export function regulationAt(config, year, week) {
+  const plan = config.regulations;
+  if (!plan) return REGULATIONS[0];
+  if (year !== plan.firstYear) return plan.changes.at(year < plan.firstYear ? 0 : -1).regulation;
+  return plan.changes.findLast(c => c.from <= week).regulation;
+}
+
+// The regulation of a calendar event, event record or season archive entry.
+// Ones made before careers changed regulation have none: they were M-A.
+export const eventRegulation = ev => ev?.regulation ?? REGULATIONS[0];
+export const eventFormatId = ev => regulationFormat(eventRegulation(ev));
+
 // CP for a placement in an event of `field` players.
 export function championshipPoints(table, place, field) {
   if (!Number.isInteger(place) || place < 1) throw Error('Placement must be a positive integer: ' + place);
@@ -210,6 +232,15 @@ export function validateCircuit(c) {
   }
   if (!Number.isInteger(c.travelCap) || c.travelCap < 0) fail('travel cap must be a whole number');
   if (!(Number.isInteger(c.worlds?.week) && c.worlds.week >= 0 && c.worlds.week <= 51)) fail('Worlds needs a week (0-51)');
+  if (c.regulations) {
+    const {firstYear, changes} = c.regulations;
+    if (!Number.isInteger(firstYear)) fail('regulations need a first year');
+    if (!Array.isArray(changes) || changes[0]?.from !== 0) fail('regulations must start in week 0');
+    changes.forEach((x, i) => {
+      if (!REGULATIONS.includes(x.regulation)) fail(`unknown regulation ${x.regulation}`);
+      if (!Number.isInteger(x.from) || (i && x.from <= changes[i - 1].from)) fail('regulation changes must be whole weeks in order');
+    });
+  }
   const r = c.quickResolve?.teamSkillCorrelation ?? 0;
   if (!(r >= 0 && r <= 1)) fail('quick resolve team skill correlation must be in [0, 1]');
   const featured = c.simulation?.featuredShare ?? 0;

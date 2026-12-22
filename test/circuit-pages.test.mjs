@@ -74,7 +74,7 @@ test('event records keep every entrant\'s place, record, drop round and team', (
     assert.equal(back.bracket.matches.length, 7);
     const index = playerEvents(dir);
     assert.deepEqual(index.get('x1')[0], {event: ev.id, kind: 'regional', field: 300, place: rows.find(r => r.id === 'x1').place,
-      w: rec.get('x1').w, l: rec.get('x1').l, d: 0, team: -1, pool: 3, teamTitle: 'Mine', teamText: 'Pikachu'});
+      w: rec.get('x1').w, l: rec.get('x1').l, d: 0, team: -1, pool: 3, regulation: 'M-A', teamTitle: 'Mine', teamText: 'Pikachu'});
     // Usage over the three pool teams and the human's own.
     const pool = [[['Incineroar', 'Fake Out'], ['Rillaboom', 'Fake Out']], [['Incineroar', 'Knock Off']], [['Pelipper', 'Hurricane']]]
       .map(sets => ({sets: sets.map(([species, move]) => ({species, item: 'Sitrus Berry', ability: 'X', nature: 'Adamant', moves: [move]}))}));

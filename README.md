@@ -2,7 +2,7 @@
 
 An unofficial, single-player career game about competitive Pokémon doubles (VGC). You are one trainer among about 17,000 AI players in four regions. You pick which events to enter, bring a team, play your matches yourself or let the game play them, earn Championship Points and try to qualify for Worlds, season after season.
 
-Battles run on the real Pokémon Showdown engine (`@pkmn/sim`, Champions Regulation M-A doubles), so every move, item and ability follows the actual game mechanics. The AI players are rated 1 to 20 on battling attributes that change how they calculate damage, read the opponent and coordinate their two Pokémon. No Pokémon artwork or other proprietary assets are bundled.
+Battles run on the real Pokémon Showdown engine (`@pkmn/sim`, Champions doubles, Regulations M-A to M-D), so every move, item and ability follows the actual game mechanics. The AI players are rated 1 to 20 on battling attributes that change how they calculate damage, read the opponent and coordinate their two Pokémon. No Pokémon artwork or other proprietary assets are bundled.
 
 > This is a fan project in active development (alpha). It is not affiliated with Nintendo, Game Freak, The Pokémon Company or Pokémon Showdown.
 
@@ -50,14 +50,15 @@ Only the matches that matter are played as full battles: yours, the featured tab
 
 ## Current status
 
-The game is a playable alpha. It is balanced around Champions Regulation M-A doubles and is not tuned or verified as a finished release.
+The game is a playable alpha. It is balanced around Champions doubles, mostly on Regulation M-A, and is not tuned or verified as a finished release.
 
 **Working now**
 
 - **Competitive circuit career:** four regions, about 17,000 generated players with skill tiers, Locals (Swiss, top 8 cut), Regionals and Internationals (Day 1, Day 2, top cut), the Japan qualifier ladder and Japan Championships, Worlds, real CP tables, season rollover with retirements and newcomers.
 - **Battles:** the real Showdown engine with open team sheets, team preview (bring 6, pick 4), Mega Evolution, a battle scene with stat stages, field timers, HP, status and PP, each turn played out line by line after you lock in your moves (HP bars slide, status and stat changes pop in, commentary appears line by line; Skip and a fast speed are there), and a final-turn view when a game ends.
 - **AI players:** five battling attributes (Damage Calculation, Battle Knowledge, Prediction, Team Selection, Tactical Coordination) and five personality traits (Aggression, Risk Tolerance, Prediction Tendency, Switching Tendency, Setup Preference). Higher ratings measurably win more on benchmark ladders. The AI knows status moves such as Encore, Taunt, Disable, Imprison and Torment, sets its own Trick Room when its side is slower and stops the opponent's when the room would hurt it, and plays from what it can see (its own team, the open sheet and the battle so far), never the opponent's hidden choices.
-- **AI teams:** pools of real teams taken from open-sheet Showdown games, with guessed Stat Point spreads: 4,723 for Regulation M-A, 3,357 for M-B, 3,775 for M-C and 2,882 for M-D (the last three are not used in a career yet). Stronger players tend to bring stronger teams.
+- **Regulations:** the career's first season starts in Regulation M-A and moves to M-B, M-C and M-D with the real regulation lengths (10, 12 and 12 weeks); later seasons stay in M-D. The game stops at each change so you can update your team.
+- **AI teams:** pools of real teams taken from open-sheet Showdown games, with guessed Stat Point spreads: 4,723 for Regulation M-A, 3,357 for M-B, 3,775 for M-C and 2,882 for M-D. Stronger players tend to bring stronger teams.
 - **Pages:** calendar, live standings and bracket, CP payouts, event and Mega usage stats, player profiles, past tournaments and seasons, and replays of every fully simulated game.
 - **Damage Calc tab:** damage ranges between any two Pokémon, like the Showdown calculator (same engine, Champions rules): Stat Points, natures, items, Mega Evolution, boosts, status, HP, weather, terrain and screens, in any of the four regulations. Load sets from your teams, the AI team pool's common builds, or a pasted Showdown set.
 
@@ -70,7 +71,7 @@ The game is a playable alpha. It is balanced around Champions Regulation M-A dou
 - The circuit strength model and team ratings were fitted before the latest AI changes (Encore through Torment, Super Fang, sleep and status moves, and Trick Room) and are due to be re-fitted.
 - The AI still sees a few rare moves as doing no damage: one-hit KO moves (Fissure, Sheer Cold, Guillotine, Horn Drill), Endeavor, Fling, Beat Up, Counter, Mirror Coat and Metal Burst.
 - Memory use is high on many-core machines (about 0.5 GB per battle worker).
-- The circuit career plays Regulation M-A only. Regulations M-B, M-C and M-D can be played in the Kanto career (`--regulation`), without rated AI teams yet. There is no Team Building attribute for AI players.
+- There is no Team Building attribute for AI players, and no regulation after M-D.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
 
@@ -80,7 +81,7 @@ The original Kanto Circuit career (a smaller fictional circuit with 32 AI traine
 
 | Command | What it opens | Save file |
 | --- | --- | --- |
-| `npm start` | Competitive circuit career, Champions Reg M-A doubles | `saves/circuit-regma.json` |
+| `npm start` | Competitive circuit career, Champions doubles (Regulation M-A to M-D by date) | `saves/circuit-regma.json` |
 | `node server.mjs --kanto` | Kanto career with Champions Reg M-A doubles | `saves/champions-regma.json` |
 | `node server.mjs --regulation M-D` | Kanto career in a later regulation (`M-B`, `M-C` or `M-D`) | `saves/champions-regmd.json` (one per regulation) |
 | `npm run singles` | Kanto career with Gen 9 OU singles | `saves/showdown.json` |
