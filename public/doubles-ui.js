@@ -281,7 +281,7 @@ function slotPanel(v, i) {
 }
 
 const header = (v, label, forfeit = v.canForfeit) => `<section class="notice"><div class="row between"><strong>${E(v.match)}</strong><span class="row">${v.canReport ? reportButton({source: 'live', turn: v.phase === 'move' && v.turn > 1 ? v.turn - 1 : v.turn}) : ''}${btn('Forfeit match', 'forfeit', !forfeit, 'small')}</span></div>
-    <p>Champions Reg M-A · ${E(v.sheetMode || 'closed')} sheets · ${E(label)}</p>${v.choiceError ? `<p class="red">${E(v.choiceError)}</p>` : ''}</section>${report.open && report.target?.source === 'live' ? reportPanel() : ''}`;
+    <p>Champions Reg ${/regm([a-z])$/.test(v.formatId || '') ? 'M-' + v.formatId.at(-1).toUpperCase() : 'M-A'} · ${E(v.sheetMode || 'closed')} sheets · ${E(label)}</p>${v.choiceError ? `<p class="red">${E(v.choiceError)}</p>` : ''}</section>${report.open && report.target?.source === 'live' ? reportPanel() : ''}`;
 
 // ---- Reports ----
 

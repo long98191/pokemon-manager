@@ -1,5 +1,13 @@
 # Changelog
 
+### Regulations.1 (M-A to M-D side by side)
+- Long asked (22 Dec) for regulations that change through a career with the real lengths, M-A up to M-D. This is step 1 of 4: every regulation can be played, in the same process. Next: AI teams and ratings for M-B to M-D, the AI's and calculator's M-D gaps, then the rotation in the circuit calendar.
+- `championsEngine(formatId)` (`src/teams/champions-engine.mjs`) gives each regulation its simulator, dex and validator. A Showdown release drops old regulations, so M-A stays on `@pkmn/sim` 0.10.10 and M-B, M-C and M-D run on 0.11.3 (new dependencies `@pkmn/sim-champions-latest` and `@pkmn/mods-latest`), loaded the first time one is needed (about 1.2 s and 65 MB).
+- `doublesBattle` takes `formatId` (default M-A), and team validation, the team builder's catalogue, the AI (movesets, legal species in its priors, damage) and battle reports follow it. The AI's spread priors still come from the M-A archive; Pokémon it lacks use the role rules.
+- `node server.mjs --regulation M-D` plays the Kanto career in a later regulation, with its own save file. The circuit career stays in M-A for now.
+- M-A games are unchanged: 12 seeded primary-vs-primary games on pool teams gave the same logs before and after.
+- Test: `test/regulations.test.mjs` (legal Pokémon and items per regulation, validation, priors, a game in each, and an M-A and an M-D game running at once).
+
 ### Alpha.6.5.12.1 (Snowscape)
 - Checked whether the AI misreads snow (the battle log names it `Snowscape`, the AI's own weather events `Snow`). Scoring every plan of a snowy board with the weather read as `Snowscape` and as `Snow` gave the same damage, KO, accuracy and speed numbers: Blizzard's accuracy, Ice types' Defence and Slush Rush already read both. The one misread: the turn simulator took the Snowscape move under snow from the log for a new weather, so it counted as a productive support move instead of a wasted turn (16 of 110 plans on the test board, all with Snowscape).
 - Fix (policy option `weatherIds`, primary only): the simulator compares weathers with `sameWeather` (`src/ai/doubles-knowledge.mjs`). New baseline `attributes-opponent-room` is the 6.5.12 primary.
