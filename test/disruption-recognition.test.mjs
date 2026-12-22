@@ -33,6 +33,10 @@ const SETS={
 // Six Pokemon a team: the four named (brought, in order) and two that stay home.
 const team=(...names)=>teamText([...names,'milotic','aerodactyl'].map(n=>structuredClone(SETS[n])));
 const AI=team('whimsicott','kingambitAI','incineroar','garchomp'),DISABLER=team('sableye','sinistchaAI','incineroar','garchomp'),JAILER=team('farigirafAI','kingambitAI','incineroar','garchomp');
+// Since 6.5.12 stopping a room is worth something only when the room would
+// hurt us: the Imprison tests lead Farigiraf and Incineroar against a slower
+// setter (Hatterene and Kingambit).
+const JAILER_FAST=team('farigirafAI','incineroar','kingambitAI','garchomp'),SLOW_SETTER=team('hatterene','kingambit','sinistcha','incineroar');
 const profile=(r=20)=>({battling:{damageCalculation:r,battleKnowledge:r,prediction:r,teamSelection:r,tacticalCoordination:r},personality:{aggression:10,riskTolerance:10,predictionTendency:10,switchingTendency:10,setupPreference:10}});
 const profileWith=(bk,tc)=>({...profile(12),battling:{...profile(12).battling,battleKnowledge:bk,tacticalCoordination:tc}});
 
@@ -47,6 +51,11 @@ async function capture({opponent,script,turn,ai=AI,aiProfile=profile()}){
  assert.ok(state,'captured the decision on turn '+turn);
  return state;
 }
+// The same plan with Protect in place of slot 0's move: since 6.5.12 an
+// opposing Trick Room adds support to every plan, so a move's own support is
+// measured against this control.
+const control=(s,row)=>s.rows.find(x=>x.parts[0]?.kind==='move'&&x.parts[0].move==='protect'&&x.parts[1]?.kind===row.parts[1]?.kind&&x.parts[1]?.move===row.parts[1]?.move&&x.parts[1]?.targetLoc===row.parts[1]?.targetLoc&&x.parts[1]?.teamSlot===row.parts[1]?.teamSlot);
+const own=(s,row)=>row.features.support-control(s,row).features.support;
 // Every legal plan scored, best first, with what each plan does.
 function score(state,battlerProfile){
  const d=chooseDoubles({...state,r:()=>.5,policy:PRIMARY_DOUBLES_POLICY,profile:battlerProfile,diagnostics:true,benchmarkExhaustive:true});
@@ -73,13 +82,15 @@ test('Encore a Pokemon that just used Swords Dance, but not a Dark type',{timeou
 });
 
 test('Taunt the Trick Room setter, and the Taunt really stops Trick Room',{timeout:300000},async()=>{
- const opponent=team('sinistcha','garchomp','kingambit','incineroar');
- const state=await capture({opponent,script:{},turn:1});
+ // Since 6.5.12 the setter is worth stopping only when the room would hurt
+ // us: Whimsicott leads with Garchomp against Sinistcha and Kingambit.
+ const opponent=team('sinistcha','kingambit','garchomp','incineroar'),ai=team('whimsicott','garchomp','incineroar','kingambitAI');
+ const state=await capture({ai,opponent,script:{},turn:1});
  const s=score(state,profile(20));
  assert.ok(s.uses(s.chosen,'taunt',1),`chose ${s.chosen.label}`);
  // The real battle: Sinistcha's Trick Room fails after a Prankster Taunt.
  let log=[];
- await doublesBattle({a:{id:'A',name:'AI',team:AI,battlerProfile:profile()},b:{id:'B',name:'Script',team:opponent,battlerProfile:profile()},seed:41,sheetMode:'open',manualId:'B',agents:{A:PRIMARY_DOUBLES_POLICY},tuningByPlayer:{A:'standard'},fixedPreview:{A:'1234'},timeoutMs:120000,benchmarkDecisionDiagnostics:false,
+ await doublesBattle({a:{id:'A',name:'AI',team:ai,battlerProfile:profile()},b:{id:'B',name:'Script',team:opponent,battlerProfile:profile()},seed:41,sheetMode:'open',manualId:'B',agents:{A:PRIMARY_DOUBLES_POLICY},tuningByPlayer:{A:'standard'},fixedPreview:{A:'1234'},timeoutMs:120000,benchmarkDecisionDiagnostics:false,
   onChoice:view=>view.phase==='preview'?'team 1234':view.turn>=2?'__forfeit__':pick(view,['trickroom','protect']),onUpdate:()=>{}}).then(r=>{log=r.log;});
  assert.ok(log.some(l=>/^\|cant\|p2a: Sinistcha\|move: Taunt\|Trick Room/.test(l)),'Trick Room stopped by Taunt');
 });
@@ -100,8 +111,8 @@ test('priority blockers: no Prankster Taunt into an Armor Tail side once Battle 
  const state=await capture({opponent,script:{},turn:1});
  const known=score(state,profileWith(12,12)),unaware=score(state,profileWith(8,12));
  for(const target of [1,2]){
-  assert.equal(known.best('taunt',target).features.support,0,'BK 12 knows Armor Tail stops it');
-  assert.ok(unaware.best('taunt',target).features.support>0,'BK 8 expects it to work');
+  assert.ok(Math.abs(own(known,known.best('taunt',target)))<.02,'BK 12 knows Armor Tail stops it');
+  assert.ok(own(unaware,unaware.best('taunt',target))>.05,'BK 8 expects it to work');
  }
  assert.ok(!known.uses(known.chosen,'taunt'),`BK 12 chose ${known.chosen.label}`);
 });
@@ -149,7 +160,7 @@ test('BK 9+ sees Armor Tail stop a Prankster Disable',{timeout:300000},async()=>
  const disable=s=>s.rows.find(x=>s.uses(x,'disable',1)&&s.uses(x,'matchagotcha'));
  // BK 12 counts the Disable only in the few scenarios where Farigiraf leaves
  // the field before it (a switch), BK 8 in every one.
- const known=disable(score(state,profileWith(12,12))).features.support,unaware=disable(score(state,profileWith(8,12))).features.support;
+ const at=s=>own(s,disable(s)),known=at(score(state,profileWith(12,12))),unaware=at(score(state,profileWith(8,12)));
  assert.ok(unaware>0);assert.ok(known<.1*unaware,`BK 12 ${known}, BK 8 ${unaware}`);
 });
 
@@ -182,22 +193,30 @@ test('without Disable, Cursed Body, Imprison or Torment in the game, the primary
 });
 
 // Alpha.6.5.9.2: Imprison.
-test('Imprison against a Trick Room setter, and the opposing Trick Room then fails',{timeout:300000},async()=>{
- const opponent=team('sinistcha','garchomp','kingambit','incineroar');
- const state=await capture({ai:JAILER,opponent,script:{},turn:1});
+test('Imprison a Trick Room setter whose room would hurt us, and the setter then cannot choose Trick Room',{timeout:300000},async()=>{
+ const state=await capture({ai:JAILER_FAST,opponent:SLOW_SETTER,script:{},turn:1});
  for(const [bk,tc] of [[12,12],[20,20]]){
   const s=score(state,profileWith(bk,tc));
-  // Since 6.5.11 Farigiraf's own Trick Room has a price too (the opponent's
-  // room has none until 6.5.12): at BK/TC 12 it edges out Imprison, which
-  // stays the runner-up; at 20 Imprison wins.
-  if(bk>=20)assert.ok(s.uses(s.chosen,'imprison'),`BK ${bk} TC ${tc}: chose ${s.chosen.label}`);
-  else assert.ok([...s.rows].sort((a,b)=>b.score-a.score).slice(0,2).some(x=>s.uses(x,'imprison')),`BK ${bk} TC ${tc}: Imprison in the top two`);
+  assert.ok(s.uses(s.chosen,'imprison'),`BK ${bk} TC ${tc}: chose ${s.chosen.label}`);
   assert.ok(s.best('imprison').features.support>0);
  }
- let log=[];
- await doublesBattle({a:{id:'A',name:'AI',team:JAILER,battlerProfile:profileWith(20,20)},b:{id:'B',name:'Script',team:opponent,battlerProfile:profile()},seed:41,sheetMode:'open',manualId:'B',agents:{A:PRIMARY_DOUBLES_POLICY},tuningByPlayer:{A:'standard'},fixedPreview:{A:'1234'},timeoutMs:120000,benchmarkDecisionDiagnostics:false,
-  onChoice:view=>view.phase==='preview'?'team 1234':view.turn>=2?'__forfeit__':view.forced?view.actions[0].id:pick(view,['trickroom','protect'])}).then(r=>{log=r.log;});
- assert.ok(log.some(l=>/^\|cant\|p2a: Sinistcha\|move: Imprison\|Trick Room/.test(l)),'Trick Room stopped by Imprison');
+ // Against Sinistcha and Garchomp the room would help Farigiraf and
+ // Kingambit: no value in stopping it, and the AI sets its own instead.
+ const helps=await capture({ai:JAILER,opponent:team('sinistcha','garchomp','kingambit','incineroar'),script:{},turn:1});
+ for(const [bk,tc] of [[12,12],[20,20]]){
+  const s=score(helps,profileWith(bk,tc));
+  assert.ok(!s.uses(s.chosen,'imprison'),`BK ${bk} TC ${tc}: chose ${s.chosen.label}`);
+  // Imprison stops the room, so it gains nothing from an opposing room that goes up.
+  assert.ok(!(s.best('imprison').features.support>.01),`BK ${bk} TC ${tc}: Imprison ${s.best('imprison').features.support}`);
+ }
+ // The real battle: the AI Imprisons on turn 1 (with a Fake Out on Hatterene,
+ // so both of them Protect), and on turn 2 the game no longer lets Hatterene
+ // choose Trick Room (an Imprisoned move is left out of the request).
+ let log=[],turn2=null;
+ await doublesBattle({a:{id:'A',name:'AI',team:JAILER_FAST,battlerProfile:profileWith(12,12)},b:{id:'B',name:'Script',team:SLOW_SETTER,battlerProfile:profile()},seed:41,sheetMode:'open',manualId:'B',agents:{A:PRIMARY_DOUBLES_POLICY},tuningByPlayer:{A:'standard'},fixedPreview:{A:'1234'},timeoutMs:120000,benchmarkDecisionDiagnostics:false,
+  onChoice:view=>{if(view.phase==='preview')return 'team 1234';if(view.turn>=2){turn2??=view.actions;return '__forfeit__';}return view.forced?view.actions[0].id:pick(view,['protect','protect']);}}).then(r=>{log=r.log;});
+ assert.ok(log.some(l=>/^\|move\|p1a: Farigiraf\|Imprison/.test(l)),'the AI Imprisoned on turn 1');
+ assert.ok(turn2?.length&&!turn2.some(x=>x.parts?.some(p=>p.kind==='move'&&p.move==='trickroom')),'Trick Room is no longer a choice');
 });
 
 test('no Imprison when the foes share no move with the user, at any rating',{timeout:300000},async()=>{
@@ -210,7 +229,7 @@ test('no Imprison when the foes share no move with the user, at any rating',{tim
 });
 
 test('prediction drops the moves an Imprisoning user shares with a foe',{timeout:300000},async()=>{
- const state=await capture({ai:JAILER,aiProfile:profileWith(20,20),opponent:team('sinistcha','garchomp','kingambit','incineroar'),script:{1:['trickroom','protect']},turn:2});
+ const state=await capture({ai:JAILER_FAST,aiProfile:profileWith(12,12),opponent:SLOW_SETTER,script:{1:['protect','protect']},turn:2});
  assert.ok(state.view.activeOwn[0].volatiles.Imprison);
  const d=chooseDoubles({...state,r:()=>.5,policy:PRIMARY_DOUBLES_POLICY,profile:profileWith(12,12),diagnostics:true});
  assert.ok(!d.predictions[0].some(x=>x.move==='trickroom'),JSON.stringify(d.predictions[0].map(x=>x.move||x.kind)));

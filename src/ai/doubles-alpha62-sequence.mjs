@@ -142,7 +142,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  // legacy baselines and DC 1-2 keep expected HP and the chance to be up.
  const histogram=damageCorrections&&!perceive.qualitative,ws=histogram?createHPWorkspace():null;
  const sync=a=>{const x=summarizeHP(a.dist);a.hp=x.hp;a.alive=x.alive;if(a.hp<1e-8||a.alive<1e-8){a.hp=0;a.alive=0;a.dist=[];}};
- const state=board.flatMap((side,s)=>side.map((p,i)=>actor(p,s,i,histogram))),initial=state.map(x=>x.hp),features={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},execution=[],queue=events.filter(Boolean).map(e=>({...e})),guards=[0,0];let room=trickRoom,roomSet=0,redirect=[null,null],weather=field.weather||null,megaDone=false;const conditions=sideConditions.map(x=>({...x})),bench=reserves.map(x=>[...x]);
+ const state=board.flatMap((side,s)=>side.map((p,i)=>actor(p,s,i,histogram))),initial=state.map(x=>x.hp),features={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},execution=[],queue=events.filter(Boolean).map(e=>({...e})),guards=[0,0];let room=trickRoom,roomSet=0,roomOdds=[trickRoom?1:0,0,0],redirect=[null,null],weather=field.weather||null,megaDone=false;const conditions=sideConditions.map(x=>({...x})),bench=reserves.map(x=>[...x]);
  const boardContext=()=>({...field,weather,sideConditions:conditions,conditions:{...field.conditions,'Trick Room':room}});
  // Alpha.6.5.8 (primary only): Encore, Taunt and priority blockers, as the
  // trainer's Battle Knowledge sees them (doubles-disruption.mjs).
@@ -351,7 +351,19 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   // price only when it sets a room; one that ends a room the opponent set
   // earlier this turn keeps the old flat value (the opponent's room is not
   // priced yet), and an opposing Trick Room after ours takes our room away.
+  // Alpha.6.5.12 (config.room.opposing): every room is priced. roomOdds holds
+  // the chances that the room that was up, a room we set this turn and one the
+  // opponent set this turn are up; each Trick Room ends a room that is up or
+  // sets one, and the plan gains the change in the rooms' expected value to us
+  // (room.old, room.price, room.opp), so an opposing room that goes up costs
+  // its swing and a plan that stops the setter keeps it.
   if(e.kind==='trickroom'){
+   if(config?.room?.opposing){
+    const v=[config.room.old||0,config.room.price||0,config.room.opp||0],worth=()=>roomOdds[0]*v[0]+roomOdds[1]*v[1]+roomOdds[2]*v[2],before=worth(),none=Math.max(0,1-roomOdds[0]-roomOdds[1]-roomOdds[2]);
+    roomOdds=[roomOdds[0]*(1-chance),roomOdds[1]*(1-chance)+(e.side===0?none*chance:0),roomOdds[2]*(1-chance)+(e.side===1?none*chance:0)];
+    const delta=worth()-before;features.support+=delta;
+    if(e.side===0){if(delta>0)features.productiveSupport+=chance;else features.ineffective+=chance;}
+    if(chance>=.5)room=!room;continue;}
    if(config?.room){
     if(e.side===0){const v=room?.06*config.speed:(e.utility||0);features.support+=v*chance;if(v>0)features.productiveSupport+=chance;else features.ineffective+=chance;if(!room)roomSet+=v*chance;}
     else if(room&&roomSet){features.support-=roomSet*chance;roomSet*=1-chance;}

@@ -91,7 +91,10 @@
 //              speed-order swing, as far as Battle Knowledge and Tactical
 //              Coordination see it, and no trainer reverses its own room
 //              (doubles-trick-room.mjs); without it the room is a flat
-//              0.06 x Battle Knowledge skill.
+//              0.06 x Battle Knowledge skill. roomSwing true (Alpha.6.5.12)
+//              also prices the opponent's room, so stopping the setter keeps
+//              its value, and a room that is up by its turns left; 'own' is
+//              the 6.5.11 set (our fresh room only).
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -117,6 +120,9 @@ const DEFINITIONS = [
   alpha62('attributes', 'primary',
     'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, plan-building tiers and first-instinct turns, one beam size for every rating.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true, statusMoves: true, roomSwing: true}),
+  alpha62('attributes-room-setting', 'baseline',
+    'Previous primary (Alpha 6.5.11): our own fresh Trick Room priced by the speed-order swing; the opponent\'s room costs nothing, so stopping it is worth only Taunt, Imprison and Disable\'s fixed status value, and ending a room that is up keeps a flat 0.06 x Battle Knowledge skill.',
+    {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true, statusMoves: true, roomSwing: 'own'}),
   alpha62('attributes-status-moves', 'baseline',
     'Previous primary (Alpha 6.5.10.1): sleep, poison and paralysis moves in the turn simulator; our own Trick Room worth a flat 0.06 x Battle Knowledge skill whether or not our side is slower, and using it while our room is up (which ends it) scored as the same bonus.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true, statusMoves: true}),

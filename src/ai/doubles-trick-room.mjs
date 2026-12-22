@@ -17,13 +17,23 @@
 //   the same price so Trick Room plans reach the beam on their merits;
 // - Battle Knowledge decides what the trainer prices (ROOM_TIERS), Tactical
 //   Coordination how much of the future it counts (roomForesight).
-// The opponent's room is not priced yet (the anti-Trick Room plan, 6.5.12).
+//
+// Alpha.6.5.12: the opponent's room. With roomSwing true (ROOM_SETS.current)
+// the price is the value of the room to our side, whoever sets it: an
+// opposing Trick Room that goes up costs the plan the same swing, times the
+// chance the setter acts, so every way of stopping the setter (Fake Out, a KO
+// before it moves, Taunt, Imprison, Disable, a forced switch) keeps that value
+// with no rule of its own, and stopping a room that would help us is worth
+// less than nothing. A room that is already up is worth its turns left
+// (roomValues), so reversing the opponent's room earns that and losing our own
+// costs it. Battle Knowledge 1-4 ignore the opposing room. roomSwing 'own' is
+// the Alpha.6.5.11 set (baseline attributes-room-setting).
 import {effectiveAbility,speedEstimate} from './doubles-knowledge.mjs';
 import {reserveCandidates} from './doubles-effectiveness.mjs';
 import {battleKnowledgeRating} from './battler-profile.mjs';
 import {isLive,monHP} from './doubles-alpha62-sequence.mjs';
 
-export const TRICK_ROOM_REVISION='trick-room-1';
+export const TRICK_ROOM_REVISION='trick-room-2';
 // The room lasts five turns counting the one it is set in; it moves last, so it
 // changes four turns of move order.
 export const ROOM_TURNS=4;
@@ -47,6 +57,12 @@ export function roomForesight(tc){return .5+.5*(rating(tc)-1)/19;}
 export function roomContext(profile,extra={}){
  return {revision:TRICK_ROOM_REVISION,knowledge:roomKnowledge(battleKnowledgeRating(profile?.battling)),foresight:roomForesight(profile?.battling?.tacticalCoordination),weights:TRICK_ROOM_WEIGHTS,...extra};
 }
+
+// Which rooms the primary prices (policy option roomSwing): 'own' our fresh
+// room only (Alpha.6.5.11, baseline attributes-room-setting), true also the
+// opponent's room and a room that is up (Alpha.6.5.12).
+export const ROOM_SETS=Object.freeze({own:Object.freeze({opposing:false}),current:Object.freeze({opposing:true})});
+export function roomSet(option){if(!option)return null;return ROOM_SETS[option===true?'current':option]||ROOM_SETS.current;}
 
 export const roomUp=view=>!!(view?.field?.conditions?.['Trick Room']||view?.field?.conditions?.TrickRoom);
 // Who set the room that is up ('own', 'opponent' or null when the log did not
@@ -90,7 +106,7 @@ const sign=(own,foe)=>own<foe?1:own>foe?-1:0;
 // what it was built from. Computed once a decision. threats(p) lists an
 // opposing Pokemon's moves as prediction sees them (sheet, revealed, or
 // learnset guesses when the sheet is withheld, as for a possible Illusion).
-export function roomPrice(ctx,{view,dex,est,sets=[],threats=null}){
+export function roomPrice(ctx,{view,dex,est,sets=[],threats=null},turns=ROOM_TURNS){
  const k=ctx.knowledge,w=ctx.weights,own=view.activeOwn.filter(isLive),foes=view.activeOpp.filter(isLive);
  if(!k.leads){
   // BK 1-4: base Speed of the brought team against the opponent's.
@@ -115,7 +131,7 @@ export function roomPrice(ctx,{view,dex,est,sets=[],threats=null}){
   const xy=hit(x,0,y),yx=hit(y,1,x),s=sign(spe(x,0),spe(y,1));
   // From BK 13: a pair where one side's best attack has more priority keeps its order.
   const fixed=k.modifiers&&xy.prio!==yx.prio;
-  const swing=pairSwing({xy,yx,outX:out(x,0),outY:out(y,1),hpX:monHP(x),hpY:monHP(y)},ROOM_TURNS,w.discount);
+  const swing=pairSwing({xy,yx,outX:out(x,0),outY:out(y,1),hpX:monHP(x),hpY:monHP(y)},turns,w.discount);
   const v=fixed?0:s*swing;lead+=v;
   pairs.push({own:x.species,foe:y.species,ownSpeed:spe(x,0),foeSpeed:spe(y,1),sign:s,swing,fixed,value:v});}
  let bench=0;
@@ -130,4 +146,22 @@ export function roomPrice(ctx,{view,dex,est,sets=[],threats=null}){
   let sum=0,n=0;for(const a of ownAll)for(const b of foeAll){if(!a.back&&!b.back)continue;sum+=b.share*sign(spe(a.p,0),spe(b.p,1));n+=b.share;}
   bench=n?w.bench*mag*4*sum/n:0;}
  return {price:w.weight*ctx.foresight*(lead+bench),flat:false,pairs,lead,bench};
+}
+// Alpha.6.5.12: what each room is worth to our side (side 0), in score units,
+// for the turn simulator's Trick Room events. price: a fresh room we set;
+// opp: a fresh room the opponent sets (0 below Battle Knowledge 5, which
+// ignore it; otherwise the same swing, as the room is the same); old: the room
+// that is up, over the turns it still changes (its turns left after this one).
+// Below Battle Knowledge 5 ending the opponent's room keeps the old flat value
+// (flat, 0.06 x Battle Knowledge skill). stop: what stopping one opposing
+// Trick Room this turn is worth (negative when the room would help us).
+export function roomValues(ctx,args,{flat=0}={}){
+ const up=roomUp(args.view),k=ctx.knowledge,fresh=roomPrice(ctx,args);
+ const out={...fresh,up,opp:k.leads?fresh.price:0,old:0,priced:!!k.leads};
+ if(up){
+  const st=roomState(args.view),turns=Number.isFinite(st?.left)?Math.max(0,st.left-1):2;
+  out.owner=st?.owner??null;out.turnsLeft=turns;
+  out.old=k.leads?(turns>0?roomPrice(ctx,args,turns).price:0):st?.owner==='own'?0:-flat;}
+ out.stop=up?out.old:-out.opp;
+ return out;
 }
