@@ -21,10 +21,10 @@ const clean = x => String(x || '').replace(/^(move|ability|item): /, '');
 const sideOf = x => String(x || '').slice(0, 2);
 
 export const WEATHER_NAMES = Object.freeze({RainDance: 'Rain', SunnyDay: 'Sun', Sandstorm: 'Sandstorm', Snow: 'Snow',
-  Hail: 'Hail', DesolateLand: 'Harsh sunlight', PrimordialSea: 'Heavy rain', DeltaStream: 'Strong winds'});
+  Snowscape: 'Snow', Hail: 'Hail', DesolateLand: 'Harsh sunlight', PrimordialSea: 'Heavy rain', DeltaStream: 'Strong winds'});
 // Primal weathers last while their user stays in.
 const ENDLESS_WEATHER = new Set(['DesolateLand', 'PrimordialSea', 'DeltaStream']);
-const WEATHER_ROCKS = {RainDance: 'Damp Rock', SunnyDay: 'Heat Rock', Sandstorm: 'Smooth Rock', Snow: 'Icy Rock', Hail: 'Icy Rock'};
+const WEATHER_ROCKS = {RainDance: 'Damp Rock', SunnyDay: 'Heat Rock', Sandstorm: 'Smooth Rock', Snow: 'Icy Rock', Snowscape: 'Icy Rock', Hail: 'Icy Rock'};
 // Base durations of timed field and side conditions; anything else (hazards)
 // stays until removed.
 const FIELD_TURNS = {'Trick Room': 5, Gravity: 5, 'Magic Room': 5, 'Wonder Room': 5, 'Mud Sport': 5, 'Water Sport': 5, 'Fairy Lock': 2};

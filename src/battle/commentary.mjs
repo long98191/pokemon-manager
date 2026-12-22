@@ -3,7 +3,7 @@ const actor=v=>String(v||'').replace(/^p[1-4][a-z]?:\s*/,'')||'Pokémon';
 const effect=v=>String(v||'').replace(/^(?:move|ability|item): /,'');
 const statNames={atk:'Attack',def:'Defense',spa:'Special Attack',spd:'Special Defense',spe:'Speed',accuracy:'accuracy',evasion:'evasion'};
 const statusNames={brn:'burned',par:'paralyzed',slp:'put to sleep',psn:'poisoned',tox:'badly poisoned',frz:'frozen'};
-const weatherNames={RainDance:'rain',SunnyDay:'harsh sunlight',Sandstorm:'a sandstorm',Snow:'snow',Hail:'hail',DesolateLand:'extremely harsh sunlight',PrimordialSea:'heavy rain',DeltaStream:'strong winds'};
+const weatherNames={RainDance:'rain',SunnyDay:'harsh sunlight',Sandstorm:'a sandstorm',Snow:'snow',Snowscape:'snow',Hail:'hail',DesolateLand:'extremely harsh sunlight',PrimordialSea:'heavy rain',DeltaStream:'strong winds'};
 const percent=v=>{const [raw,st]=String(v||'').split(' ');if(st==='fnt'||raw==='0')return 0;const [a,b]=raw.split('/').map(Number);return b>0?100*a/b:null;};
 export function formatCommentary(lines,{perspective=null,names={}}={}){
  const groups=[];let group={turn:0,title:'Team preview / opening',events:[]};groups.push(group);const active={},hp=new Map();
