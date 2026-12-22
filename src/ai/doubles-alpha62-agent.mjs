@@ -11,7 +11,7 @@ import {fittedResponseProbabilities} from './doubles-response-model.mjs';
 import {predictionLadder} from './doubles-prediction-ladder.mjs';
 import {planTier,instinctChance,ALL_PLANS} from './doubles-plan-tiers.mjs';
 import {STATUS_MOVES,STATUS_UTILITY,isStatusMove} from './doubles-status-moves.mjs';
-import {roomContext,roomPrice,roomUp,ownRoomUp,knowsTrickRoom} from './doubles-trick-room.mjs';
+import {roomContext,roomPrice,roomValues,roomSet,roomUp,ownRoomUp,knowsTrickRoom} from './doubles-trick-room.mjs';
 import {disruptionContext,statusValue,lockedMoveValue,futureFactor,priorityBlock,encoreable,disableable,disabledMove,isDisabled,disableTurns,disruptionMoves,disruptionRules,isImprisoning,isTormented,IMPRISON_TURNS} from './doubles-disruption.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
@@ -62,8 +62,9 @@ function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
  if(m.id==='helpinghand')return {...e,kind:'helpinghand'};
  if(m.id==='tailwind'&&(side===0?view.ownSideConditions:view.opponent.sideConditions)?.Tailwind)return {...e,kind:'support',utility:0,effect:0};
  if(m.id==='tailwind')return {...e,kind:'tailwind',utility:(side===0?view.ownSideConditions:view.opponent.sideConditions)?.Tailwind?0:.12*c.speed};
- // Alpha.6.5.11: our fresh room is worth its speed-order swing (c.room, set only when no room is up).
- if(m.id==='trickroom')return {...e,kind:'trickroom',utility:side===0&&c.room?c.room.price:.06*c.speed};
+ // Alpha.6.5.11: our fresh room is worth its speed-order swing (c.room).
+ // Alpha.6.5.12: under a room that is up, ending it is worth minus its turns left.
+ if(m.id==='trickroom')return {...e,kind:'trickroom',utility:side===0&&c.room?(c.room.up?-c.room.old:c.room.price):.06*c.speed};
  if(m.heal&&m.category==='Status')return {...e,kind:'heal',heal:m.heal[0]/m.heal[1]};
  if(m.category==='Status'){
   let utility=0;if(boosting.has(m.id)){const boost=Object.values(p.boosts||{}).reduce((n,v)=>n+Math.max(0,v),0);utility=c.t.setupValue*Math.max(0,1-boost/6);}
@@ -307,10 +308,17 @@ function forecastScenario(s,result,board,used=s.weight){
 export function disruptionSetup(ctx,{view,dex,est,c,last,sets}){
  ctx.last=last.map(side=>side.map(x=>id(x)));
  const mons=[view.activeOwn,view.activeOpp],cache=new Map();
+ // Alpha.6.5.12: with the opposing room priced (ctx.roomStop, what stopping
+ // one opposing Trick Room this turn is worth) the turn simulator charges an
+ // opposing Trick Room, so one stopped this turn keeps that value there:
+ // cancelling it is worth nothing more, and the quick score counts the stop
+ // value instead of the fixed one. Later turns keep the fixed value while the
+ // room would hurt us, and none when it would help us.
+ const roomPriced=Number.isFinite(ctx.roomStop),freeRoom=side=>side===1&&roomPriced&&!(ctx.roomStop>0);
  const scene=side=>({tailwindUp:!!(side===0?view.ownSideConditions:view.opponent.sideConditions)?.Tailwind,trickRoom:!!(view.field.conditions['Trick Room']||view.field.conditions.TrickRoom)});
  const info=(side,slot)=>{const k=side*2+slot;if(cache.has(k))return cache.get(k);
   const p=mons[side][slot];let x=null;
-  if(isLive(p)){const foes=mons[1-side].filter(isLive),names=side===0?(p.moves||[]):(p.sheet?.moves||p.revealedMoves||[]),attack=new Map(),status=[],sc=scene(side),moves=moveIds(names);
+  if(isLive(p)){const foes=mons[1-side].filter(isLive),names=side===0?(p.moves||[]):(p.sheet?.moves||p.revealedMoves||[]),attack=new Map(),status=[],sc={...scene(side),...(freeRoom(side)?{trickRoom:true}:{})},moves=moveIds(names);
    for(const name of names){const m=dex.moves.get(typeof name==='string'?name:name?.id||name?.move);if(!m?.exists)continue;
     if(m.category==='Status'){status.push(m.id);continue;}
     const vals=foes.map(q=>{try{const d=est.damage(p,q,m,side===1,false);return Math.min(monHP(q),d.damage||0)+.5*(d.ko||0);}catch{return 0;}});
@@ -325,7 +333,10 @@ export function disruptionSetup(ctx,{view,dex,est,c,last,sets}){
  ctx.lockValue=(side,slot,move,turns)=>ctx.foresight*ctx.weights.lock*ctx.lockGap(side,slot,move)*futureFactor(turns,ctx.weights);
  ctx.denialPerTurn=denialPerTurn;
  ctx.denialValue=(side,slot,turns)=>ctx.foresight*ctx.weights.denial*denialPerTurn(side,slot)*futureFactor(turns,ctx.weights);
- ctx.cancelValue=(move,sc)=>ctx.weights.cancel*statusValue(move,sc);
+ ctx.cancelValue=(move,sc)=>roomPriced&&id(move)==='trickroom'?0:ctx.weights.cancel*statusValue(move,sc);
+ const roomChance=slot=>(ctx.pred?.[slot]||[]).reduce((n,r)=>n+(id(r.move)==='trickroom'&&r.kind!=='switch'?r.weight||0:0),0);
+ ctx.denialNow=(side,slot)=>{const all=ctx.weights.cancel*denialPerTurn(side,slot);if(!roomPriced||side!==1||!ctx.pred?.[slot]?.length)return all;
+  const x=info(side,slot);if(!x?.status.includes('trickroom'))return all;const p=roomChance(slot);return all-ctx.weights.cancel*p*statusValue('trickroom',x.sc)+p*ctx.roomStop;};
  ctx.encoreable=m=>encoreable(dex,m);
  // Alpha.6.5.9.1 Disable: the Disabled move's value against the target's next
  // best option. A choice-locked Pokemon Disabled out of its locked move has
@@ -359,7 +370,7 @@ export function disruptionSetup(ctx,{view,dex,est,c,last,sets}){
  // This turn: the foes' shared status moves that go after the Imprison (by
  // priority), as the response model expects them, each worth `cancel`.
  ctx.imprisonNowValue=(slot,priority)=>{let n=0;for(const j of [0,1]){if(!ctx.pred?.[j]?.length)continue;
-  for(const r of ctx.pred[j]){const m=id(r.move);if(r.kind==='switch'||r.kind==='attack'||!ctx.sharedLoss(0,slot,j,m))continue;const mp=dex.moves.get(m)?.priority||0;if(mp<priority)n+=(r.weight||0)*ctx.weights.cancel*statusValue(m,info(1,j)?.sc);}}
+  for(const r of ctx.pred[j]){const m=id(r.move);if(r.kind==='switch'||r.kind==='attack'||!ctx.sharedLoss(0,slot,j,m))continue;const mp=dex.moves.get(m)?.priority||0;if(mp<priority)n+=(r.weight||0)*(roomPriced&&m==='trickroom'?ctx.roomStop:ctx.weights.cancel*statusValue(m,info(1,j)?.sc));}}
   return n;};
  const memo=new Map();
  ctx.encoredEvent=(side,slot,move,original)=>{const k=side+':'+slot+':'+move+':'+(original?.part?.targetLoc??'');
@@ -370,6 +381,19 @@ export function disruptionSetup(ctx,{view,dex,est,c,last,sets}){
    memo.set(k,ev);}
   const ev=memo.get(k);return ev?{...ev,priority:original?.priority??ev.priority,encored:true}:null;};
  return ctx;
+}
+// Alpha.6.5.12: per opposing slot, what stopping its Trick Room this turn is
+// worth: the response model's chance of the room times the room's stop value.
+export function roomStops(pred,stop){return [0,1].map(j=>(pred?.[j]||[]).reduce((n,r)=>n+(id(r.move)==='trickroom'&&r.kind!=='switch'?r.weight||0:0),0)*stop);}
+// A plan's Fake Outs that flinch an expected setter, each foe once, as the
+// trainer sees them (the priority blockers from Battle Knowledge 9).
+export function fakeOutStop(events,view,stops,blockers){
+ let add=0;const done=new Set();
+ for(const e of events){if(e?.move!=='fakeout'||!e.flinch||e.invalid)continue;const j=(e.part?.targetLoc||0)-1,q=view.activeOpp[j];
+  if(j<0||done.has(j)||!stops[j]||!isLive(q)||q.types?.includes('Ghost')||effectiveAbility(q)==='innerfocus'||effectiveItem(q)==='covertcloak')continue;
+  if(blockers&&priorityBlock({source:view.activeOwn[e.slot],target:q,targetAlly:isLive(view.activeOpp[1-j])?view.activeOpp[1-j]:null,priority:e.priority,field:view.field}))continue;
+  done.add(j);add+=stops[j];}
+ return add;
 }
 // Quick value of a plan's Encore and Taunt, replacing the flat Taunt bonus of
 // the individual score: the next turns' value plus, for a move that goes
@@ -384,7 +408,7 @@ export function disruptionQuick(ctx,events,get,parts,view){
   if(k.blockers&&priorityBlock({source:p,target:q,targetAlly:isLive(view.activeOpp[1-j])?view.activeOpp[1-j]:null,priority:e.priority,field:view.field}))return;
   if(k.reflect&&(effectiveAbility(q)==='magicbounce'||effectiveItem(q)==='mentalherb'||[q,view.activeOpp[1-j]].some(r=>isLive(r)&&effectiveAbility(r)==='aromaveil')))return;
   const first=k.sameTurn&&e.priority>0;
-  if(e.move==='taunt'){if(!canTaunt(q))return;add+=ctx.denialValue(1,j,2)+(first?ctx.weights.cancel*ctx.denialPerTurn(1,j):0);return;}
+  if(e.move==='taunt'){if(!canTaunt(q))return;add+=ctx.denialValue(1,j,2)+(first?ctx.denialNow(1,j):0);return;}
   if(e.move==='disable'){const last=ctx.last[1][j];if(!last||!ctx.disableable(last)||isDisabled(q))return;
    add+=ctx.disableValue(1,j,last,disableTurns(false))+(first?ctx.weights.disableNow*ctx.repeatChance(1,j,last)*ctx.moveValue(1,j,last):0);return;}
   const last=ctx.last[1][j];if(!last||!ctx.encoreable(last)||Object.keys(q.volatiles||{}).some(v=>id(v)==='encore'))return;
@@ -418,12 +442,16 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  est.setPhase?.('preliminary');
  const tier=responseModel==='ladder'?predictionLadder(profile?.battling?.prediction):null,last=observedLastMoves(view,sequenceMetrics),fitted=responseModel?{model:tier?tier.model:responseModel,...(tier?{share:tier.share,maxResponses:tier.maxResponses}:{}),lastActions:lastOpponentActions(view,observedLastMoves(view))}:null,prepared=executionRefined?observedChargePreparations(view,sequenceMetrics):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
  // Alpha.6.5.11: price a fresh room once a decision, before any plan is scored.
- if(roomSwing&&!view.forced&&!roomUp(view)&&view.activeOwn.some(knowsTrickRoom)){const ctx=roomContext(profile);c.room={...ctx,...roomPrice(ctx,{view,dex,est,sets,threats:p=>legalThreatMoves(dex,p,view.activeOwn,c).map(x=>x.move)})};}
- if(disrupting&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile,{moves:disrupting,rules:disruptionRules(disruption)}),{view,dex,est,c,last,sets});
+ // Alpha.6.5.12: also when only the opponent can use Trick Room, and under a room that is up.
+ const rooms=roomSet(roomSwing);
+ if(rooms&&!view.forced){const threats=p=>legalThreatMoves(dex,p,view.activeOwn,c).map(x=>x.move),ownRoom=view.activeOwn.some(knowsTrickRoom);
+  if(!rooms.opposing){if(!roomUp(view)&&ownRoom){const ctx=roomContext(profile);c.room={...ctx,...roomPrice(ctx,{view,dex,est,sets,threats})};}}
+  else if(ownRoom||view.activeOpp.some(q=>isLive(q)&&threats(q).some(m=>m.id==='trickroom'))){const ctx=roomContext(profile);c.room={...ctx,opposing:true,...roomValues(ctx,{view,dex,est,sets,threats},{flat:.06*c.speed})};}}
+ if(disrupting&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile,{moves:disrupting,rules:disruptionRules(disruption),roomStop:c.room?.priced?c.room.stop:null}),{view,dex,est,c,last,sets});
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
  if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&effectiveAbility(p)!==effectiveAbility(view.activeOwn[e.slot])&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&effectiveAbility(partner.megaMon)!==effectiveAbility(view.activeOwn[partner.slot])&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});
- let cheap=z.reduce((n,x)=>n+x.x.score+(x.e.kind==='support'&&x.e.effect!=null?(x.e.effect-1)*(x.x.utility||0):0)+(c.room&&x.e.kind==='trickroom'?c.room.price-(x.x.utility||0):0),0);
+ let cheap=z.reduce((n,x)=>n+x.x.score+(x.e.kind==='support'&&x.e.effect!=null?(x.e.effect-1)*(x.x.utility||0):0)+(c.room&&x.e.kind==='trickroom'?(c.room.up?-c.room.old:c.room.price)-(x.x.utility||0):0),0);
  for(const i of [0,1]){const x=z[i].x,y=z[1-i].x;if(plan.focusFire&&events[1-i].kind==='protect')cheap+=x.allyDamage*.7;if(plan.support&&events[i].kind==='helpinghand'&&y.targets.length)cheap+=.2*y.targets.reduce((n,t)=>n+t.damage,0);}
  if(plan.focusFire)for(const i of [0,1]){const d=z[0].x.targets.find(t=>t.i===i),e=z[1].x.targets.find(t=>t.i===i);if(d&&e){const h=monHP(view.activeOpp[i]);cheap-=Math.max(0,d.damage+e.damage-h);if(d.damage<h&&e.damage<h&&d.damage+e.damage>=h)cheap+=.3;}}
  return {a,events,cheap};});
@@ -437,6 +465,8 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
   timings.predictionMs+=mark()-t;t=mark();}
  // Alpha.6.5.8: Encore and Taunt get their quick value from the predicted responses.
  if(c.disruption&&pred){c.disruption.pred=pred;for(const row of rows)row.cheap+=disruptionQuick(c.disruption,row.events,get,row.a.parts,view);}
+ // Alpha.6.5.12: a Fake Out on a foe expected to use Trick Room is worth stopping the room.
+ if(c.room?.priced&&pred){const stops=roomStops(pred,c.room.stop);if(stops.some(Boolean)){const blockers=!!c.disruption?.knowledge?.blockers;for(const row of rows)row.cheap+=fakeOutStop(row.events,view,stops,blockers);}}
  // Alpha.6.5.6.2: on a first-instinct turn the trainer plays the plan with the best quick score without thinking the turn through.
  const chance=instinctTurns===true?instinctChance(profile?.battling?.tacticalCoordination):Number.isFinite(instinctTurns)?instinctTurns:0;
  const instinct=chance>0&&!view.forced&&!benchmarkExhaustive&&Number.isFinite(instinctRoll)&&instinctRoll<chance;
