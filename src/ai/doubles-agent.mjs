@@ -18,9 +18,12 @@ import {effectiveItem,effectiveAbility,inferredSpread,championsStats,megaForm,we
 import {chooseAlpha5} from './baselines/doubles-alpha5-agent.mjs';
 import {chooseAttributeDoubles} from './baselines/doubles-attributes-agent.mjs';
 import {doublesPolicy,acceptsBenchmarkEstimator} from './doubles-policies.mjs';
-import {championsDex as dex} from '../teams/champions-engine.mjs';
+import {championsDex} from '../teams/champions-engine.mjs';
 import {fixedDamageEstimator} from './doubles-fixed-damage.mjs';
 const gen=Generations.get(0);
+// The regulation of the decision being made. chooseDoubles sets it for its own
+// (synchronous) call, so battles of different regulations can share a thread.
+let dex=championsDex;
 const ID=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const alive=p=>p&&!p.fainted&&(p.hp??100)>0;
 const hp=p=>(p?.hp??100)/100;
@@ -81,8 +84,10 @@ export function historicalFairyAuraMode(){
  auraMode=results.length>=2&&results.every(x=>x===results[0])?results[0]:'unsupported';
  return auraMode;
 }
+const activeDex=()=>dex;
 // Offline audit uses the exact production estimator, not a duplicate formula.
 export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDamage=false,{pipeline=false,historicalAssaultVest=false,historicalFairyAura=false,perception=null}={}){
+ const dex=activeDex(); // kept: callers may use the estimator after the decision
  const dynamic=enhanced>=2,corrected=enhanced===3,modern=corrected&&!legacyDamage,failures=[];
  // Damage Calculation ladder (doubles-dc-ladder.mjs): a lower-DC trainer
  // leaves out modifiers they do not recognise. null recognises everything.
@@ -183,7 +188,11 @@ function ladderEstimator({ladder,view,sets,priorModel,buildPosterior}){
  const est=posteriorEstimator({view,sets,priorModel,buildPosterior,ladder});
  return perceiveEstimator(ladder.crit?critEstimator(est,{modifiers:ladder.modifiers,view}):est,ladder.width);
 }
-export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,benchmarkLegacyDamage=false,priorModel,evidenceCache,buildPosterior,benchmarkEstimatorFactory,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,benchmarkOpponentAction=null,readAction=null,instinctRoll=null,previewBlunderR=null}){
+export function chooseDoubles({dex:regulationDex=championsDex,...options}){
+ const previous=dex;dex=regulationDex;
+ try{return decide(options);}finally{dex=previous;}
+}
+function decide({view,actions,sets,r,policy='tactical',profile,diagnostics=false,tuning,history,benchmarkExhaustive=false,benchmarkCaptureDamage=false,benchmarkLegacyDamage=false,priorModel,evidenceCache,buildPosterior,benchmarkEstimatorFactory,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,benchmarkOpponentAction=null,readAction=null,instinctRoll=null,previewBlunderR=null}){
  if(!actions.length)throw Error('No joint actions');
  // Policy behaviour comes from the registry in doubles-policies.mjs, never from inline name lists.
  const spec=doublesPolicy(policy);
@@ -209,7 +218,7 @@ export function chooseDoubles({view,actions,sets,r,policy='tactical',profile,dia
   // Alpha.6.5.10: Super Fang and the like halve the target's current HP (the
   // calculator returns 0 for them). DC 1-2 trainers keep their attack-quality score.
   if(o.fixedDamage&&corrected&&view.phase!=='preview'&&ladder?.estimate!=='qualitative')est=fixedDamageEstimator(est,dex);
-  return chooseAlpha62({view,actions,sets,r,profile,dex,est,individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:corrected,legacySpeed:!!o.legacySpeed,speedV42:!!o.speedV42,speedV43:!!o.speedV43,calibration:o.calibration||'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit,benchmarkOutcomeForecast,ladder,opponentAction:o.predictionOracle?benchmarkOpponentAction:o.predictionReads?readAction:null,oracleBlend:o.oracleBlend??1,predictionCoverage:!!o.predictionCoverage,responseModel:o.responseModel||null,counterplay:o.counterplay??null,fixedBeam:o.fixedBeam??null,planTiers:!!o.planTiers,instinctTurns:o.instinctTurns??null,instinctRoll,disruption:o.disruption||false,statusMoves:!!o.statusMoves,roomSwing:o.roomSwing||false});
+  return chooseAlpha62({view,actions,sets,r,profile,dex,est,individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:corrected,legacySpeed:!!o.legacySpeed,speedV42:!!o.speedV42,speedV43:!!o.speedV43,calibration:o.calibration||'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit,benchmarkOutcomeForecast,ladder,opponentAction:o.predictionOracle?benchmarkOpponentAction:o.predictionReads?readAction:null,oracleBlend:o.oracleBlend??1,predictionCoverage:!!o.predictionCoverage,responseModel:o.responseModel||null,counterplay:o.counterplay??null,fixedBeam:o.fixedBeam??null,planTiers:!!o.planTiers,instinctTurns:o.instinctTurns??null,instinctRoll,disruption:o.disruption||false,statusMoves:!!o.statusMoves,weatherIds:!!o.weatherIds,roomSwing:o.roomSwing||false});
  }
  if(spec.agent==='alpha6')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
  if(spec.agent==='alpha5')return chooseAlpha5({view,actions,sets,r,profile,dex,est:estimator(view,sets,true),individual,diagnostics,tuning,history});

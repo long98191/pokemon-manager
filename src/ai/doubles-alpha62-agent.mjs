@@ -7,6 +7,7 @@ import {effectiveItem,effectiveAbility,megaForm,speedEstimate,opponentSequenceSt
 import {alpha5Config,neutralSkill,alpha5Weights,resolveAlpha6Tuning} from './doubles-tuning.mjs';
 import {clamp01,isLive,monHP,moveID,protection,spreadMove,attackStatChanges,simulateSequence,createSequenceMetrics} from './doubles-alpha62-sequence.mjs';
 import {responseOptions} from './doubles-response-features.mjs';
+import {dexFormat} from '../teams/dex-format.mjs';
 import {fittedResponseProbabilities} from './doubles-response-model.mjs';
 import {predictionLadder} from './doubles-prediction-ladder.mjs';
 import {planTier,instinctChance,ALL_PLANS} from './doubles-plan-tiers.mjs';
@@ -21,7 +22,7 @@ const species=(dex,p)=>dex.species.get(p.species);
 function learnset(dex,p){
  let cache=pools.get(dex);if(!cache)pools.set(dex,cache=new Map());
  const sp=species(dex,p),key=sp.id||id(p.species);if(cache.has(key))return cache.get(key);
- let moves=[];try{const pool=dex.species.getMovePool?.(key),fmt=dex.formats?.get?.('gen9championsvgc2026regma'),rules=fmt?dex.formats.getRuleTable?.(fmt):null;if(pool&&typeof pool[Symbol.iterator]==='function')moves=[...pool].map(x=>dex.moves.get(x)).filter(m=>m.exists&&!m.isNonstandard&&!rules?.isBanned?.('move:'+m.id)&&m.category!=='Status'&&m.basePower>0&&!['self','adjacentAlly','adjacentAllyOrSelf','randomNormal'].includes(m.target));}catch{}
+ let moves=[];try{const pool=dex.species.getMovePool?.(key),fmt=dex.formats?.get?.(dexFormat(dex)),rules=fmt?dex.formats.getRuleTable?.(fmt):null;if(pool&&typeof pool[Symbol.iterator]==='function')moves=[...pool].map(x=>dex.moves.get(x)).filter(m=>m.exists&&!m.isNonstandard&&!rules?.isBanned?.('move:'+m.id)&&m.category!=='Status'&&m.basePower>0&&!['self','adjacentAlly','adjacentAllyOrSelf','randomNormal'].includes(m.target));}catch{}
  cache.set(key,moves);return moves;
 }
 export function legalThreatMoves(dex,p,targets,c){
@@ -415,10 +416,10 @@ export function disruptionQuick(ctx,events,get,parts,view){
   add+=ctx.lockValue(1,j,last,2)+(first?ctx.weights.lock*ctx.lockGap(1,j,last):0);});
  return add;
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false,statusMoves=false,roomSwing=false}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false,statusMoves=false,weatherIds=false,roomSwing=false}){
  // The Damage Calculation ladder replaces the interim perception width and
  // tells the turn simulator what the trainer recognises.
- const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{}),...(statusMoves?{statusMoves:true}:{})},weights=alpha5Weights(c);
+ const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{}),...(statusMoves?{statusMoves:true}:{}),...(weatherIds?{weatherIds:true}:{})},weights=alpha5Weights(c);
  // Alpha.6.5.6.2: Tactical Coordination decides which pairings the trainer thinks of.
  const plan=planTiers?planTier(profile?.battling?.tacticalCoordination):ALL_PLANS;
  const v44=!legacySpeed&&!speedV42&&!speedV43,executionRefined=v44&&calibration!=='beam',beamRefined=v44&&calibration!=='execution',timings={},started=performance.now(),mark=()=>performance.now();let damageMs=0,damageInvocations=0;

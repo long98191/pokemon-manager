@@ -11,6 +11,7 @@
 // POKEMON_REPORT_TOKEN set, also files it as a GitHub issue (report-store.mjs);
 // the issue body holds the same JSON, so either copy can be replayed.
 import {chooseDoubles} from '../ai/doubles-agent.mjs';
+import {championsEngine} from '../teams/champions-engine.mjs';
 
 export const REPORT_SCHEMA = 'pokemon-manager-report-1';
 export const REPORT_CATEGORIES = Object.freeze({ai: 'AI behaviour', bug: 'Bug'});
@@ -40,9 +41,9 @@ export function decisionState(ctx) {
 // The plans one AI decision weighed, best first: label, score and the turn
 // simulator's features. Scored again with diagnostics (a full-simulation
 // turn, no first-instinct roll or read), so the live choice may differ.
-export function scorePlans(decision, policy, {limit = 12, exhaustive = false} = {}) {
+export function scorePlans(decision, policy, {limit = 12, exhaustive = false, formatId} = {}) {
   const {state, profile} = decision;
-  const d = chooseDoubles({...state, r: () => .5, policy, profile, diagnostics: true, benchmarkExhaustive: exhaustive});
+  const d = chooseDoubles({dex: championsEngine(formatId ?? undefined).dex, ...state, r: () => .5, policy, profile, diagnostics: true, benchmarkExhaustive: exhaustive});
   const labels = new Map(state.actions.map(a => [a.id, a.label]));
   const rows = (d.candidates || []).map(c => ({label: labels.get(c.actionId) ?? c.label ?? c.actionId, score: round(c.score), finalScore: round(c.finalScore), quickScore: round(c.cheap),
     simulated: !!c.features, features: c.features ? Object.fromEntries(Object.entries(c.features).map(([k, v]) => [k, round(v)])) : null}));

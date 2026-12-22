@@ -34,5 +34,5 @@ export async function replayReport(report, {turn = report.context?.turn ?? 1, pl
   };
   const tries = [compare(result.log), compare(viewLog)], best = tries.find(t => !t.diverged && t.n > 0) || tries[0];
   return {log: result.log, matches: !best.diverged, diverged: best.diverged, comparedLines: best.n, overrun,
-    decision: captured ? scorePlans(captured, policy || r.agents?.[ai] || PRIMARY_DOUBLES_POLICY, {limit, exhaustive}) : null, state: captured};
+    decision: captured ? scorePlans(captured, policy || r.agents?.[ai] || PRIMARY_DOUBLES_POLICY, {limit, exhaustive, formatId: r.formatId}) : null, state: captured};
 }

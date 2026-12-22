@@ -5,6 +5,12 @@ import {championsDex} from '../src/teams/champions-engine.mjs';
 
 const at = (lines, itemOf) => fieldTimers(lines, itemOf);
 
+test('snow is Snowscape in the battle log and still shows as Snow (in-game report, issue 50)', () => {
+  const log = ['|start', '|switch|p1a: Fros|Froslass, L50|100/100', '|-weather|Snowscape|[from] ability: Snow Warning|[of] p1a: Fros', '|turn|1'];
+  assert.deepEqual(at(log).weather, {id: 'Snowscape', name: 'Snow', left: 5, maxLeft: 8});
+  assert.deepEqual(at(log, () => 'Icy Rock').weather, {id: 'Snowscape', name: 'Snow', left: 8});
+});
+
 test('field timers count the turn a condition starts in and the turn being chosen', () => {
   const log = ['|start', '|switch|p1a: Hatt|Hatterene, L50|100/100', '|turn|1',
     '|move|p1a: Hatt|Trick Room|p1a: Hatt', '|-fieldstart|move: Trick Room|[of] p1a: Hatt',

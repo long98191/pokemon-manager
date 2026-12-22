@@ -56,6 +56,10 @@
 - The observation keeps who started each field condition and when in `view.fieldStarts` (`{turn, side}`); `field.conditions` stays a plain flag because other code tests it for truth. `roomState(view)` gives the room's owner and turns left (5 turns counting the one it is set in).
 - Recognition tests (`test/trick-room.test.mjs`) need the scripted side's leads to Protect when a test needs a healthy setter on turn 2. Teams that carry Trick Room in other recognition tests now set it, which changes their scripted turns: give the AI's own Pokémon a different move when the room is not what a test is about. Since 6.5.12 an opposing Trick Room adds support to every plan, so disruption tests measure a move's own support against the same plan with Protect (`own` in `test/disruption-recognition.test.mjs`), and stopping a setter is worth something only when its room would hurt the AI.
 
+## Weather names (Alpha 6.5.12.1)
+
+- The battle log and the observation name snow `Snowscape`; the AI's own weather events (`weatherForAbility`, the Snowscape move) call it `Snow`, and the damage calculator input maps both (`modernWeather` in `src/ai/doubles-agent.mjs`). Compare weathers with `sameWeather` (`src/ai/doubles-knowledge.mjs`), never with `===`; the primary's option `weatherIds` does this in the turn simulator (baseline `attributes-opponent-room` without it).
+
 ## Pokémon response model (Alpha 6.5.5.2)
 
 - The response model predicts what an opposing Pokémon does from name-free features (`src/ai/doubles-response-features.mjs`: move function, damage and KO estimates, speed order, history, HP). No species, move or player names are features, so it carries over to new regulations.

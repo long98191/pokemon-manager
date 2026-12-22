@@ -82,6 +82,8 @@
 //              Ruination take half the target's current HP in every damage
 //              estimate and in the turn simulator (doubles-fixed-damage.mjs);
 //              without it the calculator scores them as 0 damage.
+//              weatherIds (Alpha.6.5.12.1): the turn simulator reads the
+//              battle log's 'Snowscape' and its own 'Snow' as the same weather.
 //              statusMoves (Alpha.6.5.10.1): sleep, poison and paralysis
 //              moves carry their status in the turn simulator, with the game's
 //              immunities; a Pokémon put to sleep before it moves loses its
@@ -119,6 +121,9 @@ const READS = {buildPosterior: true, damageLadder: true, predictionCoverage: tru
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
     'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, plan-building tiers and first-instinct turns, one beam size for every rating.',
+    {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true, statusMoves: true, roomSwing: true, weatherIds: true}),
+  alpha62('attributes-opponent-room', 'baseline',
+    'Previous primary (Alpha 6.5.12): both sides\' Trick Rooms priced by the speed-order swing; Snowscape under snow from the battle log (\'Snowscape\') counted as starting snow, so it scored as a productive support move.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true, statusMoves: true, roomSwing: true}),
   alpha62('attributes-room-setting', 'baseline',
     'Previous primary (Alpha 6.5.11): our own fresh Trick Room priced by the speed-order swing; the opponent\'s room costs nothing, so stopping it is worth only Taunt, Imprison and Disable\'s fixed status value, and ending a room that is up keeps a flat 0.06 x Battle Knowledge skill.',

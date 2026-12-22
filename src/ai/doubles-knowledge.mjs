@@ -96,5 +96,9 @@ export function megaForm(dex,p,part,sets=[],side=0){
  const own=side===0&&findRegisteredForm(dex,p,sets),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets);
  return {...p,species:sp.name,types:sp.types,ability:kid(sp.abilities?.[0]),revealedAbility:kid(sp.abilities?.[0]),stats:championsStats(dex,sp.name,inf.sp,inf.nature),mega:true};
 }
+// Alpha.6.5.12.1: battle logs name snow 'Snowscape'; the AI's own weather
+// events call it 'Snow'. Both are the same weather.
+const weatherKey=w=>w==='Snowscape'?'Snow':w||null;
+export function sameWeather(a,b){return weatherKey(a)===weatherKey(b);}
 export function weatherForAbility(p){return ({drought:'SunnyDay',drizzle:'RainDance',sandstream:'Sandstorm',snowwarning:'Snow'})[effectiveAbility(p)]||null;}
 export function tieAdjustedUtility(mean,variance,risk,weight=.18){return mean-weight*(1-risk)*Math.sqrt(Math.max(0,variance));}

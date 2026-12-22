@@ -77,9 +77,11 @@
     "test:build-posterior": "node --test test/doubles-build-posterior.test.mjs test/doubles-build-posterior.integration.mjs"
   },
   "dependencies": {
+    "@pkmn/mods": "0.10.10",
+    "@pkmn/mods-latest": "npm:@pkmn/mods@0.11.3",
     "@pkmn/sim": "0.11.0",
-    "@smogon/calc": "0.12.0",
     "@pkmn/sim-champions": "npm:@pkmn/sim@0.10.10",
-    "@pkmn/mods": "0.10.10"
+    "@pkmn/sim-champions-latest": "npm:@pkmn/sim@0.11.3",
+    "@smogon/calc": "0.12.0"
   }
 }

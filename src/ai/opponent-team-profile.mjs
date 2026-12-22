@@ -1,7 +1,8 @@
 // Deterministic, public-only opponent set reconstruction.
+import {dexFormat} from '../teams/dex-format.mjs';
 import {knowledgeID as id} from './doubles-knowledge.mjs';
 export const OPPONENT_PROFILE_REVISION='public-profile-3';
-const FORMAT='gen9championsvgc2026regma',statKeys=['hp','atk','def','spa','spd','spe'];
+const statKeys=['hp','atk','def','spa','spd','spe'];
 const sort=(a,b)=>a.localeCompare(b);
 const cleanMoves=xs=>[...new Set((Array.isArray(xs)?xs:[]).map(id).filter(Boolean))].slice(0,4);
 // Whitelist only public data. Do not read actual stats, chosen slots, private
@@ -23,7 +24,7 @@ function poolFor(dex,sp){
  const key=sp.id||id(sp.name);if(c.has(key))return c.get(key);
  let result=[];
  try{
-  const pool=dex.species.getMovePool?.(key),format=dex.formats?.get?.(FORMAT),rules=format&&dex.formats?.getRuleTable?.(format);
+  const pool=dex.species.getMovePool?.(key),format=dex.formats?.get?.(dexFormat(dex)),rules=format&&dex.formats?.getRuleTable?.(format);
   if(pool&&typeof pool[Symbol.iterator]==='function')result=[...new Set([...pool].map(id))].map(x=>dex.moves.get(x)).filter(m=>m.exists!==false&&m.id&&!m.isNonstandard&&!rules?.isBanned?.('move:'+m.id));
  }catch{}
  c.set(key,result);return result;
