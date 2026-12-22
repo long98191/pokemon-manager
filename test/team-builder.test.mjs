@@ -1,10 +1,54 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculateStats,evTotal} from '../src/teams/stats.mjs';
-import {initLibrary,libraryAction} from '../src/teams/library.mjs';
-import {newCareer,startEvent} from '../src/career.mjs';
-import {Controller} from '../src/controller.mjs';
-test('Gen 9 stat calculation, nature, EVs, IVs and level',()=>{const base={hp:115,atk:131,def:131,spa:53,spd:53,spe:87},s={level:100,nature:'Impish',evs:{hp:252,def:252,spe:4},ivs:{atk:0}};assert.deepEqual(calculateStats(base,s),{hp:434,atk:267,def:397,spa:127,spd:142,spe:211});assert.equal(evTotal(s),508);assert.equal(calculateStats({...base,hp:1},s).hp,1);assert.equal(calculateStats(base,{level:50}).hp,190);});
-test('draft creation, duplication, rename and deletion preserve registered roster',()=>{const s=newCareer('Test',42);initLibrary(s);const original=s.trainers[0].team,x=libraryAction(s,'library-new',{name:'Experiment'},()=>{});libraryAction(s,'library-save',{id:x.id,text:'Incomplete'},()=>{throw Error('Drafts must not validate')});const y=libraryAction(s,'library-copy',{id:x.id,name:'Copy'},()=>{});assert.equal(y.text,'Incomplete');libraryAction(s,'library-rename',{id:y.id,name:'Renamed'},()=>{});assert.equal(y.name,'Renamed');assert.equal(s.trainers[0].team,original);assert.throws(()=>libraryAction(s,'library-delete',{id:'team-1'},()=>{}),/Register/);libraryAction(s,'library-delete',{id:y.id},()=>{});assert.equal(s.teamLibrary.entries.length,2);});
-test('registration validates atomically and tournament snapshots remain immutable',()=>{const s=newCareer('Test',42);initLibrary(s);const original=s.trainers[0].team,x=libraryAction(s,'library-new',{name:'Other'},()=>{});libraryAction(s,'library-save',{id:x.id,text:'Illegal'},()=>{});assert.throws(()=>libraryAction(s,'library-register',{id:x.id},()=>{throw Error('Illegal set')}),/Illegal/);assert.equal(s.teamLibrary.activeId,'team-1');libraryAction(s,'library-save',{id:x.id,text:original},()=>{});libraryAction(s,'library-register',{id:x.id},()=>{});assert.equal(s.teamLibrary.activeId,x.id);startEvent(s);libraryAction(s,'library-save',{id:x.id,text:'Changed draft'},()=>{});assert.equal(s.active.teams.p.team,original);assert.equal(s.trainers[0].team,original);assert.throws(()=>libraryAction(s,'library-register',{id:x.id},()=>{}),/locked/);});
-test('legacy save migration, library persistence and old editor synchronization',()=>{const s=newCareer('Test',42);let saved;const c=new Controller({mode:'demo',battle:()=>{},validate:()=>{},load:()=>s,save:x=>saved=JSON.parse(JSON.stringify(x))});assert.equal(c.view().state.teamLibrary.entries.length,1);c.action('library-new',{name:'Draft'});const id=c.state.teamLibrary.entries.at(-1).id;c.action('library-save',{id,text:'Not yet valid'});assert.equal(saved.teamLibrary.entries.at(-1).text,'Not yet valid');c.action('team',{text:s.trainers[0].team,style:'Balance'});assert.equal(saved.teamLibrary.entries[0].text,s.trainers[0].team);assert.ok(c.view().state.trainers.filter(t=>t.id!=='p').every(t=>!('team' in t)));});
+import {createTeamBuilder, setRoles, teamRoles} from '../src/teams/team-builder.mjs';
+import {loadTeamPool, battleSpecies, teamText} from '../src/teams/team-pool.mjs';
+import {showdownValidate} from '../src/teams/validator.mjs';
+import {championsDex} from '../src/teams/champions-engine.mjs';
+import {DEVELOPMENT_FORMAT} from '../src/teams/formats.mjs';
+
+const pool = loadTeamPool().teams, builder = createTeamBuilder();
+const field = builder.field(pool.slice(0, 8).map(t => t.sets));
+const incineroar = {species: 'Incineroar', item: 'Sitrus Berry', ability: 'Intimidate', moves: ['Fake Out', 'Flare Blitz', 'Parting Shot', 'Protect']};
+
+test('support roles come from moves and abilities', () => {
+  assert.deepEqual(setRoles(incineroar).sort(), ['disruption', 'fakeOut', 'intimidate']);
+  assert.deepEqual(setRoles({species: 'Charizard', item: 'Charizardite Y', ability: 'Blaze', moves: ['Heat Wave', 'Protect']}), ['weather'], 'Mega Charizard Y sets sun');
+  assert.deepEqual(setRoles({species: 'Garchomp', item: 'Choice Scarf', ability: 'Rough Skin', moves: ['Earthquake', 'Rock Slide']}), []);
+  assert.ok(teamRoles([incineroar, {species: 'Amoonguss', ability: 'Regenerator', item: 'Rocky Helmet', moves: ['Rage Powder', 'Spore']}]).has('redirection'));
+});
+
+test('every pool set has a library stand-in', () => {
+  for (const t of pool.slice(0, 400)) for (const s of t.sets) assert.ok(builder.value(s, pool[0].sets[0], '') >= 0);
+  assert.equal(builder.exactDuels(), 0);
+});
+
+test('the pool is ranked against the field, best first', () => {
+  const ranked = builder.rank(pool.slice(0, 200), field);
+  for (let i = 1; i < ranked.length; i++) assert.ok(ranked[i - 1].elo >= ranked[i].elo);
+  const s = builder.score(pool[0].sets, builder.field([pool[0].sets]));
+  assert.ok(Math.abs(s.matchup) < 1e-9, 'a team against itself is even');
+});
+
+const num = s => championsDex.species.get(s.species).num;
+const stone = s => !!championsDex.items.get(s.item).megaStone;
+test('edits are legal, gain at every swap and keep roles under a high penalty', () => {
+  let lostAtZero = 0;
+  for (const i of [933, 1116, 1643, 2048]) {
+    const sets = pool[i].sets, free = builder.edit(sets, field, {rolePenalty: 0}), kept = builder.edit(sets, field, {rolePenalty: 1000});
+    for (const e of [free, kept]) {
+      assert.equal(new Set(e.sets.map(num)).size, 6);
+      assert.equal(new Set(e.sets.map(s => s.item)).size, 6);
+      assert.ok(e.sets.filter(stone).length <= Math.max(2, sets.filter(stone).length));
+      assert.doesNotThrow(() => showdownValidate(teamText(e.sets), DEVELOPMENT_FORMAT));
+      assert.ok(e.steps.length <= 2 && e.steps.every(s => s.gain > 0));
+      assert.ok(e.after.elo >= e.before.elo);
+    }
+    assert.deepEqual(kept.after.lost, []);
+    lostAtZero += free.after.lost.length;
+  }
+  assert.ok(lostAtZero > 0, 'without a penalty some edits drop support');
+});
+
+test('a regulation without a library is refused', () => {
+  assert.throws(() => createTeamBuilder({library: null}), /No duel library/);
+});
