@@ -57,7 +57,7 @@ The game is a playable alpha. It is balanced around Champions Regulation M-A dou
 - **Competitive circuit career:** four regions, about 17,000 generated players with skill tiers, Locals (Swiss, top 8 cut), Regionals and Internationals (Day 1, Day 2, top cut), the Japan qualifier ladder and Japan Championships, Worlds, real CP tables, season rollover with retirements and newcomers.
 - **Battles:** the real Showdown engine with open team sheets, team preview (bring 6, pick 4), Mega Evolution, a battle scene with stat stages, field timers, HP, status and PP, each turn played out line by line after you lock in your moves (HP bars slide, status and stat changes pop in, commentary appears line by line; Skip and a fast speed are there), and a final-turn view when a game ends.
 - **AI players:** five battling attributes (Damage Calculation, Battle Knowledge, Prediction, Team Selection, Tactical Coordination) and five personality traits (Aggression, Risk Tolerance, Prediction Tendency, Switching Tendency, Setup Preference). Higher ratings measurably win more on benchmark ladders. The AI knows status moves such as Encore, Taunt, Disable, Imprison and Torment, sets its own Trick Room when its side is slower and stops the opponent's when the room would hurt it, and plays from what it can see (its own team, the open sheet and the battle so far), never the opponent's hidden choices.
-- **AI teams:** a pool of 4,723 real Regulation M-A teams taken from open-sheet Showdown games, with guessed Stat Point spreads. Stronger players tend to bring stronger teams.
+- **AI teams:** pools of real teams taken from open-sheet Showdown games, with guessed Stat Point spreads: 4,723 for Regulation M-A, 3,357 for M-B, 3,775 for M-C and 2,882 for M-D (the last three are not used in a career yet). Stronger players tend to bring stronger teams.
 - **Pages:** calendar, live standings and bracket, CP payouts, event and Mega usage stats, player profiles, past tournaments and seasons, and replays of every fully simulated game.
 - **Damage Calc tab:** damage ranges between any two Pokémon, like the Showdown calculator (same engine, Champions rules): Stat Points, natures, items, Mega Evolution, boosts, status, HP, weather, terrain and screens. Load sets from your teams, the AI team pool's common builds, or a pasted Showdown set.
 
@@ -70,7 +70,7 @@ The game is a playable alpha. It is balanced around Champions Regulation M-A dou
 - The circuit strength model and team ratings were fitted before the latest AI changes (Encore through Torment, Super Fang, sleep and status moves, and Trick Room) and are due to be re-fitted.
 - The AI still sees a few rare moves as doing no damage: one-hit KO moves (Fissure, Sheer Cold, Guillotine, Horn Drill), Endeavor, Fling, Beat Up, Counter, Mirror Coat and Metal Burst.
 - Memory use is high on many-core machines (about 0.5 GB per battle worker).
-- The circuit career plays Regulation M-A only. Regulations M-B, M-C and M-D can be played in the Kanto career (`--regulation`), without AI teams or damage calculator data of their own yet. There is no Team Building attribute for AI players.
+- The circuit career plays Regulation M-A only. Regulations M-B, M-C and M-D can be played in the Kanto career (`--regulation`), without tuned AI or damage calculator data of their own yet. There is no Team Building attribute for AI players.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
 

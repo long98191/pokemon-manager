@@ -9,7 +9,7 @@
 // Both sides play the primary policy, pick their own four at preview and see
 // open sheets.
 //
-//   npm run benchmark:team-pool -- [--blocks 2000] [--seed 2027] [--workers auto] [--out reports/team-pool-games.json] [--resume]
+//   npm run benchmark:team-pool -- [--format gen9championsvgc2026regma] [--blocks 2000] [--seed 2027] [--workers auto] [--out reports/team-pool-games.json] [--resume]
 //
 // Results go to <out>.checkpoint.jsonl as blocks finish (resume with --resume)
 // and to <out> at the end. Fit the team ratings with
@@ -19,7 +19,7 @@ import {cpus} from 'node:os';
 import {doublesBattle} from '../src/battle/doubles-session.mjs';
 import {BATTLING_ATTRIBUTES, PERSONALITY_ATTRIBUTES, normalizeBattlerProfile} from '../src/ai/battler-profile.mjs';
 import {PRIMARY_DOUBLES_POLICY} from '../src/ai/doubles-policies.mjs';
-import {DEVELOPMENT_FORMAT} from '../src/teams/formats.mjs';
+import {DEVELOPMENT_FORMAT, getFormat} from '../src/teams/formats.mjs';
 import {hash, rng} from '../src/util.mjs';
 import {loadTeamPool} from '../src/teams/team-pool.mjs';
 import {isEntryModule, parseWorkers} from './parallel-games.mjs';
@@ -29,7 +29,7 @@ export const TEAM_POOL_BENCHMARK_REVISION = 'team-pool-games-1';
 const PERSONALITY = [5, 16];
 
 export function parseArgs(args) {
-  const o = {blocks: 2000, seed: 2027, workers: 'auto', out: 'reports/team-pool-games.json', resume: false};
+  const o = {format: DEVELOPMENT_FORMAT, blocks: 2000, seed: 2027, workers: 'auto', out: 'reports/team-pool-games.json', resume: false};
   for (let i = 0; i < args.length; i++) {
     const k = args[i].replace(/^--/, '');
     if (!args[i].startsWith('--') || !(k in o)) throw Error('Unknown option ' + args[i]);
@@ -42,6 +42,7 @@ export function parseArgs(args) {
     if (!/^\d+$/.test(String(o[k]))) throw Error('Invalid --' + k);
     o[k] = Number(o[k]);
   }
+  if (!getFormat(o.format).champions) throw Error('--format must be a Champions regulation');
   if (o.blocks < 1) throw Error('--blocks must be at least 1');
   o.workers = parseWorkers(o.workers, 32);
   return o;
@@ -66,14 +67,14 @@ export function schedule(o, teamCount) {
 }
 
 // Worker side: one job is one game.
-export async function createJobRunner({teams}) {
+export async function createJobRunner({teams, formatId}) {
   return async job => {
     const side = (who, team, profile) => ({id: who, name: teams[team].title, team: teams[team].text, battlerProfile: normalizeBattlerProfile(profile)});
     const a = side('A', job.teamA, job.A), b = side('B', job.teamB, job.B);
     const [p1, p2] = job.p1 === 'A' ? [a, b] : [b, a];
     try {
       const start = performance.now();
-      const r = await doublesBattle({a: p1, b: p2, seed: job.seed, sheetMode: 'open',
+      const r = await doublesBattle({a: p1, b: p2, seed: job.seed, formatId, sheetMode: 'open',
         agents: {A: PRIMARY_DOUBLES_POLICY, B: PRIMARY_DOUBLES_POLICY}, tuningByPlayer: {A: 'standard', B: 'standard'}, timeoutMs: 60000});
       if (r.winner !== null && r.winner !== 'A' && r.winner !== 'B') throw Error('Unexpected winner ' + r.winner);
       return {id: job.id, winner: r.winner, turns: r.turns, wallMs: Math.round(performance.now() - start)};
@@ -96,13 +97,13 @@ export function readResults(path) {
 
 if (isEntryModule(import.meta.url)) {
   const o = parseArgs(process.argv.slice(2));
-  const pool = loadTeamPool();
+  const pool = loadTeamPool(o.format);
   if (!pool) throw Error('No team pool: run npm run build:team-pool');
   const teams = pool.teams.map(({title, text}) => ({title, text}));
   const blocks = schedule(o, teams.length), path = o.out + '.checkpoint.jsonl';
   console.error(`Pool teams: ${teams.length}; ${blocks.length} blocks, ${blocks.length * 2} games on ${o.workers} workers`);
   const header = {revision: TEAM_POOL_BENCHMARK_REVISION, seed: o.seed, blocks: o.blocks, policy: PRIMARY_DOUBLES_POLICY,
-    format: DEVELOPMENT_FORMAT, sheets: 'open', pool: {schema: pool.schema, guesser: pool.guesser, teams: teams.length}, teamTitles: teams.map(t => t.title)};
+    format: o.format, sheets: 'open', pool: {schema: pool.schema, guesser: pool.guesser, teams: teams.length}, teamTitles: teams.map(t => t.title)};
   const done = new Map();
   if (existsSync(path)) {
     if (!o.resume) throw Error('Checkpoint exists; use --resume or another --out');
@@ -110,7 +111,7 @@ if (isEntryModule(import.meta.url)) {
     if (JSON.stringify(prior.header) !== JSON.stringify(header)) throw Error('Checkpoint settings differ');
     for (const b of prior.blocks) done.set(b.id, b);
   } else writeFileSync(path, JSON.stringify(header) + '\n', {flag: 'wx'});
-  const workers = createPool({module: import.meta.url, setup: {teams}, workers: o.workers});
+  const workers = createPool({module: import.meta.url, setup: {teams, formatId: o.format}, workers: o.workers});
   const start = performance.now();
   let finished = done.size, games = 0;
   try {
