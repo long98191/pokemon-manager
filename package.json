@@ -21,6 +21,8 @@
     "build:team-pool": "node scripts/build-team-pool.mjs",
     "benchmark:team-pool": "node scripts/benchmark-team-pool.mjs",
     "fit:team-pool-ratings": "node scripts/fit-team-pool-ratings.mjs",
+    "build:duel-library": "node scripts/build-duel-library.mjs",
+    "fit:team-matchup": "node scripts/fit-team-matchup.mjs",
     "benchmark:spread-guesser": "node scripts/benchmark-spread-guesser.mjs",
     "benchmark:ai": "node scripts/benchmark-ai.mjs",
     "singles": "node server.mjs --singles",

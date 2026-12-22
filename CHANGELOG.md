@@ -1,5 +1,32 @@
 # Changelog
 
+### Team builder.1 (duels between Pokémon and the build library)
+- The first build step of AI players who build their own teams. Long decided on 22 December: fully simulated players bring pool teams with edits, quick-resolved players pick from the pool, teams built from scratch wait until support is scored, and building skill becomes a new Team Building attribute that never affects battling. Before this step, an engine test of the prototype said go: on 1,440 games, pool teams given two edits towards a better duel score against a fixed field of 8 pool teams won 56.5% against it, against 47.7% unedited (+8.7 points, 95% interval +2.1 to +15.2), and 32.5% with the two worst edits. The edits gained about 0.64 of what the model predicted, and most of them swapped a support Pokémon for an attacker: the duels leave support out. Design and test: the "Automatic team builder: feasibility" doc.
+- Duels (`src/teams/duel.mjs`): `duel(a, b)` plays two full sets 1v1 for up to 6 turns on the Damage Calc tab's numbers (moves, items, abilities, spreads, Mega Evolution and the regulation's own corrections), each side using its best damaging move by expected damage, and scores (a's HP left - b's HP left + 1) / 2, so a duel and its reverse add up to 1. On top of the calculator: Intimidate, resist berries and Focus Sash used up, Sturdy, Unburden and Acrobatics, charge and recharge moves, and, new since the prototype, recoil, draining moves, Life Orb, Mind Blown and Steel Beam, Rough Skin, Iron Barbs and Rocky Helmet, sure stat changes (Draco Meteor, Close Combat, Icy Wind, Snarl, Flame Charge, with Contrary, Defiant, Competitive, Clear Body, Clear Amulet, Shield Dust, Covert Cloak, Sheer Force and White Herb), Multiscale and Shadow Shield only at full HP, and Eruption, Water Spout and Dragon Energy falling with HP. A Pokémon that can knock the other out picks the move that does it at the least cost to itself. Weather comes from setter abilities (a Mega's included); two different setters cancel out. `duelTrace` shows a duel turn by turn. 0.9 ms a duel on one worker.
+- Long's examples: Roseli Berry Poison Jab Garchomp against Mega Floette scores 0.50 (Floette's Light of Ruin knocks it out with its recoil), a Sitrus Berry Garchomp without Poison Jab 0.00; the pool's Acrobatics Unburden Sneasler against its most used Sneasler build 0.74 (0.29 if it had no Unburden).
+- Team against team (`src/teams/team-matchup.mjs`): the 6 by 6 duel grid and its two-answers summary (for each opposing Pokémon, the mean of a team's two best duels against it, averaged, less the same for the opponent), and what one SD of it is worth in a game beside the species ratings. `npm run fit:team-matchup` fits that jointly with the species ratings, with the committed prior SDs (shared 25, pool 15), on the Circuit.8 rating games (5,000 pool games and 6,000 calibration games): 3,995 team pairs (about 144,000 duels), 57 s on 4 workers. 5-fold cross-validated log loss by block:
+
+  | | Prototype duels | These duels |
+  |---|---|---|
+  | Side and trainers only | 0.6818 | 0.6818 |
+  | Species ratings | 0.6561 | 0.6561 |
+  | Duels only | 0.6624 | 0.6575 |
+  | Species ratings and duels | 0.6482 | 0.6470 |
+
+  One SD of two-answers is worth 76 Elo a game on quick resolve's scale (95% interval 66 to 87; the prototype's 72). Both kinds of game gain about as much (pool games 0.6655 to 0.6559, calibration games 0.6482 to 0.6395). Other regulations use this fit: the term names no species. Written to `data/circuit/team-matchup.json`; `fit:team-pool-ratings` can now take extra columns and gives the committed ratings exactly as before.
+- Build library (`src/teams/duel-library.mjs`): each regulation's 1,000 most used pool builds (species, item, ability and moves, with their most used spread) and every duel between them in no weather, sun, rain, sand and snow, so a team can be scored against a field in lookups. `npm run build:duel-library -- --format <format> --workers 4`, 2.5 million duels per regulation, on 4 workers of a 4-core cloud container (Intel Xeon):
+
+  | | Pool teams | Builds in the pool | Pool slots the library covers | Build time | Files |
+  |---|---|---|---|---|---|
+  | M-A | 4,723 | 7,302 | 71.5% | 604 s (beside a fit run) | 1.3 MB |
+  | M-B | 3,357 | 4,909 | 77.3% | 570 s | 1.3 MB |
+  | M-C | 3,775 | 5,172 | 78.1% | 542 s | 1.3 MB |
+  | M-D | 2,882 | 3,049 | 87.4% | 532 s | 1.3 MB |
+
+  Library builds stand in for pool sets with the same build and another spread: over 600 pairs of such sets, a library duel is 0.042 from the exact one on average, and over 150 pairs of pool teams the team summary from the library correlates 0.97 with the exact one. `libraryLookup` works out duels for sets outside the library.
+- Damage Calc: `calculateMatchup` takes `brief` to leave out the calculator's sentences (the duels need only the damage rolls).
+- Tests: `test/duel.test.mjs` (the duel rules, both of Long's examples, the stored layers, each committed library against the current duels and pool, the fitted model). `npm test`: 641 of 641 passed.
+
 ### Alpha.6.5.13 (Regulations.3: the AI and the Damage Calc tab in M-B to M-D)
 - Step 3 of 4 towards regulations that change through a career. `@smogon/calc` 0.12 covers M-A to M-C but not M-D, and the AI's turn simulator had no rule for abilities that set a terrain.
 - Damage (policy option `regulationRules`, primary only, `src/ai/doubles-regulation-mechanics.mjs`): Assault Vest (on 64% of M-D teams), Transistor, Dragon's Maw, Dragon Energy's power falling with HP, Toxic Boost, Storm Drain's immunity, weight-based moves on new Pokémon, and no Knock Off bonus against new Mega Stones. Against real simulator hits on M-D pool sets, 6,655 of 6,766 maximum hits match (before: 3,532 of 4,040); none of the 111 left come from Assault Vest, Transistor or Dragon's Maw.

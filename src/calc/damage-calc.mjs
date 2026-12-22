@@ -76,7 +76,7 @@ function regulationExtras(a,b,m,f){
  if(!f.isMagicRoom&&b.item==='Assault Vest'&&m.category==='Special')out.push(b.item);
  return out;
 }
-function moveResult(attacker,defender,entry,f,gameType,dex){
+function moveResult(attacker,defender,entry,f,gameType,dex,brief=false){
  const name=text(entry?.name??entry);if(!name)return null;
  const m=dex.moves.get(name);if(!m.exists)return {name,error:'Unknown move'};
  const base={name:m.name,type:m.type,category:m.category,bp:m.basePower,accuracy:m.accuracy===true?null:m.accuracy,priority:m.priority||0};
@@ -88,8 +88,10 @@ function moveResult(attacker,defender,entry,f,gameType,dex){
  choiceCompatibility(attacker,defender,m,{magicRoom:f.isMagicRoom});applyRegulationStats(attacker,defender,m,{dex,magicRoom:f.isMagicRoom});
  const r=calculate(gen,attacker,defender,move,f),rolls=flat(r.damage),max=defender.maxHP();
  let desc='',ko='';
- try{desc=r.desc();}catch{desc='';}
- try{ko=r.kochance().text||'';}catch{ko='';}
+ if(!brief){
+  try{desc=r.desc();}catch{desc='';}
+  try{ko=r.kochance().text||'';}catch{ko='';}
+ }
  const acc=moveAccuracy(m,f,attacker,defender);
  return {...base,accuracy:m.accuracy===true?null:Math.round(acc*100),crit:!!entry?.crit,hits:move.hits,rolls,min:Math.min(...rolls),max:Math.max(...rolls),minPct:pct(Math.min(...rolls),max),maxPct:pct(Math.max(...rolls),max),desc,ko,extras};
 }
@@ -102,13 +104,15 @@ function monView(p,f,i){
 }
 
 // Both Pokémon's moves against each other, like the calc's two columns.
-// regulation: 'M-A' (default) to 'M-D'.
-export function calculateMatchup({sides,field:f,regulation}={}){
+// regulation: 'M-A' (default) to 'M-D'. brief: leave out the calculator's
+// sentence and KO text (the team builder's duels, src/teams/duel.mjs, call
+// this millions of times and need only the rolls).
+export function calculateMatchup({sides,field:f,regulation,brief=false}={}){
  if(!Array.isArray(sides)||sides.length!==2)throw Error('Two Pokémon are needed');
  const dex=championsEngine(formatOf(regulation)).dex,mons=sides.map(s=>pokemon(s,dex)),gameType=f?.gameType==='Singles'?'Singles':'Doubles';
  const results=[0,1].map(i=>{
   const fi=field(f,i),moves=(sides[i].moves||[]).slice(0,4);
-  return moves.map(m=>{try{return moveResult(mons[i].mon.clone(),mons[1-i].mon.clone(),m,fi,gameType,dex);}catch(e){return {name:text(m?.name??m),error:e.message};}});
+  return moves.map(m=>{try{return moveResult(mons[i].mon.clone(),mons[1-i].mon.clone(),m,fi,gameType,dex,brief);}catch(e){return {name:text(m?.name??m),error:e.message};}});
  });
  return {mons:mons.map((p,i)=>monView(p,field(f,i),i)),results};
 }

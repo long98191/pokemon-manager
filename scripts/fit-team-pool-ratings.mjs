@@ -39,7 +39,7 @@ export const TEAM_POOL_RATINGS_REVISION = 'team-pool-ratings-1';
 const ELO = 400 / Math.LN10;
 const sigmoid = z => 1 / (1 + Math.exp(-z));
 
-// Rows: {block, src, off, side, y, a: species[], b: species[]}.
+// Rows: {block, src, off, side, y, a: species[], b: species[], teams: [title A, title B]}.
 export function poolRows({header, blocks}, teams) {
   const species = t => t.sets.map(s => battleSpecies(s.species, header.format));
   const byTitle = new Map(teams.map(t => [t.title, t]));
@@ -51,7 +51,7 @@ export function poolRows({header, blocks}, teams) {
       const [ta, tb] = [header.teamTitles[g.teamA], header.teamTitles[g.teamB]].map(t => byTitle.get(t));
       if (!ta || !tb) throw Error('Pool team missing: rebuild the rating games after a pool rebuild');
       rows.push({block: 'p' + b.id, src: 'pool', off: 0, side: g.p1 === 'A' ? 1 : -1, y: w === null ? 0.5 : w === 'A' ? 1 : 0,
-        a: species(ta), b: species(tb)});
+        a: species(ta), b: species(tb), teams: [ta.title, tb.title]});
     });
   }
   return rows;
@@ -68,7 +68,7 @@ export function calibrationRows({header, blocks}, teams) {
       const w = b.results[i].winner;
       const [ta, tb] = [header.teamTitles[g.teamA], header.teamTitles[g.teamB]].map(t => byTitle.get(t));
       rows.push({block: 'c' + b.id, src: 'calibration', off, side: g.p1 === 'A' ? 1 : -1, y: w === null ? 0.5 : w === 'A' ? 1 : 0,
-        a: ta.sets.map(s => battleSpecies(s.species)), b: tb.sets.map(s => battleSpecies(s.species))});
+        a: ta.sets.map(s => battleSpecies(s.species)), b: tb.sets.map(s => battleSpecies(s.species)), teams: [ta.title, tb.title]});
     });
   }
   return rows;
@@ -76,8 +76,9 @@ export function calibrationRows({header, blocks}, teams) {
 
 // Sparse design: columns 0 (trainer offset) and 1 (side), then one per
 // species shared by all games, then one per species for the pool games only
-// (the pool's own deviation from the shared rating).
-function design(rows, species) {
+// (the pool's own deviation from the shared rating), then a row's `extra`
+// values if it has any (the team matchup fit, scripts/fit-team-matchup.mjs).
+export function design(rows, species) {
   const S = species.length, col = new Map(species.map((s, i) => [s, 2 + i]));
   return rows.map(r => {
     const x = new Map([[0, r.off], [1, r.side]]);
@@ -87,6 +88,7 @@ function design(rows, species) {
       add(col.get(s), sign);
       if (r.src === 'pool') add(col.get(s) + S, sign);
     }
+    (r.extra || []).forEach((v, k) => x.set(2 + 2 * S + k, v));
     const idx = [...x.keys()].filter(k => x.get(k) !== 0);
     return {idx, val: idx.map(k => x.get(k)), y: r.y};
   });
@@ -120,7 +122,7 @@ export function ridgeLogistic(X, n, penalty) {
 }
 
 // Solves A x = b for a symmetric positive definite A (Cholesky).
-function choleskyFactor(A) {
+export function choleskyFactor(A) {
   const n = A.length, L = A.map(row => Float64Array.from(row));
   for (let j = 0; j < n; j++) {
     const Lj = L[j];
@@ -136,7 +138,7 @@ function choleskyFactor(A) {
   }
   return L;
 }
-function choleskySolve(L, b) {
+export function choleskySolve(L, b) {
   const n = b.length, y = new Float64Array(n), x = new Float64Array(n);
   for (let i = 0; i < n; i++) { let s = b[i]; for (let k = 0; k < i; k++) s -= L[i][k] * y[k]; y[i] = s / L[i][i]; }
   for (let i = n - 1; i >= 0; i--) { let s = y[i]; for (let k = i + 1; k < n; k++) s -= L[k][i] * x[k]; x[i] = s / L[i][i]; }
@@ -144,7 +146,7 @@ function choleskySolve(L, b) {
 }
 const solve = (A, b) => choleskySolve(choleskyFactor(A), b);
 
-const logLoss = (X, beta) => {
+export const logLoss = (X, beta) => {
   let t = 0;
   for (const r of X) {
     let z = 0;
@@ -155,11 +157,11 @@ const logLoss = (X, beta) => {
   return t / X.length;
 };
 
-// Ridge per column: none on the offset and side, (k / σ)² on the shared and
-// pool species ratings (σ 0: left out).
-const penalties = (S, shared, own) => Float64Array.from({length: 2 + 2 * S},
-  (_, i) => i < 2 ? 1e-6 : (i < 2 + S ? shared : own) > 0 ? (ELO / (i < 2 + S ? shared : own)) ** 2 : 1e12);
-const fold = block => {
+// Ridge per column: none on the offset, side and extra columns, (k / σ)² on
+// the shared and pool species ratings (σ 0: left out).
+export const penalties = (S, shared, own, extra = 0) => Float64Array.from({length: 2 + 2 * S + extra},
+  (_, i) => i < 2 || i >= 2 + 2 * S ? 1e-6 : (i < 2 + S ? shared : own) > 0 ? (ELO / (i < 2 + S ? shared : own)) ** 2 : 1e12);
+export const fold = block => {
   let h = 0;
   for (const c of block) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return h % 5;
