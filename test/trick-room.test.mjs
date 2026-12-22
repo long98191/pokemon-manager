@@ -3,6 +3,9 @@
 // so it set the room on 5% of the sides that brought it (real players 31%),
 // and using Trick Room while its own room was up (which ends it) scored as the
 // same bonus. Long asked for recognition tests, not win rates.
+// Alpha.6.5.12: the opponent's room costs the same swing, so stopping the
+// setter (Fake Out, a KO before it moves, Taunt) keeps that value, and a room
+// that is up is worth its turns left.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {doublesBattle} from '../src/battle/doubles-session.mjs';
@@ -11,9 +14,10 @@ import {championsDex} from '../src/teams/champions-engine.mjs';
 import {chooseDoubles} from '../src/ai/doubles-agent.mjs';
 import {teamText} from '../src/teams/team-pool.mjs';
 import {PRIMARY_DOUBLES_POLICY} from '../src/ai/doubles-policies.mjs';
-import {raceWeight,pairSwing,roomKnowledge,roomForesight,roomState,ROOM_TURNS,TRICK_ROOM_WEIGHTS} from '../src/ai/doubles-trick-room.mjs';
+import {raceWeight,pairSwing,roomKnowledge,roomForesight,roomState,roomSet,ROOM_SETS,ROOM_TURNS,TRICK_ROOM_WEIGHTS} from '../src/ai/doubles-trick-room.mjs';
 
-const BASELINE='attributes-status-moves';
+// The 6.5.10.1 primary (no room price) and the 6.5.11 primary (our own room only).
+const BEFORE_ROOM='attributes-status-moves',BASELINE='attributes-room-setting';
 const near=(a,b,eps=1e-9)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`);
 
 test('a KO on the first hit denies a whole action; later or never, less or nothing',()=>{
@@ -27,6 +31,11 @@ test('a KO on the first hit denies a whole action; later or never, less or nothi
  near(pairSwing({xy:hit(1),yx:hit(1),outX:1,outY:1,hpX:1,hpY:1}),2);
  // Neither can hurt the other: order does not matter.
  assert.equal(pairSwing({xy:hit(0),yx:hit(0),outX:1,outY:1,hpX:1,hpY:1}),0);
+});
+
+test('roomSwing true prices the opponent\'s room too; \'own\' is the 6.5.11 set',()=>{
+ assert.equal(roomSet(true),ROOM_SETS.current);assert.equal(roomSet(true).opposing,true);
+ assert.equal(roomSet('own').opposing,false);assert.equal(roomSet(false),null);
 });
 
 test('Battle Knowledge decides what the trainer prices; Tactical Coordination how much of it',()=>{
@@ -62,6 +71,9 @@ const SETS={
  kingambitB:{species:'Kingambit',ability:'Defiant',item:'Black Glasses',moves:['Kowtow Cleave','Sucker Punch','Iron Head','Protect'],nature:'Adamant',evs:ev({hp:32,atk:32,spd:2})},
  milotic:{species:'Milotic',ability:'Competitive',item:'Mystic Water',moves:['Icy Wind','Scald','Protect','Recover'],nature:'Bold',evs:ev({hp:32,def:21,spd:1,spe:12})},
  aerodactyl:{species:'Aerodactyl',ability:'Unnerve',item:'White Herb',moves:['Tailwind','Rock Slide','Dual Wingbeat','Protect'],nature:'Jolly',evs:ev({hp:2,atk:32,spe:32})},
+ incineroarF:{species:'Incineroar',ability:'Intimidate',item:'Sitrus Berry',moves:['Fake Out','Flare Blitz','Darkest Lariat','Parting Shot'],nature:'Adamant',evs:ev({hp:32,atk:16,spd:18})},
+ whimsicott:{species:'Whimsicott',ability:'Prankster',item:'Focus Sash',moves:['Encore','Taunt','Moonblast','Protect'],nature:'Timid',evs:ev({hp:2,spa:32,spe:32})},
+ gardevoir:{species:'Gardevoir',ability:'Telepathy',item:'Leftovers',moves:['Trick Room','Psychic','Dazzling Gleam','Protect'],nature:'Quiet',evs:ev({hp:32,spa:32,def:2})},
 };
 // Six Pokemon a team: the four named (brought, in order) and two that stay home.
 const team=(...names)=>teamText([...names,'milotic','aerodactyl'].map(n=>structuredClone(SETS[n])));
@@ -88,7 +100,7 @@ function score(state,r,policy=PRIMARY_DOUBLES_POLICY){
 test('a slow lead sets Trick Room against faster foes; a fast lead does not',{timeout:300000},async()=>{
  const slow=await capture(SLOW,FAST);
  // The previous primary: the room is a small flat bonus and loses to attacking.
- const old=score(slow,12,BASELINE);
+ const old=score(slow,12,BEFORE_ROOM);
  assert.ok(old.rank>5,`previous primary ranks Trick Room ${old.rank}`);
  for(const r of [12,20]){const s=score(slow,r);
   assert.ok(s.price>1,`rating ${r}: price ${s.price}`);
@@ -109,7 +121,7 @@ test('no trainer reverses its own room, and a slow side sets it again once it en
  assert.equal(roomState(state.view)?.owner,'own','the AI set the room on turn 1');
  for(const r of [1,12,20])assert.equal(score(state,r).room.length,0,`rating ${r}: no plan uses Trick Room under its own room`);
  // The previous primary scored ending its own room as a bonus.
- const old=score(state,20,BASELINE);
+ const old=score(state,20,BEFORE_ROOM);
  assert.ok(old.room.length&&old.room[0].features.support>0,'previous primary: Trick Room under its own room scored as support');
  // The same board once the room has ended.
  const {['Trick Room']:_,...conditions}=state.view.field.conditions,ended={...state,view:{...state.view,field:{...state.view.field,conditions},fieldStarts:{}}};
@@ -126,9 +138,64 @@ test('the room goes to the setter that will get it up',{timeout:300000},async()=
   assert.ok(!s.room.some(x=>x.parts.every(p=>p.move==='trickroom')),'never sets the room and ends it in one turn');}
 });
 
-test('without Trick Room in the game, the primary plays exactly like the 6.5.10.1 primary',{timeout:300000},async()=>{
+// Alpha.6.5.12: the opponent's room.
+const label=(s,re)=>s.rows.filter(x=>re.test(x.label));
+const sup=(s,re)=>Math.max(...label(s,re).map(x=>x.features.support));
+const top=(s,re)=>label(s,re)[0];
+
+test('Fake Out on the setter, or a KO before it moves, stops a room that would hurt us',{timeout:300000},async()=>{
+ // A fast lead against Hatterene, which the response model expects to set the room.
+ const state=await capture(team('incineroarF','garchomp','basculegion','scizor'),team('hatterene','kingambit','sinistcha','incineroar'));
+ for(const r of [12,20]){const s=score(state,r),room=s.d.config.room;
+  assert.ok(room.opp<-1&&room.stop>1,`rating ${r}: the room is worth ${room.opp} to us`);
+  // A plan that leaves the setter free pays for the room; Fake Out on it does not.
+  assert.ok(sup(s,/^Fake Out → foe 1/)>sup(s,/^Fake Out → foe 2/)+1,`rating ${r}: Fake Out on the setter ${sup(s,/^Fake Out → foe 1/)} vs on its partner ${sup(s,/^Fake Out → foe 2/)}`);
+  assert.ok(top(s,/^Fake Out → foe 1/).score>top(s,/^Fake Out → foe 2/).score+1);
+  // Flare Blitz and Earthquake together KO Hatterene before its -7 Trick Room.
+  const at=t=>s.rows.find(x=>x.label===`Flare Blitz → foe ${t} + Earthquake`).features.support;
+  assert.ok(at(1)>at(2)+1,`rating ${r}: Flare Blitz on the setter ${at(1)} vs on its partner ${at(2)}`);
+  assert.ok(s.chosen.parts.some(p=>p.targetLoc===1&&p.move!=='earthquake'),`rating ${r}: chose ${s.chosen.label}`);}
+ // BK 1-4 ignore the opposing room: no plan pays for it.
+ const low=score(state,1);assert.equal(low.d.config.room.opp,0);
+ assert.equal(sup(low,/^Fake Out → foe 1/),sup(low,/^Fake Out → foe 2/));
+ // The 6.5.11 primary did not price it either.
+ const old=score(state,12,BASELINE);assert.equal(old.d.config.room,undefined);
+});
+
+test('Taunt the setter when the room would hurt us, from Battle Knowledge 5',{timeout:300000},async()=>{
+ const state=await capture(team('whimsicott','garchomp','incineroar','kingambitB'),team('sinistcha','kingambit','garchomp','incineroar'));
+ for(const r of [12,20]){const s=score(state,r);
+  assert.ok(s.chosen.label.startsWith('Taunt → foe 1'),`rating ${r}: chose ${s.chosen.label}`);
+  assert.ok(sup(s,/^Moonblast → foe 1/)<-.5,`rating ${r}: leaving the setter free costs ${sup(s,/^Moonblast → foe 1/)}`);}
+ assert.ok(!score(state,1).chosen.label.startsWith('Taunt'),'rating 1 attacks instead');
+});
+
+test('no value in stopping a room that would help us',{timeout:300000},async()=>{
+ // A slow lead against Gardevoir and Garchomp: the room would help the AI.
+ const state=await capture(team('incineroarF','kingambit','garchomp','basculegion'),team('gardevoir','garchomp','kingambitB','incineroar'));
+ for(const r of [12,20]){const s=score(state,r),room=s.d.config.room;
+  assert.ok(room.opp>0&&room.stop<0,`rating ${r}: the room is worth ${room.opp} to us`);
+  assert.ok(sup(s,/^Fake Out → foe 1/)<=sup(s,/^Fake Out → foe 2/),`rating ${r}: Fake Out on the setter ${sup(s,/^Fake Out → foe 1/)} vs on its partner ${sup(s,/^Fake Out → foe 2/)}`);
+  assert.ok(!s.chosen.label.startsWith('Fake Out → foe 1'),`rating ${r}: chose ${s.chosen.label}`);}
+});
+
+test('a room that is up costs nothing more, and ending the opponent\'s room is worth its turns left',{timeout:300000},async()=>{
+ // The scripted side sets the room on turn 1 (Hatterene) behind Kingambit's Protect.
+ const state=await capture(team('farigiraf','garchomp','basculegion','scizor'),team('hatterene','kingambit','sinistcha','incineroar'),{turn:2,pick:a=>a.parts?.[0]?.move==='trickroom'&&a.parts?.[1]?.move==='protect'});
+ assert.equal(roomState(state.view)?.owner,'opponent');
+ const s=score(state,12),room=s.d.config.room;
+ assert.ok(room.up&&room.turnsLeft===ROOM_TURNS-1&&room.old<-1,`the room left is worth ${room.old} to us over ${room.turnsLeft} turns`);
+ // Plans without Trick Room pay nothing for a room that is already up.
+ assert.ok(Math.abs(top(s,/^Protect \+ Protect/).features.support)<.05);
+ // Ending it is credited by its value, far above the old flat bonus.
+ const rev=x=>Math.max(...x.rows.filter(y=>y.parts.some(p=>p.move==='trickroom')).map(y=>y.features.support));
+ const old=score(state,12,BASELINE);
+ assert.ok(rev(s)>5*rev(old)&&rev(s)>.2,`reversing: ${rev(s)} vs 6.5.11 ${rev(old)}`);
+});
+
+test('without Trick Room in the game, the primary plays exactly like the 6.5.11 and 6.5.10.1 primaries',{timeout:300000},async()=>{
  const play=policy=>doublesBattle({a:{id:'A',name:'A',team:team('garchomp','basculegion','scizor','kingambitB'),battlerProfile:profile(12)},b:{id:'B',name:'B',team:team('kingambitB','incineroar','garchomp','scizor'),battlerProfile:profile(12)},seed:43,sheetMode:'open',agents:{A:policy,B:policy},tuningByPlayer:{A:'standard',B:'standard'},timeoutMs:120000});
- const [now,before]=[await play(PRIMARY_DOUBLES_POLICY),await play(BASELINE)];
+ const [now,before,older]=[await play(PRIMARY_DOUBLES_POLICY),await play(BASELINE),await play(BEFORE_ROOM)];
  assert.equal(now.aiStats.errors,0);assert.ok(now.turns>2);
- assert.deepEqual(now.log,before.log);
+ assert.deepEqual(now.log,before.log);assert.deepEqual(now.log,older.log);
 });
