@@ -86,7 +86,7 @@ export function historicalFairyAuraMode(){
 }
 const activeDex=()=>dex;
 // Offline audit uses the exact production estimator, not a duplicate formula.
-export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDamage=false,{pipeline=false,historicalAssaultVest=false,historicalFairyAura=false,perception=null}={}){
+export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDamage=false,{pipeline=false,historicalAssaultVest=false,historicalFairyAura=false,perception=null,regulation=false}={}){
  const dex=activeDex(); // kept: callers may use the estimator after the decision
  const dynamic=enhanced>=2,corrected=enhanced===3,modern=corrected&&!legacyDamage,failures=[];
  // Damage Calculation ladder (doubles-dc-ladder.mjs): a lower-DC trainer
@@ -96,7 +96,7 @@ export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDam
  // omits observation history, inferred-stat metadata and cosmetic identity.
  const monInput=(p,foe)=>perceived(rawMonInput(p,foe));
  const perceived=x=>perception?{...x,...(sees('items')?{}:{item:''}),...(sees('abilities')?{}:{ability:'No Ability'}),...(sees('stages')?{}:{boosts:{}}),...(sees('burn')||x.status!=='brn'?{}:{status:''})}:x;
- const rawMonInput=(p,foe)=>{const species=dex.species.get(p.species),own=!foe&&sets.find(s=>ID(s.name||s.species)===ID(p.name)||ID(s.species)===ID(p.species)||ID(s.species)===ID(species.baseSpecies)),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets),stats=championsStats(dex,p.species,inf.sp,inf.nature);return {level:50,evs:inf.sp,nature:inf.nature||'Serious',ability:dex.abilities.get(effectiveAbility(p)||species.abilities[0]).name,item:dex.items.get(effectiveItem(p)).name||'',boosts:corrected?Object.fromEntries(Object.entries(p.boosts||{}).map(([k,v])=>[k,stage(v)])):p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.min(stats.hp,Math.round(stats.hp*hp(p)))),overrides:{baseStats:species.baseStats,types:p.types||species.types}};};
+ const rawMonInput=(p,foe)=>{const species=dex.species.get(p.species),own=!foe&&sets.find(s=>ID(s.name||s.species)===ID(p.name)||ID(s.species)===ID(p.species)||ID(s.species)===ID(species.baseSpecies)),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets),stats=championsStats(dex,p.species,inf.sp,inf.nature);return {level:50,evs:inf.sp,nature:inf.nature||'Serious',ability:dex.abilities.get(effectiveAbility(p)||species.abilities[0]).name,item:dex.items.get(effectiveItem(p)).name||'',boosts:corrected?Object.fromEntries(Object.entries(p.boosts||{}).map(([k,v])=>[k,stage(v)])):p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.min(stats.hp,Math.round(stats.hp*hp(p)))),overrides:{baseStats:species.baseStats,types:p.types||species.types,...(regulation?{weightkg:species.weightkg}:{})}};};
  const makeMon=(p,foe,input)=>dynamic?new Pokemon(gen,p.species,input||monInput(p,foe)):mon(p,sets,foe);
  const fieldInput=(foe,ally,context)=>{const defSide=dynamic?(context.sideConditions?.[(foe?1:0)^(ally?0:1)]||(foe!==ally?view.ownSideConditions:view.opponent.sideConditions)):(foe?view.ownSideConditions:view.opponent.sideConditions),field=dynamic?context:view.field;return {gameType:'Doubles',...(historicalFairyAura&&context.fairyAura?{isFairyAura:historicalFairyAuraMode()==='native'}:{}),weather:sees('weather')?(modern?modernWeather:weather)[field.weather]:undefined,terrain:sees('weather')?terrain[Object.keys(field.conditions||{}).find(k=>terrain[k])]:undefined,attackerSide:modern?{isHelpingHand:sees('helpingHand')&&context.helpingHand===1}:{},defenderSide:sees('screens')?{isReflect:!!defSide?.Reflect,isLightScreen:!!defSide?.['Light Screen'],...(modern?{isAuroraVeil:!!defSide?.['Aurora Veil']}: {})}:{isReflect:false,isLightScreen:false}}};
  const withSpreadContext=(m,foe,context)=>{if(modern&&['allAdjacent','allAdjacentFoes'].includes(m.target)&&context.spreadTargets==null&&view.activeOwn&&view.activeOpp){const enemies=foe?view.activeOwn:view.activeOpp,friends=foe?view.activeOpp:view.activeOwn;return {...context,spreadTargets:enemies.filter(alive).length+(m.target==='allAdjacent'?Math.max(0,friends.filter(alive).length-1):0)};}return context;};
@@ -134,7 +134,7 @@ context=perceiveContext(context);
    calcContext={...context,helpingHand:0};f.attackerSide.isHelpingHand=false;
   }
  }
- const {rows,accuracy}=correctedDamage({gen,calculate:(...args)=>{calcInvocations++;return calculate(...args);},Move,a,b,m:calcMove,field:f,context:calcContext,pipeline:compactEnabled,itemSuppression:suppression(p,context)});
+ const {rows,accuracy}=correctedDamage({gen,calculate:(...args)=>{calcInvocations++;return calculate(...args);},Move,a,b,m:calcMove,field:f,context:calcContext,pipeline:compactEnabled,itemSuppression:suppression(p,context),...(regulation?{regulation:{dex,vest:!historicalAssaultVest}}:{})});
  const maxHP=b.maxHP(),rolls=rows.map(x=>x.damage/maxHP),weights=rows.map(x=>x.weight),total=weights.reduce((n,x)=>n+x,0);
  d={damage:rows.reduce((s,x)=>s+x.damage/maxHP*x.weight,0)/total*accuracy,ko:rows.reduce((s,x)=>s+(x.damage/maxHP>=hp(q)?x.weight:0),0)/total*accuracy,rolls,weights,accuracy,maxHP,helpingHandApplied:context.helpingHand===1};
  }else{
@@ -174,18 +174,18 @@ function individual(a,view,est,sets=null,execution=null){
 // Build-posterior estimator for the current attributes AI. Any failure while
 // preparing evidence falls back to the corrected point-build estimator, so a
 // decision is never lost to inference.
-function posteriorEstimator({view,sets,priorModel,buildPosterior,ladder=null}){
+function posteriorEstimator({view,sets,priorModel,buildPosterior,ladder=null,estimator}){
  try{return createPosteriorEstimator({estimator,dex,view,sets,priorModel,tracker:buildPosterior,ladder});}
  catch(error){const est=estimator(view,sets,3,false,false,{perception:ladder?.modifiers||null});return {...est,metrics:()=>({...est.metrics(),posterior:{error:String(error?.message||error)}})};}
 }
 // Damage Calculation ladder (doubles-dc-ladder.mjs): the estimator a trainer
 // at this DC uses. Every tier below 16 also sees its fitted widening.
 // From DC 16 the estimate also carries the chance of a critical hit.
-function ladderEstimator({ladder,view,sets,priorModel,buildPosterior}){
+function ladderEstimator({ladder,view,sets,priorModel,buildPosterior,estimator}){
  if(ladder.estimate==='qualitative')return qualitativeEstimator({dex,ladder});
  if(ladder.estimate==='primitive')return primitiveEstimator({dex,ladder});
  if(ladder.estimate==='role')return perceiveEstimator(estimator(view,sets,3,false,false,{perception:ladder.modifiers}),ladder.width);
- const est=posteriorEstimator({view,sets,priorModel,buildPosterior,ladder});
+ const est=posteriorEstimator({view,sets,priorModel,buildPosterior,ladder,estimator});
  return perceiveEstimator(ladder.crit?critEstimator(est,{modifiers:ladder.modifiers,view}):est,ladder.width);
 }
 export function chooseDoubles({dex:regulationDex=championsDex,...options}){
@@ -212,13 +212,15 @@ function decide({view,actions,sets,r,policy='tactical',profile,diagnostics=false
   const o=spec.options,corrected=!o.legacyDamage&&!benchmarkLegacyDamage,ladder=o.damageLadder&&corrected&&view.phase!=='preview'?dcLadder(profile?.battling?.damageCalculation,{bk:battleKnowledgeRating(profile?.battling),widthScale:damageWidthScale(resolveAlpha6Tuning(tuning))}):null;
   // Critical hits (Alpha.6.5.4.4.2): the ladder adds them from DC 16; the other
   // corrected policies use the same threshold on their profile's DC.
+  // Alpha.6.5.13: what the calculator lacks for the newer regulations (doubles-regulation-mechanics.mjs).
+  const damageEstimator=o.regulationRules?(v,s,e,c,l,x={})=>estimator(v,s,e,c,l,{...x,regulation:true}):estimator;
   const factory=benchmarkEstimatorFactory&&acceptsBenchmarkEstimator(spec),crit=corrected&&view.phase!=='preview'&&clampDC(profile?.battling?.damageCalculation)>=CRIT_DC;
-  let est=factory?benchmarkEstimatorFactory({view,sets,estimator,dex}):ladder?ladderEstimator({ladder,view,sets,priorModel,buildPosterior}):o.buildPosterior&&corrected&&view.phase!=='preview'?posteriorEstimator({view,sets,priorModel,buildPosterior}):estimator(view,sets,3,benchmarkCaptureDamage,!corrected);
+  let est=factory?benchmarkEstimatorFactory({view,sets,estimator:damageEstimator,dex}):ladder?ladderEstimator({ladder,view,sets,priorModel,buildPosterior,estimator:damageEstimator}):o.buildPosterior&&corrected&&view.phase!=='preview'?posteriorEstimator({view,sets,priorModel,buildPosterior,estimator:damageEstimator}):damageEstimator(view,sets,3,benchmarkCaptureDamage,!corrected);
   if(crit&&(factory||!ladder))est=critEstimator(est,{view});
   // Alpha.6.5.10: Super Fang and the like halve the target's current HP (the
   // calculator returns 0 for them). DC 1-2 trainers keep their attack-quality score.
   if(o.fixedDamage&&corrected&&view.phase!=='preview'&&ladder?.estimate!=='qualitative')est=fixedDamageEstimator(est,dex);
-  return chooseAlpha62({view,actions,sets,r,profile,dex,est,individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:corrected,legacySpeed:!!o.legacySpeed,speedV42:!!o.speedV42,speedV43:!!o.speedV43,calibration:o.calibration||'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit,benchmarkOutcomeForecast,ladder,opponentAction:o.predictionOracle?benchmarkOpponentAction:o.predictionReads?readAction:null,oracleBlend:o.oracleBlend??1,predictionCoverage:!!o.predictionCoverage,responseModel:o.responseModel||null,counterplay:o.counterplay??null,fixedBeam:o.fixedBeam??null,planTiers:!!o.planTiers,instinctTurns:o.instinctTurns??null,instinctRoll,disruption:o.disruption||false,statusMoves:!!o.statusMoves,weatherIds:!!o.weatherIds,roomSwing:o.roomSwing||false});
+  return chooseAlpha62({view,actions,sets,r,profile,dex,est,individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:corrected,legacySpeed:!!o.legacySpeed,speedV42:!!o.speedV42,speedV43:!!o.speedV43,calibration:o.calibration||'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit,benchmarkOutcomeForecast,ladder,opponentAction:o.predictionOracle?benchmarkOpponentAction:o.predictionReads?readAction:null,oracleBlend:o.oracleBlend??1,predictionCoverage:!!o.predictionCoverage,responseModel:o.responseModel||null,counterplay:o.counterplay??null,fixedBeam:o.fixedBeam??null,planTiers:!!o.planTiers,instinctTurns:o.instinctTurns??null,instinctRoll,disruption:o.disruption||false,statusMoves:!!o.statusMoves,weatherIds:!!o.weatherIds,roomSwing:o.roomSwing||false,regulationRules:!!o.regulationRules});
  }
  if(spec.agent==='alpha6')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
  if(spec.agent==='alpha5')return chooseAlpha5({view,actions,sets,r,profile,dex,est:estimator(view,sets,true),individual,diagnostics,tuning,history});

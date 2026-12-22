@@ -1,5 +1,25 @@
 # Changelog
 
+### Alpha.6.5.13 (Regulations.3: the AI and the Damage Calc tab in M-B to M-D)
+- Step 3 of 4 towards regulations that change through a career. `@smogon/calc` 0.12 covers M-A to M-C but not M-D, and the AI's turn simulator had no rule for abilities that set a terrain.
+- Damage (policy option `regulationRules`, primary only, `src/ai/doubles-regulation-mechanics.mjs`): Assault Vest (on 64% of M-D teams), Transistor, Dragon's Maw, Dragon Energy's power falling with HP, Toxic Boost, Storm Drain's immunity, weight-based moves on new Pokémon, and no Knock Off bonus against new Mega Stones. Against real simulator hits on M-D pool sets, 6,655 of 6,766 maximum hits match (before: 3,532 of 4,040); none of the 111 left come from Assault Vest, Transistor or Dragon's Maw.
+- Turn rules: terrain from abilities, moves and Mega Evolutions, and terrain seeds; Grassy Glide's priority on Grassy Terrain; Grassy Terrain healing; Steel Roller and Ice Spinner ending a terrain; Good as Gold; Commander (Tatsugiri inside Dondozo neither acts nor gets hit); First Impression only on the first turn. Every rating knows them: they are on the Pokémon's own card.
+- New baseline `attributes-weather-ids` is the 6.5.12.1 primary. M-A changes little: games on 12 pairs of pool teams gave the same logs with both, and about 2% of its 4,723 pool teams carry something the new rules touch (mostly Ice Spinner and Psychic Terrain), so the circuit fits were not re-run.
+- Usage in M-D at every attribute 12 (primary vs primary, Bo1, 400 games before and after on the same teams and seeds, no errors), as a share of a carrier's moves:
+
+  | | Real players | Before | After |
+  |---|---|---|---|
+  | Grassy Glide | 27.2% | 17.8% | 26.1% |
+  | Dragon Energy | 40.8% | 46.5% | 33.7% |
+  | Fake Out | 24.0% | 20.3% | 16.4% |
+  | Encore | 13.4% | 21.4% | 29.8% |
+
+- Open: Encore is now 2.2 times real players' rate, outside the usual half to one and a half times (it was 1.6 times before). Its weights were set on M-A and every regulation shares them, so they are left alone here. Fake Out moved away from real players but is inside the band. Over all moves the mean gap to real players did not change (9.2 points).
+- Game time did not change: 4.7 s of one worker's time per game, 4 workers on a 4-core cloud container.
+- Damage Calc tab: a Regulation selector (M-A to M-D) with that regulation's Pokémon, items, moves and common sets, the same corrections, and a line naming the modifiers the calculator's sentence leaves out.
+- Not handled: Friend Guard and screens in the AI's estimates, Rage Fist's growing power, moves redirected by Storm Drain or Lightning Rod.
+- Test: `test/regulation-mechanics.test.mjs`.
+
 ### Circuit.8 (strength fit and team-pool ratings after Alpha.6.5.12)
 - Re-fit of quick resolve and the AI team pool's ratings after the battle AI changes since 15 Dec (Alpha.6.5.8 to 6.5.12: Encore, Taunt, Disable, Imprison, Torment, Super Fang, sleep and status moves, Trick Room setting and anti-Trick Room). Long held the re-run until the anti-Trick Room patch was in. The games ran on the 6.5.12 primary, before 6.5.12.1 (Snowscape), which changes only snow games. Both benchmarks used seed 2027, so they replayed the 15 Dec games exactly (same trainers, teams and game seeds) with the new AI: 11.8% of the calibration games and 14.9% of the pool games changed winner.
 - `npm run benchmark:circuit-strength -- --blocks 1500 --workers 4`: 6,000 games in 3,454 s on 4 workers of a 4-core cloud container (Intel Xeon 2.30 GHz), 0.58 s a game (15 Dec: 0.72 s on a 2.10 GHz container), no failed games. `fit:circuit-strength` (52 s) keeps the per-attribute scaled curves. Cross-validated log loss: coin flip 0.6931, provisional curves as they were 0.6793, fitted curves 0.6726, with team quality 0.6640. All-20 trainers beat all-12 trainers by 73 Elo (was 67) and all-1 trainers sit 325 below (was 317); Battle Knowledge's range grew from 72 to 93 Elo (rating 1 to 20), the rest moved less. Team quality SD 72 Elo (was 77), per-match swing 100 (was 106).

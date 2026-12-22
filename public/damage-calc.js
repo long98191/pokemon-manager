@@ -16,6 +16,7 @@ const WEATHER = [['', 'None'], ['Sun', 'Sun'], ['Rain', 'Rain'], ['Sand', 'Sand'
 const TERRAIN = [['', 'None'], ['Electric', 'Electric'], ['Grassy', 'Grassy'], ['Psychic', 'Psychic'], ['Misty', 'Misty']];
 const SIDE_FLAGS = [['isHelpingHand', 'Helping Hand'], ['isReflect', 'Reflect'], ['isLightScreen', 'Light Screen'], ['isAuroraVeil', 'Aurora Veil'],
   ['isFriendGuard', 'Friend Guard'], ['isBattery', 'Battery'], ['isPowerSpot', 'Power Spot'], ['isSteelySpirit', 'Steely Spirit'], ['isTailwind', 'Tailwind']];
+const REGULATIONS = ['M-A', 'M-B', 'M-C', 'M-D'];
 const SP_MAX = 32, SP_TOTAL = 66;
 // Abilities that set the weather or terrain on entry: picking one sets the field, as on the Showdown calc.
 const SETS_WEATHER = {Drought: 'Sun', 'Orichalcum Pulse': 'Sun', Drizzle: 'Rain', 'Sand Stream': 'Sand', 'Snow Warning': 'Snow'};
@@ -29,6 +30,7 @@ const mon = (species, nature, evs, moves, ability = '', item = '') => ({species,
 let ctx = null, catalog = null, error = '', result = null, seq = 0, timer = null, importOpen = [false, false], importText = ['', ''];
 const details = new Map(), poolSets = new Map(), teamSets = new Map();
 const state = {
+  regulation: 'M-A',
   sides: [mon('Garchomp', 'Jolly', {hp: 2, atk: 32, spe: 32}, ['Earthquake', 'Dragon Claw', 'Rock Slide', 'Protect'], 'Rough Skin'),
     mon('Incineroar', 'Careful', {hp: 32, def: 14, spd: 20}, ['Fake Out', 'Flare Blitz', 'Knock Off', 'Parting Shot'], 'Intimidate')],
   field: {gameType: 'Doubles', weather: '', terrain: '', isGravity: false, isMagicRoom: false, isWonderRoom: false, sides: [{spikes: 0}, {spikes: 0}]},
@@ -43,14 +45,16 @@ async function post(path, body) {
 
 // ---- Data ----
 
+const regulationQuery = sep => sep + 'regulation=' + encodeURIComponent(state.regulation);
 async function speciesInfo(name) {
   if (!name) return null;
-  if (!details.has(name)) details.set(name, get('/api/builder/species?name=' + encodeURIComponent(name)).catch(e => { details.delete(name); throw e; }));
-  return details.get(name);
+  const loaded = details;
+  if (!loaded.has(name)) loaded.set(name, get('/api/builder/species?name=' + encodeURIComponent(name) + regulationQuery('&')).catch(e => { loaded.delete(name); throw e; }));
+  return loaded.get(name);
 }
 async function commonSets(name) {
   if (!name) return null;
-  if (!poolSets.has(name)) poolSets.set(name, get('/api/calc/sets?species=' + encodeURIComponent(name)).catch(() => ({sets: []})));
+  if (!poolSets.has(name)) poolSets.set(name, get('/api/calc/sets?species=' + encodeURIComponent(name) + regulationQuery('&')).catch(() => ({sets: []})));
   return poolSets.get(name);
 }
 // Your library teams' sets, read once per team text.
@@ -78,7 +82,7 @@ async function loadSide(i) {
 // ---- Calculation ----
 
 function payload() {
-  return {sides: state.sides.map(s => ({species: s.species, ability: s.ability, item: s.item, nature: s.nature, evs: s.evs, boosts: s.boosts,
+  return {regulation: state.regulation, sides: state.sides.map(s => ({species: s.species, ability: s.ability, item: s.item, nature: s.nature, evs: s.evs, boosts: s.boosts,
     status: s.status, hpPct: s.hpPct, mega: s.mega, moves: s.moves.map(m => ({name: m.name, crit: m.crit}))})), field: state.field};
 }
 function schedule(full = false) {
@@ -139,7 +143,7 @@ function mainResult() {
   if (r.error) return `<p class="red">${E(r.name)}: ${E(r.error)}</p>`;
   const who = result.mons[side].species;
   if (r.status) return `<p><strong>${E(who)}'s ${E(r.name)}</strong> is a status move: it deals no direct damage.</p>`;
-  return `<p class="dc-desc">${E(r.desc)}</p><p class="tb-hint">Possible damage amounts: (${r.rolls.map(E).join(', ')})${r.accuracy ? ` · ${r.accuracy}% accuracy` : ''}${r.priority ? ` · priority ${r.priority > 0 ? '+' : ''}${r.priority}` : ''}</p>`;
+  return `<p class="dc-desc">${E(r.desc)}</p>${r.extras?.length ? `<p class="tb-hint">Also counted: ${r.extras.map(E).join(', ')}</p>` : ''}<p class="tb-hint">Possible damage amounts: (${r.rolls.map(E).join(', ')})${r.accuracy ? ` · ${r.accuracy}% accuracy` : ''}${r.priority ? ` · priority ${r.priority > 0 ? '+' : ''}${r.priority}` : ''}</p>`;
 }
 function resultsCard() {
   const name = i => E(result?.mons?.[i]?.species || state.sides[i].species || 'Pokémon ' + (i + 1));
@@ -202,6 +206,7 @@ function fieldPanel() {
     ${SIDE_FLAGS.map(([k, l]) => check(`field.sides.${i}.${k}`, l, f.sides[i][k])).join('')}</div>`;
   return `<section class="card dc-panel dc-fieldpanel"><div class="row between"><h2>Field</h2><button class="small" data-dc-act="swap">Swap sides</button></div>
     <div class="dc-grid">
+      ${field('Regulation', `<select data-dc-regulation>${REGULATIONS.map(r => opt(r, r, state.regulation)).join('')}</select>`)}
       ${field('Format', sel('field.gameType', [['Doubles', 'Doubles'], ['Singles', 'Singles']], f.gameType))}
       ${field('Weather', sel('field.weather', WEATHER, f.weather))}
       ${field('Terrain', sel('field.terrain', TERRAIN, f.terrain))}
@@ -226,9 +231,17 @@ export function renderDamageCalc() {
   return `<div id="dc-root">${inner()}</div>`;
 }
 async function start() {
-  try { catalog = await get('/api/builder/catalog'); } catch (e) { error = e.message; }
+  try { catalog = await get('/api/builder/catalog' + regulationQuery('?')); } catch (e) { error = e.message; }
   await Promise.all([loadSide(0), loadSide(1), refreshLibrary()]);
   await compute(true);
+}
+// Another regulation has its own Pokémon, items, moves and common sets. The two
+// Pokémon stay as entered.
+async function changeRegulation(value) {
+  if (!REGULATIONS.includes(value) || value === state.regulation) return;
+  state.regulation = value; error = ''; result = null;
+  for (const m of [details, poolSets, ready.details, ready.pool]) m.clear();
+  redraw(); await start();
 }
 async function refreshLibrary() { try { cachedLibrary = await librarySets(); } catch { cachedLibrary = []; } }
 
@@ -303,6 +316,7 @@ export function installDamageCalc(context) {
   document.addEventListener('change', e => {
     const el = e.target;
     if (el.dataset?.dc) return void onChange(el, false);
+    if (el.dataset?.dcRegulation != null) return void changeRegulation(el.value);
     if (el.dataset?.dcLoad != null) {
       const i = Number(el.dataset.dcLoad), [kind, k] = el.value.split(':');
       const set = kind === 'lib' ? cachedLibrary[Number(k)]?.set : kind === 'pool' ? cached(poolSets, state.sides[i].species)?.sets?.[Number(k)]?.set : null;
@@ -323,7 +337,7 @@ export function installDamageCalc(context) {
     if (kind === 'import-close') { importOpen[i] = false; redraw(); return; }
     if (kind === 'import') {
       try {
-        const {sets} = await post('/api/builder/import', {text: importText[i]});
+        const {sets} = await post('/api/builder/import' + regulationQuery('?'), {text: importText[i]});
         if (!sets.length) throw Error('Paste a set to import');
         importOpen[i] = false; importText[i] = ''; error = '';
         await replaceSide(i, fromSet(sets[0]));

@@ -12,6 +12,7 @@ import {fittedResponseProbabilities} from './doubles-response-model.mjs';
 import {predictionLadder} from './doubles-prediction-ladder.mjs';
 import {planTier,instinctChance,ALL_PLANS} from './doubles-plan-tiers.mjs';
 import {STATUS_MOVES,STATUS_UTILITY,isStatusMove} from './doubles-status-moves.mjs';
+import {terrainForMove,blocksStatus,isCommanding,isCommanded,commanderEstimator} from './doubles-regulation-mechanics.mjs';
 import {roomContext,roomPrice,roomValues,roomSet,roomUp,ownRoomUp,knowsTrickRoom} from './doubles-trick-room.mjs';
 import {disruptionContext,statusValue,lockedMoveValue,futureFactor,priorityBlock,encoreable,disableable,disabledMove,isDisabled,disableTurns,disruptionMoves,disruptionRules,isImprisoning,isTormented,IMPRISON_TURNS} from './doubles-disruption.mjs';
 const pools=new WeakMap(),id=moveID;
@@ -59,6 +60,7 @@ function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
  if(part.pp!=null&&part.pp<=2)e.resource+=c.t.lowPPCost;
  if(protection.has(m.id)){e.kind='protect';e.success=protection.has(id(last))?1/3:1;e.resource+=protection.has(id(last))?.09:.015;return e;}
  if(['sunnyday','raindance','sandstorm','snowscape'].includes(m.id))return {...e,kind:'weather',weather:({sunnyday:'SunnyDay',raindance:'RainDance',sandstorm:'Sandstorm',snowscape:'Snow'})[m.id],utility:.10};
+ if(c.regulationRules&&terrainForMove(m.id))return {...e,kind:'terrain',terrain:terrainForMove(m.id),utility:.10};
  if(m.id==='wideguard')return {...e,kind:'wideguard'};
  if(m.id==='helpinghand')return {...e,kind:'helpinghand'};
  if(m.id==='tailwind'&&(side===0?view.ownSideConditions:view.opponent.sideConditions)?.Tailwind)return {...e,kind:'support',utility:0,effect:0};
@@ -78,22 +80,24 @@ function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
   // Alpha.6.5.10.1: sleep, poison and paralysis moves carry their status (doubles-status-moves.mjs).
   if(c.statusMoves&&isStatusMove(m.id)){event.statusMove=true;event.targetStatus=STATUS_MOVES[m.id];event.utility=STATUS_UTILITY[event.targetStatus]*c.mechanics;}
   event.effect=supportEffect(event,p,q,hostile,view.field);
+  if(c.regulationRules&&t.slot!=null&&q!==p&&isLive(q)&&(blocksStatus(q,p)||isCommanding(q,(t.side===side?own:foes)[1-t.slot])))event.effect=0;
   // Alpha.6.5.8: Encore and Taunt (6.5.9.1: and Disable) are valued by the turn simulator (doubles-disruption.mjs), not a flat bonus.
-  if(c.disruption?.moves.has(m.id)){event.utility=0;event.disrupt=true;event.encore=m.id==='encore';event.disable=m.id==='disable';event.imprison=m.id==='imprison';event.effect=hostile||m.id==='imprison'?1:0;}
+  if(c.disruption?.moves.has(m.id)){event.utility=0;event.disrupt=true;event.encore=m.id==='encore';event.disable=m.id==='disable';event.imprison=m.id==='imprison';event.effect=hostile||m.id==='imprison'?1:0;if(c.regulationRules&&m.id!=='imprison'&&isLive(q)&&blocksStatus(q,p))event.effect=0;}
   return event;
  }
  e.kind='attack';e.type=m.type;e.charge=!!m.flags?.charge||['solarbeam','solarblade','dig','fly','bounce','dive','phantomforce','shadowforce','skullbash','meteorbeam','electroshot'].includes(m.id);e.recoil=m.recoil?m.recoil[0]/m.recoil[1]:0;e.drain=m.drain?m.drain[0]/m.drain[1]:0;e.contact=!!m.flags?.contact;e.spread=spreadMove(m.target||part.target);e.targets=e.spread?[0,1].map(slot=>({side:1-side,slot})):part.targetLoc>0?[{side:1-side,slot:part.targetLoc-1}]:part.targetLoc<0?[{side,slot:-part.targetLoc-1}]:[];
  if(['allAdjacent','all'].includes(m.target||part.target))e.targets.push({side,slot:1-slot});
- e.flinch=m.id==='fakeout'&&fakeOutEligible(p,view.turn,last);e.invalid=m.id==='fakeout'&&!fakeOutEligible(p,view.turn,last);e.conditional=m.id==='suckerpunch';e.speedDrop=['icywind','electroweb','bulldoze'].includes(m.id);e.statChanges=attackStatChanges(m);return e;
+ e.flinch=m.id==='fakeout'&&fakeOutEligible(p,view.turn,last);e.invalid=(m.id==='fakeout'||!!c.regulationRules&&m.id==='firstimpression')&&!fakeOutEligible(p,view.turn,last);e.conditional=m.id==='suckerpunch';e.speedDrop=['icywind','electroweb','bulldoze'].includes(m.id);e.statChanges=attackStatChanges(m);return e;
 }
 function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Map(),fitted=null){
  return view.activeOpp.map((p,i)=>{
-  if(!isLive(p))return [{kind:'pass',side:1,slot:i,weight:1}];
+  if(!isLive(p)||c.regulationRules&&isCommanding(p,view.activeOpp[1-i]))return [{kind:'pass',side:1,slot:i,weight:1}];
+  const stuck=!!c.regulationRules&&isCommanded(p,view.activeOpp[1-i]);
   const rows=[],known=!!p.sheet?.moves,prev=id(last[1][i]),locked=['choicescarf','choiceband','choicespecs'].includes(effectiveItem(p))&&prev;
   const continuing=executionRefined?prepared.get('1:'+i):null;
   const canMega=!continuing&&!view.opponent.pokemon.some(q=>q.mega||dex.species.get(q.species).isMega)&&!!megaForm(dex,p,{mega:true},sets,1);
   for(const {move:m,source} of legalThreatMoves(dex,p,view.activeOwn,c)){
-   if(continuing&&m.id!==continuing)continue;if(!continuing&&estimatedPP(dex,p,m,view)<=0)continue;if(locked&&prev!==m.id)continue;if(m.id==='fakeout'&&!fakeOutEligible(p,view.turn,prev))continue;if(m.category==='Status'&&Object.keys(p.volatiles||{}).some(k=>id(k)==='taunt'))continue;if(c.disruption?.moves.has('disable')&&m.id===disabledMove(p))continue;if(c.disruption?.rules?.has('torment')&&prev&&m.id===prev&&isTormented(p))continue;if(c.disruption?.moves.has('imprison')&&view.activeOwn.some(q=>isLive(q)&&isImprisoning(q)&&moveIds(q.moves).includes(m.id)))continue;
+   if(continuing&&m.id!==continuing)continue;if(!continuing&&estimatedPP(dex,p,m,view)<=0)continue;if(locked&&prev!==m.id)continue;if((m.id==='fakeout'||c.regulationRules&&m.id==='firstimpression')&&!fakeOutEligible(p,view.turn,prev))continue;if(m.category==='Status'&&Object.keys(p.volatiles||{}).some(k=>id(k)==='taunt'))continue;if(c.disruption?.moves.has('disable')&&m.id===disabledMove(p))continue;if(c.disruption?.rules?.has('torment')&&prev&&m.id===prev&&isTormented(p))continue;if(c.disruption?.moves.has('imprison')&&view.activeOwn.some(q=>isLive(q)&&isImprisoning(q)&&moveIds(q.moves).includes(m.id)))continue;
    const part={kind:'move',move:m.id,target:m.target,mega:canMega};
    if(m.category==='Status'){
     const targeted=['normal','adjacentFoe','any'].includes(m.target),locs=targeted?view.activeOwn.flatMap((q,j)=>isLive(q)?[j+1]:[]):[null];
@@ -116,9 +120,9 @@ function predict(view,dex,est,c,last,sets,executionRefined=false,prepared=new Ma
     rows.push({...e,source,weight:(source==='learnset hypothesis'?.3:1)*(.02+Math.max(0,value))**2});
    }
   }
-  if(fitted)return fittedResponses({view,dex,est,c,last,sets,slot:i,rows,known,continuing,fitted});
+  if(fitted)return fittedResponses({view,dex,est,c,last,sets,slot:i,rows,known,continuing:continuing||stuck,fitted});
   const attackMax=Math.max(.03,...rows.map(x=>x.weight)),seen=view.opponent.pokemon.filter(q=>q.seen).length;
-  const reserves=continuing?[]:view.opponent.pokemon.filter(q=>isLive(q)&&!q.active&&!view.activeOpp.some(x=>x?.id===q.id)&&(q.seen||(known&&seen<4)));
+  const reserves=continuing||stuck?[]:view.opponent.pokemon.filter(q=>isLive(q)&&!q.active&&!view.activeOpp.some(x=>x?.id===q.id)&&(q.seen||(known&&seen<4)));
   const threat=q=>Math.max(0,...view.activeOwn.filter(isLive).flatMap(a=>(a.moves||[]).map(n=>dex.moves.get(n)).filter(m=>m.category!=='Status').map(m=>typeMult(dex,m.type,q))));
   for(const q of reserves.sort((a,b)=>threat(a)-threat(b)).slice(0,2)){const gain=threat(p)-threat(q),w=attackMax*(.05+.12*Math.max(0,gain)+.15*(1-monHP(p)))*(.6+.8*c.anticipation);rows.push({...eventFor(view,dex,1,i,{kind:'switch',replacement:q},null,c,last[1][i],sets),source:q.seen?'seen reserve':'possible sheet reserve',weight:w});}
   // Keep at least a plausible disruptive/support response and a switch when available.
@@ -219,7 +223,7 @@ export function selectBeam(rows,cap){
 export function selectCalibratedBeam(rows,cap){
  const sorted=[...rows].sort((a,b)=>b.cheap-a.cheap||a.a.id.localeCompare(b.a.id)),out=[],seen=new Set(),add=x=>{if(x&&!seen.has(x.a.id)&&out.length<cap){out.push(x);seen.add(x.a.id);}};
  const attack=e=>e?.kind==='attack'&&!e.invalid&&e.move!=='fakeout';
- const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||!!e.encore||!!e.disable||!!e.imprison||['taunt','fakeout'].includes(e.move)&&!e.invalid:false;
+ const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather','terrain'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||!!e.encore||!!e.disable||!!e.imprison||['taunt','fakeout'].includes(e.move)&&!e.invalid:false;
  for(const x of sorted.slice(0,Math.max(1,Math.floor(cap*.48))))add(x);
  const queues=[];for(const kind of ['protect','switch','control','interrupt'])for(const slot of [0,1]){
   const keys=new Set(),q=[];for(const x of sorted){const a=x.events[slot]||{},b=x.events[1-slot];if(!category(a,kind)||!attack(b))continue;const k=[b.part?.targetLoc??0,b.spread,!!a.megaMon,!!b.megaMon,a.kind==='switch'?a.replacement?.id:''].join(':');if(!keys.has(k)){keys.add(k);q.push(x);}}queues.push(q);
@@ -241,7 +245,7 @@ export function selectRefinedBeam(rows,cap,roles=ALL_PLANS.roles){
  const add=x=>{if(!x||ids.has(x.a.id)||out.length>=cap)return;out.push(x);ids.add(x.a.id);intentions.add(intent(x));};
  if(cap>=sorted.length)return sorted;
  const attack=e=>e?.kind==='attack'&&!e.invalid&&e.move!=='fakeout';
- const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||!!e.encore||!!e.disable||!!e.imprison||e.move==='taunt'||e.move==='fakeout'&&!e.invalid:false;
+ const category=(e,k)=>k==='protect'?e.kind==='protect':k==='switch'?e.kind==='switch':k==='control'?['tailwind','trickroom','weather','terrain'].includes(e.kind)||!!e.speedDrop||boosting.has(e.move)||e.move==='thunderwave':k==='interrupt'?['redirect','wideguard','helpinghand'].includes(e.kind)||e.flinch||!!e.encore||!!e.disable||!!e.imprison||e.move==='taunt'||e.move==='fakeout'&&!e.invalid:false;
  const paired=(x,k,slot)=>category(x.events[slot]||{},k)&&attack(x.events[1-slot]);
  const double=x=>x.events.length===2&&x.events.every(attack)&&x.events[0].part?.targetLoc>0&&x.events[0].part.targetLoc===x.events[1].part?.targetLoc;
  const unthought=roles.length<ALL_PLANS.roles.length?x=>ALL_PLANS.roles.some(k=>!roles.includes(k)&&(k==='double'?double(x):paired(x,k,0)||paired(x,k,1))):()=>false;
@@ -405,7 +409,7 @@ export function disruptionQuick(ctx,events,get,parts,view){
  events.forEach((e,i)=>{if(!e?.disrupt)return;const x=get(parts[i]).x;add-=x.utility||0;
   if(e.move==='imprison'){if(isImprisoning(view.activeOwn[e.slot]))return;add+=ctx.imprisonValue(0,e.slot)+(k.sameTurn?ctx.imprisonNowValue(e.slot,e.priority||0):0);return;}
   const j=(e.part?.targetLoc||0)-1,q=view.activeOpp[j],p=view.activeOwn[e.slot];if(j<0||!isLive(q))return;
-  if(effectiveAbility(p)==='prankster'&&q.types?.includes('Dark'))return;
+  if(effectiveAbility(p)==='prankster'&&q.types?.includes('Dark')||ctx.regulationRules&&blocksStatus(q,p))return;
   if(k.blockers&&priorityBlock({source:p,target:q,targetAlly:isLive(view.activeOpp[1-j])?view.activeOpp[1-j]:null,priority:e.priority,field:view.field}))return;
   if(k.reflect&&(effectiveAbility(q)==='magicbounce'||effectiveItem(q)==='mentalherb'||[q,view.activeOpp[1-j]].some(r=>isLive(r)&&effectiveAbility(r)==='aromaveil')))return;
   const first=k.sameTurn&&e.priority>0;
@@ -416,16 +420,18 @@ export function disruptionQuick(ctx,events,get,parts,view){
   add+=ctx.lockValue(1,j,last,2)+(first?ctx.weights.lock*ctx.lockGap(1,j,last):0);});
  return add;
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false,statusMoves=false,weatherIds=false,roomSwing=false}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false,statusMoves=false,weatherIds=false,roomSwing=false,regulationRules=false}){
  // The Damage Calculation ladder replaces the interim perception width and
  // tells the turn simulator what the trainer recognises.
- const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{}),...(statusMoves?{statusMoves:true}:{}),...(weatherIds?{weatherIds:true}:{})},weights=alpha5Weights(c);
+ const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{}),...(statusMoves?{statusMoves:true}:{}),...(weatherIds?{weatherIds:true}:{}),...(regulationRules?{regulationRules:true}:{})},weights=alpha5Weights(c);
  // Alpha.6.5.6.2: Tactical Coordination decides which pairings the trainer thinks of.
  const plan=planTiers?planTier(profile?.battling?.tacticalCoordination):ALL_PLANS;
  const v44=!legacySpeed&&!speedV42&&!speedV43,executionRefined=v44&&calibration!=='beam',beamRefined=v44&&calibration!=='execution',timings={},started=performance.now(),mark=()=>performance.now();let damageMs=0,damageInvocations=0;
  const sequenceMetrics=benchmarkSequenceMetrics?createSequenceMetrics():null,hitCache=benchmarkSequenceOptimization?new WeakMap():null,sequenceTrace=benchmarkSequenceAudit?[]:null;
  if(diagnostics){const raw=est.damage;est={...est,damage:(...args)=>{const t=mark();try{return raw(...args);}finally{damageMs+=mark()-t;damageInvocations++;}}};}
  if(view.phase==='preview')return preview({view,actions,sets,dex,c,r,diagnostics,profile});
+ // Alpha.6.5.13: nothing hits a Tatsugiri in Dondozo's mouth; the turn simulator checks that on its own board.
+ const boardDamage=est.damage;if(regulationRules)est=commanderEstimator(est,view);
  // Alpha.6.5.8: never Encore, Taunt or Disable the partner.
  const disrupting=disruptionMoves(disruption),jailed=new Set(disrupting?.has('imprison')?view.activeOpp.filter(q=>isLive(q)&&isImprisoning(q)).flatMap(q=>moveIds(q.sheet?.moves||q.revealedMoves)):[]);
  // Alpha.6.5.9.2: the game hides an Imprisoned move from the request, so leave out moves an Imprisoning foe is known to have.
@@ -441,19 +447,19 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  const speedContext=!legacySpeed&&!view.forced?(speedV42?buildV42:buildActionSpeedContext)({dex,view,sets,profile,priorModel,evidenceCache,profileRuntime:diagnostics,optimizeCompletion:v44,optimizeModifiers:benchmarkSequenceOptimization,sequenceMetrics}):null;timings.speedContextMs=mark()-t;
  if(speedContext)est.observeSpeed?.(speedContext);
  est.setPhase?.('preliminary');
- const tier=responseModel==='ladder'?predictionLadder(profile?.battling?.prediction):null,last=observedLastMoves(view,sequenceMetrics),fitted=responseModel?{model:tier?tier.model:responseModel,...(tier?{share:tier.share,maxResponses:tier.maxResponses}:{}),lastActions:lastOpponentActions(view,observedLastMoves(view))}:null,prepared=executionRefined?observedChargePreparations(view,sequenceMetrics):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
+ const tier=responseModel==='ladder'?predictionLadder(profile?.battling?.prediction):null,last=observedLastMoves(view,sequenceMetrics),fitted=responseModel?{model:tier?tier.model:responseModel,...(tier?{share:tier.share,maxResponses:tier.maxResponses}:{}),lastActions:lastOpponentActions(view,observedLastMoves(view))}:null,prepared=executionRefined?observedChargePreparations(view,sequenceMetrics):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}let x=individual(p,view,est,executionRefined?e:null);if(regulationRules&&e.invalid&&e.move==='firstimpression')x={...x,score:0,targets:[],allyDamage:0};if(regulationRules&&e.kind==='helpinghand'&&isLive(view.activeOwn[1-p.slot])&&blocksStatus(view.activeOwn[1-p.slot],view.activeOwn[p.slot]))x={...x,score:x.score-(x.utility||0),utility:0,blocked:true};memo.set(k,{x,e});}return memo.get(k);};
  // Alpha.6.5.11: price a fresh room once a decision, before any plan is scored.
  // Alpha.6.5.12: also when only the opponent can use Trick Room, and under a room that is up.
  const rooms=roomSet(roomSwing);
  if(rooms&&!view.forced){const threats=p=>legalThreatMoves(dex,p,view.activeOwn,c).map(x=>x.move),ownRoom=view.activeOwn.some(knowsTrickRoom);
   if(!rooms.opposing){if(!roomUp(view)&&ownRoom){const ctx=roomContext(profile);c.room={...ctx,...roomPrice(ctx,{view,dex,est,sets,threats})};}}
   else if(ownRoom||view.activeOpp.some(q=>isLive(q)&&threats(q).some(m=>m.id==='trickroom'))){const ctx=roomContext(profile);c.room={...ctx,opposing:true,...roomValues(ctx,{view,dex,est,sets,threats},{flat:.06*c.speed})};}}
- if(disrupting&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile,{moves:disrupting,rules:disruptionRules(disruption),roomStop:c.room?.priced?c.room.stop:null}),{view,dex,est,c,last,sets});
+ if(disrupting&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile,{moves:disrupting,rules:disruptionRules(disruption),regulationRules,roomStop:c.room?.priced?c.room.stop:null}),{view,dex,est,c,last,sets});
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
  if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&effectiveAbility(p)!==effectiveAbility(view.activeOwn[e.slot])&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&effectiveAbility(partner.megaMon)!==effectiveAbility(view.activeOwn[partner.slot])&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});
  let cheap=z.reduce((n,x)=>n+x.x.score+(x.e.kind==='support'&&x.e.effect!=null?(x.e.effect-1)*(x.x.utility||0):0)+(c.room&&x.e.kind==='trickroom'?(c.room.up?-c.room.old:c.room.price)-(x.x.utility||0):0),0);
- for(const i of [0,1]){const x=z[i].x,y=z[1-i].x;if(plan.focusFire&&events[1-i].kind==='protect')cheap+=x.allyDamage*.7;if(plan.support&&events[i].kind==='helpinghand'&&y.targets.length)cheap+=.2*y.targets.reduce((n,t)=>n+t.damage,0);}
+ for(const i of [0,1]){const x=z[i].x,y=z[1-i].x;if(plan.focusFire&&events[1-i].kind==='protect')cheap+=x.allyDamage*.7;if(plan.support&&events[i].kind==='helpinghand'&&!x.blocked&&y.targets.length)cheap+=.2*y.targets.reduce((n,t)=>n+t.damage,0);}
  if(plan.focusFire)for(const i of [0,1]){const d=z[0].x.targets.find(t=>t.i===i),e=z[1].x.targets.find(t=>t.i===i);if(d&&e){const h=monHP(view.activeOpp[i]);cheap-=Math.max(0,d.damage+e.damage-h);if(d.damage<h&&e.damage<h&&d.damage+e.damage>=h)cheap+=.3;}}
  return {a,events,cheap};});
  timings.preliminaryMs=mark()-started-timings.speedContextMs;t=mark();
@@ -485,7 +491,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  const damage=(p,q,e,targetSide,context)=>{
   let m=moveCache?.get(e.move);if(m){if(sequenceMetrics)sequenceMetrics.moveCacheHits++;}
   else{m=dex.moves.get(e.move);moveCache?.set(e.move,m);if(sequenceMetrics)sequenceMetrics.moveLookups++;}
-  return est.damage(p,q,m,e.side===1,targetSide===e.side,context);
+  return boardDamage(p,q,m,e.side===1,targetSide===e.side,context);
  };
  timings.boardMs=mark()-t;t=mark();
  est.setPhase?.('sequential');
