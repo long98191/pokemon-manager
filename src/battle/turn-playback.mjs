@@ -21,7 +21,7 @@ const EFFECT = new Set(['-status', '-curestatus', '-boost', '-unboost', '-setboo
   '-clearpositiveboost', '-invertboost', '-mega', 'detailschange', '-formechange', '-ability', '-item', '-enditem', '-weather', '-fieldstart',
   '-fieldend', '-sidestart', '-sideend', '-start', '-end', '-activate', '-immune', '-miss', '-fail', 'cant', '-transform', 'swap', '-crit',
   '-terastallize', 'start']);
-const WEATHER = {RainDance: 'Rain', SunnyDay: 'Sun', Sandstorm: 'Sandstorm', Snow: 'Snow', Hail: 'Hail', DesolateLand: 'Harsh sunlight',
+const WEATHER = {RainDance: 'Rain', SunnyDay: 'Sun', Sandstorm: 'Sandstorm', Snow: 'Snow', Snowscape: 'Snow', Hail: 'Hail', DesolateLand: 'Harsh sunlight',
   PrimordialSea: 'Heavy rain', DeltaStream: 'Strong winds'};
 
 const nameOf = ident => String(ident || '').split(': ').slice(1).join(': ');
