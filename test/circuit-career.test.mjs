@@ -310,7 +310,7 @@ test('a saved career picks up where it stopped, mid-event and mid-advance', asyn
 
 test('dropping, quick fidelity and the Japan path', async () => {
   const ctrl = controller({fidelity: 'quick'});
-  ctrl.action('new', {name: 'Aki', residence: 'JP', seed: 7});
+  ctrl.action('new', {name: 'Aki', residence: 'JP', seed: 6});
   const view = ctrl.view().career;
   assert.equal(view.leaderboard, null);
   assert.equal(view.qualification.path, 'japan');
