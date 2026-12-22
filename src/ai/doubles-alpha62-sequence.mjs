@@ -142,7 +142,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  // legacy baselines and DC 1-2 keep expected HP and the chance to be up.
  const histogram=damageCorrections&&!perceive.qualitative,ws=histogram?createHPWorkspace():null;
  const sync=a=>{const x=summarizeHP(a.dist);a.hp=x.hp;a.alive=x.alive;if(a.hp<1e-8||a.alive<1e-8){a.hp=0;a.alive=0;a.dist=[];}};
- const state=board.flatMap((side,s)=>side.map((p,i)=>actor(p,s,i,histogram))),initial=state.map(x=>x.hp),features={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},execution=[],queue=events.filter(Boolean).map(e=>({...e})),guards=[0,0];let room=trickRoom,redirect=[null,null],weather=field.weather||null,megaDone=false;const conditions=sideConditions.map(x=>({...x})),bench=reserves.map(x=>[...x]);
+ const state=board.flatMap((side,s)=>side.map((p,i)=>actor(p,s,i,histogram))),initial=state.map(x=>x.hp),features={damage:0,ko:0,incoming:0,lost:0,friendlyFire:0,support:0,position:0,resource:0,progress:0,productiveSupport:0,ineffective:0},execution=[],queue=events.filter(Boolean).map(e=>({...e})),guards=[0,0];let room=trickRoom,roomSet=0,redirect=[null,null],weather=field.weather||null,megaDone=false;const conditions=sideConditions.map(x=>({...x})),bench=reserves.map(x=>[...x]);
  const boardContext=()=>({...field,weather,sideConditions:conditions,conditions:{...field.conditions,'Trick Room':room}});
  // Alpha.6.5.8 (primary only): Encore, Taunt and priority blockers, as the
  // trainer's Battle Knowledge sees them (doubles-disruption.mjs).
@@ -347,7 +347,16 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   if(e.kind==='heal'){if(e.side===0)features.resource+=e.resource||0;heal(a,(e.heal||.5)*chance);continue;}
   if(e.kind==='weather'){const changes=weather!==e.weather;if(chance>=.5&&changes)weather=e.weather;if(e.side===0){features.support+=(changes?e.utility||0:0)*chance;features.productiveSupport+=changes?chance:0;features.ineffective+=changes?0:chance;}continue;}
   if(e.kind==='tailwind'){const changes=!conditions[e.side].Tailwind;if(chance>=.5&&changes)conditions[e.side].Tailwind=1;if(e.side===0){features.support+=(changes?e.utility||0:0)*chance;features.productiveSupport+=changes?chance:0;features.ineffective+=changes?0:chance;}continue;}
-  if(e.kind==='trickroom'){if(chance>=.5)room=!room;if(e.side===0){features.support+=(e.utility||0)*chance;features.productiveSupport+=chance;}continue;}
+  // Alpha.6.5.11: with a priced room (config.room) our Trick Room earns its
+  // price only when it sets a room; one that ends a room the opponent set
+  // earlier this turn keeps the old flat value (the opponent's room is not
+  // priced yet), and an opposing Trick Room after ours takes our room away.
+  if(e.kind==='trickroom'){
+   if(config?.room){
+    if(e.side===0){const v=room?.06*config.speed:(e.utility||0);features.support+=v*chance;if(v>0)features.productiveSupport+=chance;else features.ineffective+=chance;if(!room)roomSet+=v*chance;}
+    else if(room&&roomSet){features.support-=roomSet*chance;roomSet*=1-chance;}
+    if(chance>=.5)room=!room;continue;}
+   if(chance>=.5)room=!room;if(e.side===0){features.support+=(e.utility||0)*chance;features.productiveSupport+=chance;}continue;}
   if(e.side===0)features.resource+=(e.resource||0)*chance;
   if(e.kind==='support'){
    if(dis?.moves.has(e.move)){if(e.move==='imprison')imprison(e,a,chance);else disrupt(e,a,chance);continue;}

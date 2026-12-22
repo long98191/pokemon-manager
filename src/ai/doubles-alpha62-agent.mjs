@@ -11,6 +11,7 @@ import {fittedResponseProbabilities} from './doubles-response-model.mjs';
 import {predictionLadder} from './doubles-prediction-ladder.mjs';
 import {planTier,instinctChance,ALL_PLANS} from './doubles-plan-tiers.mjs';
 import {STATUS_MOVES,STATUS_UTILITY,isStatusMove} from './doubles-status-moves.mjs';
+import {roomContext,roomPrice,roomUp,ownRoomUp,knowsTrickRoom} from './doubles-trick-room.mjs';
 import {disruptionContext,statusValue,lockedMoveValue,futureFactor,priorityBlock,encoreable,disableable,disabledMove,isDisabled,disableTurns,disruptionMoves,disruptionRules,isImprisoning,isTormented,IMPRISON_TURNS} from './doubles-disruption.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
@@ -61,7 +62,8 @@ function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
  if(m.id==='helpinghand')return {...e,kind:'helpinghand'};
  if(m.id==='tailwind'&&(side===0?view.ownSideConditions:view.opponent.sideConditions)?.Tailwind)return {...e,kind:'support',utility:0,effect:0};
  if(m.id==='tailwind')return {...e,kind:'tailwind',utility:(side===0?view.ownSideConditions:view.opponent.sideConditions)?.Tailwind?0:.12*c.speed};
- if(m.id==='trickroom')return {...e,kind:'trickroom',utility:.06*c.speed};
+ // Alpha.6.5.11: our fresh room is worth its speed-order swing (c.room, set only when no room is up).
+ if(m.id==='trickroom')return {...e,kind:'trickroom',utility:side===0&&c.room?c.room.price:.06*c.speed};
  if(m.heal&&m.category==='Status')return {...e,kind:'heal',heal:m.heal[0]/m.heal[1]};
  if(m.category==='Status'){
   let utility=0;if(boosting.has(m.id)){const boost=Object.values(p.boosts||{}).reduce((n,v)=>n+Math.max(0,v),0);utility=c.t.setupValue*Math.max(0,1-boost/6);}
@@ -389,7 +391,7 @@ export function disruptionQuick(ctx,events,get,parts,view){
   add+=ctx.lockValue(1,j,last,2)+(first?ctx.weights.lock*ctx.lockGap(1,j,last):0);});
  return add;
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false,statusMoves=false}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false,statusMoves=false,roomSwing=false}){
  // The Damage Calculation ladder replaces the interim perception width and
  // tells the turn simulator what the trainer recognises.
  const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{}),...(statusMoves?{statusMoves:true}:{})},weights=alpha5Weights(c);
@@ -404,6 +406,8 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  // Alpha.6.5.9.2: the game hides an Imprisoned move from the request, so leave out moves an Imprisoning foe is known to have.
  // Alpha.6.5.10.1: never put the partner to sleep, poison it or paralyse it.
  let valid=actions.filter(a=>a.parts&&!(disrupting&&a.parts.some(p=>p.kind==='move'&&disrupting.has(id(p.move))&&p.targetLoc<0))&&!(statusMoves&&a.parts.some(p=>p.kind==='move'&&isStatusMove(p.move)&&p.targetLoc<0)));
+ // Alpha.6.5.11: every rating knows not to reverse its own room, nor to set a room and end it in the same turn.
+ if(roomSwing){const rooms=a=>a.parts.filter(p=>p.kind==='move'&&id(p.move)==='trickroom').length,own=ownRoomUp(view),free=valid.filter(a=>own?!rooms(a):rooms(a)<2);if(free.length)valid=free;}
  if(jailed.size){const free=valid.filter(a=>!a.parts.some(p=>p.kind==='move'&&jailed.has(id(p.move))&&id(p.move)!=='struggle'));if(free.length)valid=free;}if(!valid.length)return {actionId:actions[0].id,metrics:{...est.metrics(),expanded:actions.length,retained:1,responses:0,evaluated:0,scenarios:0}};
  // Speed hypotheses depend on the public view only. Build them first so an
  // estimator that shares one investment vector between Speed and damage can
@@ -413,11 +417,13 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  if(speedContext)est.observeSpeed?.(speedContext);
  est.setPhase?.('preliminary');
  const tier=responseModel==='ladder'?predictionLadder(profile?.battling?.prediction):null,last=observedLastMoves(view,sequenceMetrics),fitted=responseModel?{model:tier?tier.model:responseModel,...(tier?{share:tier.share,maxResponses:tier.maxResponses}:{}),lastActions:lastOpponentActions(view,observedLastMoves(view))}:null,prepared=executionRefined?observedChargePreparations(view,sequenceMetrics):new Map(),memo=new Map(),get=p=>{const k=p.slot+':'+p.id;if(!memo.has(k)){const m=p.kind==='move'?dex.moves.get(p.move):null,e=eventFor(view,dex,0,p.slot,p,m,c,last[0][p.slot],sets);if(executionRefined&&e.kind==='attack'&&isChargingMove(m)){e.charge=true;e.chargePrepared=prepared.get('0:'+p.slot)===e.move;}memo.set(k,{x:individual(p,view,est,executionRefined?e:null),e});}return memo.get(k);};
+ // Alpha.6.5.11: price a fresh room once a decision, before any plan is scored.
+ if(roomSwing&&!view.forced&&!roomUp(view)&&view.activeOwn.some(knowsTrickRoom)){const ctx=roomContext(profile);c.room={...ctx,...roomPrice(ctx,{view,dex,est,sets,threats:p=>legalThreatMoves(dex,p,view.activeOwn,c).map(x=>x.move)})};}
  if(disrupting&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile,{moves:disrupting,rules:disruptionRules(disruption)}),{view,dex,est,c,last,sets});
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
  if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&effectiveAbility(p)!==effectiveAbility(view.activeOwn[e.slot])&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&effectiveAbility(partner.megaMon)!==effectiveAbility(view.activeOwn[partner.slot])&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});
- let cheap=z.reduce((n,x)=>n+x.x.score+(x.e.kind==='support'&&x.e.effect!=null?(x.e.effect-1)*(x.x.utility||0):0),0);
+ let cheap=z.reduce((n,x)=>n+x.x.score+(x.e.kind==='support'&&x.e.effect!=null?(x.e.effect-1)*(x.x.utility||0):0)+(c.room&&x.e.kind==='trickroom'?c.room.price-(x.x.utility||0):0),0);
  for(const i of [0,1]){const x=z[i].x,y=z[1-i].x;if(plan.focusFire&&events[1-i].kind==='protect')cheap+=x.allyDamage*.7;if(plan.support&&events[i].kind==='helpinghand'&&y.targets.length)cheap+=.2*y.targets.reduce((n,t)=>n+t.damage,0);}
  if(plan.focusFire)for(const i of [0,1]){const d=z[0].x.targets.find(t=>t.i===i),e=z[1].x.targets.find(t=>t.i===i);if(d&&e){const h=monHP(view.activeOpp[i]);cheap-=Math.max(0,d.damage+e.damage-h);if(d.damage<h&&e.damage<h&&d.damage+e.damage>=h)cheap+=.3;}}
  return {a,events,cheap};});

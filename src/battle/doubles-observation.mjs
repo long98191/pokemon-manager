@@ -6,7 +6,7 @@ const moveKey=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const clean=x=>String(x||'').replace(/^(move|ability|item): /,'');
 const identName=x=>String(x||'').split(': ').slice(1).join(': ');
 export class DoublesObservation{
- constructor(side,dex,{optimizeObservation=false,captureDamageEvidence=false}={}){this.captureDamageEvidence=captureDamageEvidence;this.optimizeObservation=optimizeObservation;this.logSummary=optimizeObservation?createLogSummary(side):null;this.side=side;this.dex=dex;this.enemy=side==='p1'?'p2':'p1';this.turn=0;this.log=[];this.battleEvents=[];this.ownIdentities=new Map();this.entryBackups={p1:[null,null],p2:[null,null]};this.own=[];this.roster=[];this.board={p1:[null,null],p2:[null,null]};this.field={weather:null,conditions:{}};this.sides={p1:{},p2:{}};}
+ constructor(side,dex,{optimizeObservation=false,captureDamageEvidence=false}={}){this.captureDamageEvidence=captureDamageEvidence;this.optimizeObservation=optimizeObservation;this.logSummary=optimizeObservation?createLogSummary(side):null;this.side=side;this.dex=dex;this.enemy=side==='p1'?'p2':'p1';this.turn=0;this.log=[];this.battleEvents=[];this.ownIdentities=new Map();this.entryBackups={p1:[null,null],p2:[null,null]};this.own=[];this.roster=[];this.board={p1:[null,null],p2:[null,null]};this.fieldStarts={};this.field={weather:null,conditions:{}};this.sides={p1:{},p2:{}};}
  types(species){return this.dex.species.get(species).types||[];}
  ingest(line){
  if(!line.startsWith('|')||/^\|(request|split|debug|showteam|t:)\|/.test(line))return;
@@ -17,7 +17,7 @@ export class DoublesObservation{
  if(tag==='poke'&&side===this.enemy){const species=speciesOf(b);this.roster.push({id:'opp-'+this.roster.length,species,registeredSpecies:species,persistentSpecies:species,types:this.types(species),hp:null,seen:false,revealedMoves:[],boosts:{},volatiles:{}});return;}
  if(tag==='-weather'){this.field.weather=a==='none'?null:a;return;}
  if(tag==='-clearallboost'){for(const p of Object.values(this.board).flat())if(p)p.boosts={};return;}
- if(tag==='-fieldstart'||tag==='-fieldend'){if(tag==='-fieldstart')this.field.conditions[clean(a)]=true;else delete this.field.conditions[clean(a)];return;}
+ if(tag==='-fieldstart'||tag==='-fieldend'){const key=clean(a);if(tag==='-fieldstart'){this.field.conditions[key]=true;const of=[b,c,...tail].find(t=>String(t||'').startsWith('[of] '));this.fieldStarts[key]={turn:this.turn,side:of?of.slice(5,7):null};}else{delete this.field.conditions[key];delete this.fieldStarts[key];}return;}
  if(board&&(tag==='-sidestart'||tag==='-sideend')){if(tag==='-sidestart')this.sides[side][clean(b)]=(this.sides[side][clean(b)]||0)+1;else delete this.sides[side][clean(b)];return;}
  if(!board)return;
  if(tag==='swap'){const dest=Number(b);if(Number.isInteger(dest)&&dest>=0&&dest<board.length){[board[slot],board[dest]]=[board[dest],board[slot]];if(board[slot])board[slot].slot=slot;if(board[dest])board[dest].slot=dest;[this.entryBackups[side][slot],this.entryBackups[side][dest]]=[this.entryBackups[side][dest],this.entryBackups[side][slot]];}return;}
@@ -84,7 +84,7 @@ export class DoublesObservation{
  // Private request order is authoritative, including fainted slots. Never compact
  // the active array or shift a surviving slot-B Pokémon into slot A.
  const activeOwn=[0,1].map(i=>own[i]?.active?own[i]:null);
- const current={gameType:'doubles',turn:this.turn,phase:req.teamPreview?'preview':req.forceSwitch?.some(Boolean)?'switch':'move',forced:!!req.forceSwitch?.some(Boolean),own,activeOwn,activeOpp:this.board[this.enemy],opponent:{pokemon:this.roster,sideConditions:this.sides[this.enemy]},ownSideConditions:this.sides[this.side],field:this.field,perspective:this.side};
+ const current={gameType:'doubles',turn:this.turn,phase:req.teamPreview?'preview':req.forceSwitch?.some(Boolean)?'switch':'move',forced:!!req.forceSwitch?.some(Boolean),own,activeOwn,activeOpp:this.board[this.enemy],opponent:{pokemon:this.roster,sideConditions:this.sides[this.enemy]},ownSideConditions:this.sides[this.side],field:this.field,fieldStarts:this.fieldStarts,perspective:this.side};
  if(!this.optimizeObservation)return structuredClone({...current,log:this.log.slice(),battleEvents:this.battleEvents});
  // One clone retains aliases inside current mutable state. Historical event
  // records are detached/frozen at append time; only their array is copied.
