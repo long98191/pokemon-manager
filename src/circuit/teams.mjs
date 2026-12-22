@@ -16,21 +16,25 @@
 // be rated on its own, but every species is seen in many.
 import {existsSync, readFileSync} from 'node:fs';
 import {STRENGTH_MODEL} from './strength.mjs';
-import {battleSpecies, loadTeamPool} from '../teams/team-pool.mjs';
+import {DEVELOPMENT_FORMAT, FORMATS} from '../teams/formats.mjs';
+import {battleSpecies, loadTeamPool, regulationFolder} from '../teams/team-pool.mjs';
 
-const RATINGS = new URL('../../data/circuit/team-pool-ratings.json', import.meta.url);
+// Each regulation's pool has its own ratings: team-pool-ratings.json for M-A,
+// team-pool-ratings-reg-mb.json and so on for the others.
+export const ratingsFile = (formatId = DEVELOPMENT_FORMAT) => new URL(`../../data/circuit/team-pool-ratings${formatId === DEVELOPMENT_FORMAT ? '' : '-' + regulationFolder(formatId)}.json`, import.meta.url);
 
 // The species ratings ({species: {id: {elo}}, center, pool: {posteriorSd}}),
 // or null when they have not been fitted.
-export function loadTeamRatings(path = RATINGS) {
+export function loadTeamRatings(source = DEVELOPMENT_FORMAT) {
+  const path = Object.hasOwn(FORMATS, String(source)) ? ratingsFile(source) : source;
   if (!existsSync(path)) return null;
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
 // The pool's teams as circuit players bring them ({title, text, sets, ...}).
-export function loadCircuitTeams() {
-  const pool = loadTeamPool();
-  if (!pool) throw Error('No team pool: run npm run build:team-pool');
+export function loadCircuitTeams(formatId = DEVELOPMENT_FORMAT) {
+  const pool = loadTeamPool(formatId);
+  if (!pool) throw Error(`No ${FORMATS[formatId]?.name ?? formatId} team pool: run npm run build:team-pool`);
   return pool.teams;
 }
 
@@ -38,7 +42,7 @@ export function loadCircuitTeams() {
 // species' ratings. A species the ratings lack counts as average.
 export function teamRating(team, ratings) {
   let elo = -(ratings.center || 0);
-  for (const s of team.sets) elo += ratings.species[battleSpecies(s.species)]?.elo || 0;
+  for (const s of team.sets) elo += ratings.species[battleSpecies(s.species, ratings.format)]?.elo || 0;
   return elo;
 }
 

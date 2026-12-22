@@ -108,8 +108,16 @@
 
 ## AI team pool (`src/teams/team-pool.mjs`, `src/teams/spread-guesser.mjs`)
 
-- The pool is built from open-sheet Showdown replays: `npm run build:team-pool -- --replays <ots-format.jsonl.gz>` (the files `replays:download` writes; the M-A to M-D ones are in the project files under `replays/`). It writes `data/competitive/reg-ma/team-pool.json`, one team a line. Commit the pool, never the replays.
+- The pool is built from open-sheet Showdown replays: `npm run build:team-pool -- --replays <ots-format.jsonl.gz>` (the files `replays:download` writes; the M-A to M-D ones are in the project files under `replays/`). It writes the regulation's `team-pool.json` (`--format`, default M-A), one team a line. Commit the pool, never the replays.
 - Sources (Long, 15 December: ladder teams may differ from tournament teams, so take open-sheet ladder games and top Elo only): Showdown tournament games plus the top quarter of rated ladder games by rating (`--ladder-top`). Unrated challenges are left out by default.
 - Rebuild the pool whenever the spread guesser, the replica teams or ladder spreads behind the build model, or the pinned validator change.
 - The spread guesser keeps what a sheet shows. Natures are the most common for the closest known match, never drawn. Stat Points come from a replica set with the same build and nature when there is one, else from the build model (`productionBuildPrior`): 'sample' draws among its listed spreads that spend at least 64 points, 'likely' takes the most probable. `npm run benchmark:spread-guesser` scores it on held-out replica teams.
 - Long decided not to add a Team Building attribute for now (backlog). The circuit picks pool teams by skill (see the circuit section); rebuilding the pool means rating it again.
+
+## Regulations (M-A to M-D)
+
+- Long decided (22 Dec): a career follows the real regulation lengths from season one's start: M-A 10 weeks, M-B 12, M-C 12, then M-D, which stays. Built in steps: engines (Regulations.1), pools (Regulations.2), the AI's and calculator's M-D gaps, then the calendar rotation.
+- `championsEngine(formatId)` (`src/teams/champions-engine.mjs`) gives a regulation's `dex`, `simDex` (for BattleStream), `validator`, `Teams` and `Streams`. `championsDex` and friends are M-A only: code that can meet another regulation takes a `formatId` or a dex, and `dexFormat(dex)` names a dex's regulation. Each regulation has its own dex object, so caches keyed by dex never mix them.
+- M-A stays on `@pkmn/sim` 0.10.10; M-B to M-D share the newer release, loaded on first use. M-A games must not change: compare seeded logs before and after touching the engine or anything that takes a dex.
+- Team pools are `data/competitive/reg-m?/team-pool.json`, species ratings `data/circuit/team-pool-ratings.json` (M-A) and `team-pool-ratings-reg-m?.json`. Build with `npm run build:team-pool -- --format <format> --replays <files>`; M-D was built from the `-dec22` replay files in the project files with `--ladder-min 1381 --bo3-min 1137`. Rate with `benchmark:team-pool -- --format <format>` and `fit:team-pool-ratings`.
+- The AI's build and Speed priors for every regulation come from the M-A archive; Pokémon it lacks use the role rules.
