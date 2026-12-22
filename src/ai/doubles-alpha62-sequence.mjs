@@ -4,7 +4,7 @@ import {moveExecution,chargeEffect,weatherActive} from './doubles-move-execution
 import {wakeChance,actsWhileAsleep} from './doubles-status-moves.mjs';
 import {stage,targetOf,changeStages,statusAllowed,canTaunt,supportEffect} from './doubles-effectiveness.mjs';
 import {priorityBlock,isDisabled,disableTurns,isImprisoning,CURSED_BODY_CHANCE,CURSED_BODY_TURNS} from './doubles-disruption.mjs';
-import {effectiveItem,effectiveAbility,weatherForAbility,sequenceMaxHP} from './doubles-knowledge.mjs';
+import {effectiveItem,effectiveAbility,weatherForAbility,sequenceMaxHP,sameWeather} from './doubles-knowledge.mjs';
 import {createHPWorkspace,fullHP,summarizeHP,hitHP,damageHP,healHP,berryHP,fractionHP} from './doubles-hp-distribution.mjs';
 export const clamp01=x=>Math.max(0,Math.min(1,x));
 export const isLive=p=>!!p&&!p.fainted&&(p.hp??100)>0;
@@ -345,7 +345,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   if(e.kind==='wideguard'){guards[e.side]=chance;continue;}
   if(e.kind==='helpinghand'){ally.help=chance;continue;}
   if(e.kind==='heal'){if(e.side===0)features.resource+=e.resource||0;heal(a,(e.heal||.5)*chance);continue;}
-  if(e.kind==='weather'){const changes=weather!==e.weather;if(chance>=.5&&changes)weather=e.weather;if(e.side===0){features.support+=(changes?e.utility||0:0)*chance;features.productiveSupport+=changes?chance:0;features.ineffective+=changes?0:chance;}continue;}
+  if(e.kind==='weather'){const changes=config?.weatherIds?!sameWeather(weather,e.weather):weather!==e.weather;if(chance>=.5&&changes)weather=e.weather;if(e.side===0){features.support+=(changes?e.utility||0:0)*chance;features.productiveSupport+=changes?chance:0;features.ineffective+=changes?0:chance;}continue;}
   if(e.kind==='tailwind'){const changes=!conditions[e.side].Tailwind;if(chance>=.5&&changes)conditions[e.side].Tailwind=1;if(e.side===0){features.support+=(changes?e.utility||0:0)*chance;features.productiveSupport+=changes?chance:0;features.ineffective+=changes?0:chance;}continue;}
   // Alpha.6.5.11: with a priced room (config.room) our Trick Room earns its
   // price only when it sets a room; one that ends a room the opponent set

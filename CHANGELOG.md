@@ -1,5 +1,11 @@
 # Changelog
 
+### Alpha.6.5.12.1 (Snowscape)
+- Checked whether the AI misreads snow (the battle log names it `Snowscape`, the AI's own weather events `Snow`). Scoring every plan of a snowy board with the weather read as `Snowscape` and as `Snow` gave the same damage, KO, accuracy and speed numbers: Blizzard's accuracy, Ice types' Defence and Slush Rush already read both. The one misread: the turn simulator took the Snowscape move under snow from the log for a new weather, so it counted as a productive support move instead of a wasted turn (16 of 110 plans on the test board, all with Snowscape).
+- Fix (policy option `weatherIds`, primary only): the simulator compares weathers with `sameWeather` (`src/ai/doubles-knowledge.mjs`). New baseline `attributes-opponent-room` is the 6.5.12 primary.
+- Not a misread but a gap found on the way: Aurora Veil, Reflect and Light Screen have no value in the turn simulator, so the AI scores them as a wasted turn (real players: 17-22% of a carrier's moves).
+- Test: `test/weather-ids.test.mjs`.
+
 ### Circuit UI.10 (snow tint)
 - Bug (in-game report, issue 50): snow never tinted the battle scene. The battle log names Gen 9 snow `Snowscape`, but the tint, the Field panel's name and Icy Rock duration, the turn playback and the commentary only knew `Snow`. All of them now read `Snowscape` as snow (`public/doubles-ui.js`, `src/battle/doubles-scene.mjs`, `src/battle/turn-playback.mjs`, `src/battle/commentary.mjs`).
 - Test: `test/battle-scene.test.mjs` reads a Snow Warning lead's `Snowscape` as Snow, 5 turns or 8 with Icy Rock.
