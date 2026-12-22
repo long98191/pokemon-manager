@@ -1,5 +1,19 @@
 # Changelog
 
+### Regulations.2 (AI team pools for M-B, M-C and M-D)
+- Step 2 of 4 towards regulations that change through a career. `npm run build:team-pool -- --format <format>` builds any regulation's pool with its own dex and validator, and `loadTeamPool(formatId)` / `loadCircuitTeams(formatId)` load it. Same sources as M-A (Showdown tournament games and the top quarter of rated ladder games). The careers do not use the new pools yet.
+
+  | | Games read | Teams | Left out (illegal) | Most common Pokémon |
+  |---|---|---|---|---|
+  | M-B | 5,873 | 3,357 | 6 | Garchomp 32%, Kingambit 32%, Incineroar 31% |
+  | M-C | 17,602 | 3,775 | 13 | Rillaboom 42%, Sneasler 41%, Incineroar 30% |
+  | M-D | 4,843 | 2,882 | 6 | Rillaboom 52%, Sneasler 43%, Heatran 28% |
+
+- M-D is three weeks old, so its replays were downloaded again on 22 December, and it also takes best-of-3 ladder games, which always show open sheets: the 1,977 rated ones at or above that ladder's top quarter (1137). The builder keeps a cutoff per ladder; `--ladder-min` and `--bo3-min` give the full ladder's cutoff when the files hold only high-rated games (1381 for best-of-1).
+- From M-B on the sheets show natures, so only Stat Points are guessed.
+- The rating tools take the regulation too (`benchmark:team-pool -- --format`; the fit reads it from the games and writes that regulation's ratings file). The rating games are not run yet: they wait for the AI's M-D fixes (step 3), so they run once.
+- Test: `test/regulation-pools.test.mjs`.
+
 ### Regulations.1 (M-A to M-D side by side)
 - Long asked (22 Dec) for regulations that change through a career with the real lengths, M-A up to M-D. This is step 1 of 4: every regulation can be played, in the same process. Next: AI teams and ratings for M-B to M-D, the AI's and calculator's M-D gaps, then the rotation in the circuit calendar.
 - `championsEngine(formatId)` (`src/teams/champions-engine.mjs`) gives each regulation its simulator, dex and validator. A Showdown release drops old regulations, so M-A stays on `@pkmn/sim` 0.10.10 and M-B, M-C and M-D run on 0.11.3 (new dependencies `@pkmn/sim-champions-latest` and `@pkmn/mods-latest`), loaded the first time one is needed (about 1.2 s and 65 MB).

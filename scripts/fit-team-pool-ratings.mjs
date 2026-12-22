@@ -2,7 +2,7 @@
 // how much a team is worth, in Elo, when the primary AI plays it.
 //
 // A team's rating is the sum of a rating per species (cosmetic formes count as
-// their base species, see battleSpecies). The pool has 4,723 teams and each
+// their base species, see battleSpecies). The M-A pool has 4,723 teams and each
 // plays only a couple of rating games, far too few to rate a team on its own,
 // but every species is seen in many games. On the step 4 calibration games
 // (replica teams), species ratings also predicted results better than a
@@ -21,13 +21,18 @@
 // shrinks them by the matchup swing it leaves out (see splitTeamSwing in
 // fit-circuit-strength.mjs).
 //
-//   npm run fit:team-pool-ratings -- --in reports/team-pool-games.json [--calibration reports/circuit-strength.json] [--out data/circuit/team-pool-ratings.json]
+//   npm run fit:team-pool-ratings -- --in reports/team-pool-games.json [--calibration reports/circuit-strength.json] [--out <ratings json>]
+//
+// The regulation is the one the games were played in, and the default output is
+// that regulation's committed ratings file. The calibration games are M-A
+// replica teams; for a later regulation they only inform the Pokémon both have.
 import {writeFileSync} from 'node:fs';
 import {readResults} from './benchmark-team-pool.mjs';
 import {readResults as readCalibration} from './fit-circuit-strength.mjs';
 import {attributeStrength, STRENGTH_MODEL} from '../src/circuit/strength.mjs';
 import {loadTeamPool, battleSpecies} from '../src/teams/team-pool.mjs';
 import {loadReplicaTeams} from '../src/teams/replica-teams.mjs';
+import {ratingsFile} from '../src/circuit/teams.mjs';
 import {isEntryModule} from './parallel-games.mjs';
 
 export const TEAM_POOL_RATINGS_REVISION = 'team-pool-ratings-1';
@@ -36,6 +41,7 @@ const sigmoid = z => 1 / (1 + Math.exp(-z));
 
 // Rows: {block, src, off, side, y, a: species[], b: species[]}.
 export function poolRows({header, blocks}, teams) {
+  const species = t => t.sets.map(s => battleSpecies(s.species, header.format));
   const byTitle = new Map(teams.map(t => [t.title, t]));
   const rows = [];
   for (const b of blocks) {
@@ -45,7 +51,7 @@ export function poolRows({header, blocks}, teams) {
       const [ta, tb] = [header.teamTitles[g.teamA], header.teamTitles[g.teamB]].map(t => byTitle.get(t));
       if (!ta || !tb) throw Error('Pool team missing: rebuild the rating games after a pool rebuild');
       rows.push({block: 'p' + b.id, src: 'pool', off: 0, side: g.p1 === 'A' ? 1 : -1, y: w === null ? 0.5 : w === 'A' ? 1 : 0,
-        a: ta.sets.map(s => battleSpecies(s.species)), b: tb.sets.map(s => battleSpecies(s.species))});
+        a: species(ta), b: species(tb)});
     });
   }
   return rows;
@@ -179,7 +185,7 @@ export function crossValidate(rows, species, shared, own) {
 const SHARED = [0, 15, 25, 35, 50];
 const OWN = [0, 15, 25, 35, 50];
 
-export function fit({pool, calibration = []}, teams, {matchupSd = STRENGTH_MODEL.matchupSd, shared = calibration.length ? SHARED : [0], own = OWN} = {}) {
+export function fit({pool, calibration = []}, teams, {matchupSd = STRENGTH_MODEL.matchupSd, shared = calibration.length ? SHARED : [0], own = OWN, formatId} = {}) {
   const rows = [...pool, ...calibration];
   const species = [...new Set(rows.flatMap(r => [...r.a, ...r.b]))].sort(), S = species.length;
   const at = new Map(species.map((s, i) => [s, i]));
@@ -221,7 +227,7 @@ export function fit({pool, calibration = []}, teams, {matchupSd = STRENGTH_MODEL
   const priorVar = ((best.sharedSd ** 2 + best.ownSd ** 2)) / ELO ** 2;
   // Each pool team's rating and its posterior variance (w' H⁻¹ w).
   const rated = teams.map(t => {
-    const list = t.sets.map(x => battleSpecies(x.species)), unseen = list.filter(s => !at.has(s)).length;
+    const list = t.sets.map(x => battleSpecies(x.species, formatId)), unseen = list.filter(s => !at.has(s)).length;
     const {elo, variance} = posterior(weights(list));
     return {title: t.title, elo: elo * ELO * scale, sd: Math.sqrt(variance + unseen * priorVar) * ELO * scale, unseen};
   });
@@ -257,23 +263,23 @@ const ownless = (r, S) => {
 };
 
 if (isEntryModule(import.meta.url)) {
-  const args = process.argv.slice(2), o = {in: 'reports/team-pool-games.json', calibration: '', out: 'data/circuit/team-pool-ratings.json'};
+  const args = process.argv.slice(2), o = {in: 'reports/team-pool-games.json', calibration: '', out: ''};
   for (let i = 0; i < args.length; i += 2) {
     const k = args[i].replace(/^--/, '');
     if (!(k in o) || args[i + 1] === undefined) throw Error('Usage: --in <rating games> [--calibration <circuit-strength report>] [--out <ratings json>]');
     o[k] = args[i + 1];
   }
   const started = performance.now();
-  const pool = loadTeamPool();
-  const games = readResults(o.in);
+  const games = readResults(o.in), formatId = games.header.format;
+  const pool = loadTeamPool(formatId);
   const poolGames = poolRows(games, pool.teams);
   const calibration = o.calibration ? calibrationRows(readCalibration(o.calibration), loadReplicaTeams().teams) : [];
-  const {rated, ...result} = fit({pool: poolGames, calibration}, pool.teams);
-  const out = {revision: TEAM_POOL_RATINGS_REVISION,
+  const {rated, ...result} = fit({pool: poolGames, calibration}, pool.teams, {formatId});
+  const out = {revision: TEAM_POOL_RATINGS_REVISION, format: formatId,
     benchmark: {revision: games.header.revision, seed: games.header.seed, blocks: games.blocks.length, ...(games.meta || {})},
     note: 'Elo per species for the primary AI (cosmetic formes as their base species); a team is the sum of its six, less center',
     ...result};
-  writeFileSync(o.out, JSON.stringify(out, null, 1) + '\n');
+  writeFileSync(o.out || ratingsFile(formatId), JSON.stringify(out, null, 1) + '\n');
   const {species, ...summary} = result;
   console.log(JSON.stringify({...summary, top: Object.entries(species).sort((a, b) => b[1].elo - a[1].elo).slice(0, 10).map(([s, v]) => `${s} ${v.elo}`),
     seconds: +((performance.now() - started) / 1000).toFixed(1)}, null, 1));
