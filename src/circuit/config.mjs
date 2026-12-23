@@ -114,6 +114,12 @@ export const DEFAULT_CIRCUIT = deepFreeze({
   // better builders bring better teams. Fully simulated matches pick pool
   // teams with the same link (pickTeamQuality in season.mjs).
   quickResolve: {teamBuildingCorrelation: 0.8},
+  // Copying (Evolving meta.2, meta-board.mjs): among the pool teams within
+  // `window` Elo of a player's team quality target, a team's chance grows by
+  // exp(strength x tier x form), form being the sum over its six builds of
+  // their form (log results per entry against the board's average) on the
+  // player's region's board, blended with the global one by `globalBlend`.
+  meta: {copy: {strength: 8, window: 10, globalBlend: 0.3, tiers: {grinder: 1, regular: 0.6, casual: 0.3}}},
   // Hybrid events (src/circuit/simulate.mjs): in an event the human enters,
   // Day 1 matches with a featured player, the top share of the field by
   // strength, are fully simulated (Swiss doc: top 5%).
@@ -243,6 +249,11 @@ export function validateCircuit(c) {
       if (!REGULATIONS.includes(x.regulation)) fail(`unknown regulation ${x.regulation}`);
       if (!Number.isInteger(x.from) || (i && x.from <= changes[i - 1].from)) fail('regulation changes must be whole weeks in order');
     });
+  }
+  if (c.meta?.copy) {
+    const m = c.meta.copy;
+    if (!(m.strength >= 0 && m.window >= 0 && m.globalBlend >= 0 && m.globalBlend <= 1)) fail('copying needs a strength and window of at least 0 and a global blend in [0, 1]');
+    for (const [tier, x] of Object.entries(m.tiers || {})) if (!(x >= 0)) fail(`copying tier ${tier} must be at least 0`);
   }
   const r = c.quickResolve?.teamBuildingCorrelation ?? 0;
   if (!(r >= 0 && r <= 1)) fail('quick resolve team building correlation must be in [0, 1]');

@@ -3,6 +3,25 @@
 ### Start-up install check
 - Bug (Long, 23 Dec): after pulling the regulation changes without running `npm install`, the circuit career sat on "Preparing" for 15+ minutes at the change to Regulation M-B, which needs the new `@pkmn/sim-champions-latest` package. `npm start` now checks `node_modules` against `package.json` first (every dependency present, exact pins at their version) and stops with "Run npm install" and the list of problems (`src/check-install.mjs`).
 - Test: `test/check-install.test.mjs`.
+### Evolving meta.2 (copying builds in form)
+- Step 2 of the evolving meta plan. A player's pool team now leans towards builds in form on their meta board: among the pool teams within 10 Elo of their team quality target, a team's chance is multiplied by exp(8 × tier × form), form being the sum over its six builds of their form on the player's region's board blended 70/30 with the global one (Japan reads its own board). Grinders copy fully, regulars at 0.6 and casuals at 0.3 (`meta.copy` in the config). The quality target is unchanged, so who brings good teams is too, and quick resolve, which uses only team quality, gives the same results: the Regional targets hold by construction.
+- Form is a build's results per entry against its board's average (`buildForm`): boards now count entries as well as weight, both fading every 4 weeks, and form is shrunk towards average by 30 entries so a build seen once is not taken for a winner. Copying popularity instead (a build's share above its pool share) snowballed over a full M-D season: at strength 12 one build reached 69-77% of the regional boards and 89% of Worlds teams. Copying form corrects itself: as weaker players copy a build, its results per entry fall back.
+- Players choose their team a week ahead: an event in week w reads the boards with every event before week w - 1 and none after (`READ_LAG`). The boards keep a read at each week boundary they pass, and `openEvent` opens an event only once every event it reads has closed, so a season played several events at a time still equals one played in order. The save keeps reads in the meta (forms above 0.03 only, about 37 KB each, pruned once no event can need them) and each open event names its read (`read`); the controller hands reads back to open events on load.
+- Measured on fake-battle seasons (seed 2027), against the same seasons without copying:
+
+  | | Without copying | Copying (strength 8) |
+  |---|---|---|
+  | Team Building to picked team rating, M-A / M-D (season 1) | 0.912 / 0.822 | 0.908 / 0.819 |
+  | Picked team rating SD, M-D | 57.3 | 57.1 |
+  | Top-20 species usage change over 4 weeks, M-A / M-D (season 1) | 1.3 / 1.8 points | 1.7 / 3.1 points |
+  | Same, a whole M-D season (season 2) | 1.5 points | 1.9 points |
+  | Most used build in a region-week (at least 100 teams), season 1 / 2 | 46% / 43% | 48% / 44% |
+  | Most used build at Worlds, season 1 / 2 | 54% / 49% | 48% / 73% |
+
+  Real M-A usage (open-sheet replays, April to June 2026, about 1,400 teams a week) moved 5.0 points over 4 weeks, of which about 1.1 is sampling; the simulated weeks' sampling alone is about 1.3. Copying alone gives part of the real drift; forecasting (step 3) and the meta fit (step 4) add counters. Strength 24 came closer to real drift in season 1's M-D weeks (5.4 points) but put one build on 69% of a region-week's teams. In season 2, Worlds players (mostly grinders, many sharing the pool's best 1% of teams) bunch on one build: the thing to watch in step 3.
+- Cost: about 2 s a fake-battle season (14.5 s against 12.5 s, 4-core Intel Xeon 2.10 GHz).
+- The Meta page shows each build's form beside its share.
+- Tests: form, reads (the same however events close, a week's lag, another regulation reads nothing), the open gate, the lean (within the window, unchanged without it), picks moving in a season. The board tests' season now uses each regulation's own pool, which took it from 97 s to about 10 s.
 
 ### Evolving meta.1 (the meta board and Meta page)
 - Step 1 of the evolving meta plan ("Evolving meta: build plan", decided by Long on 23 December). The circuit now remembers which Pokémon builds (species, item, ability and moves) have been winning, on a board for each region and a global one fed by Internationals and Worlds; Japan keeps its own. Nothing reads the boards yet except the new Meta page, so no result changes: copying, forecasting and the quick-resolve meta fit are the next three steps.
