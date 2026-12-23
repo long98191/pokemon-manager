@@ -3,7 +3,8 @@
 //
 //   npm run build:duel-library -- [--format <format id>] [--builds 1000] [--workers auto] [--out <dir>]
 //
-// 1,000 builds are 499,500 pairs in five weathers, about 2.5 million duels
+// 1,000 builds and about 100 species' own builds are about 600,000 pairs in
+// five weathers, about 3 million duels
 // (Team builder.1 in CHANGELOG.md has the time). Rebuild the library when the
 // pool is rebuilt, or when the duels or the damage calculator change
 // (DUEL_REVISION in src/teams/duel.mjs).
@@ -13,7 +14,7 @@ import {fileURLToPath} from 'node:url';
 import {DEVELOPMENT_FORMAT, getFormat} from '../src/teams/formats.mjs';
 import {loadTeamPool} from '../src/teams/team-pool.mjs';
 import {duel, WEATHER_IDS, DUEL_REVISION} from '../src/teams/duel.mjs';
-import {DUEL_LIBRARY_REVISION, duelLibraryFiles, poolBuilds, packLayers, quantize} from '../src/teams/duel-library.mjs';
+import {DUEL_LIBRARY_REVISION, duelLibraryFiles, poolBuilds, libraryBuilds, packLayers, quantize} from '../src/teams/duel-library.mjs';
 import {isEntryModule, parseWorkers, runJobs} from './parallel-games.mjs';
 
 // A job is one row: build i against every later build, in every weather.
@@ -43,13 +44,13 @@ export function parseArgs(args) {
 export async function buildLibrary({format: formatId, builds: size, workers}, {onRow = () => {}} = {}) {
   const pool = loadTeamPool(formatId);
   if (!pool) throw Error('No team pool for ' + formatId + ': build it first (npm run build:team-pool)');
-  const {builds: all, slots} = poolBuilds(pool, formatId), builds = all.slice(0, size), n = builds.length;
+  const {builds: all, slots} = poolBuilds(pool, formatId), builds = libraryBuilds(all, size, formatId), n = builds.length;
   const sets = builds.map(b => b.set);
   const rows = await runJobs({jobs: builds.slice(0, -1).map((_, i) => ({i})), workers, module: import.meta.url,
     setup: {formatId, sets}, createJobRunner, onResult: onRow});
   const covered = builds.reduce((t, b) => t + b.count, 0);
   const meta = {revision: DUEL_LIBRARY_REVISION, duelRevision: DUEL_REVISION, format: formatId, weathers: WEATHER_IDS,
-    pool: {teams: pool.teams.length, slots, builds: all.length}, coverage: +(covered / slots).toFixed(4), builds};
+    pool: {teams: pool.teams.length, slots, builds: all.length}, mostUsed: Math.min(size, all.length), coverage: +(covered / slots).toFixed(4), builds};
   return {meta, bytes: packLayers(rows, n)};
 }
 
