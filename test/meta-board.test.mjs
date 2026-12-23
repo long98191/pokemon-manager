@@ -5,7 +5,8 @@ import {generateWorld} from '../src/circuit/world.mjs';
 import {circuitEngine, playSeason} from '../src/circuit/simulate.mjs';
 import {loadTeamRatings, loadCircuitTeams} from '../src/circuit/teams.mjs';
 import {createMeta, closeMeta, eventContribution, boardTop, boardOf, buildParts, BOARD_SIZE, HALF_LIFE, GLOBAL,
-  RESULT_WEIGHTS} from '../src/circuit/meta-board.mjs';
+  RESULT_WEIGHTS, buildForm, metaRead, readSettled, READ_LAG, FORM_PRIOR} from '../src/circuit/meta-board.mjs';
+import {teamPicker, teamRating} from '../src/circuit/teams.mjs';
 import {buildKey} from '../src/teams/duel-library.mjs';
 import {seasonArchive} from '../src/circuit/archive.mjs';
 
@@ -32,9 +33,10 @@ test('a board starts from the pool and fades old results by half every four week
 
   const empty = createMeta([], ['NA'], undefined);
   const calendar = [{index: 0, region: 'NA', kind: 'regional', week: 2}, {index: 1, region: 'NA', kind: 'regional', week: 2 + HALF_LIFE}];
-  closeMeta(empty, calendar, 0, {[key('a')]: 8}, i => i === 0);
-  closeMeta(empty, calendar, 1, {[key('b')]: 1}, i => i <= 1);
+  closeMeta(empty, calendar, 0, {w: {[key('a')]: 8}, n: {[key('a')]: 2}}, i => i === 0);
+  closeMeta(empty, calendar, 1, {w: {[key('b')]: 1}, n: {[key('b')]: 1}}, i => i <= 1);
   assert.deepEqual(empty.boards.NA.w, {[key('a')]: 4, [key('b')]: 1});
+  assert.deepEqual(empty.boards.NA.n, {[key('a')]: 1, [key('b')]: 1}, 'entries fade too');
   assert.equal(empty.boards.NA.week, 2 + HALF_LIFE);
   assert.deepEqual(empty.boards.NA.history.map(h => h.week), [0, 2, 6]);
   assert.deepEqual(empty.boards[GLOBAL].w, {}, 'Regionals feed their region only');
@@ -42,7 +44,8 @@ test('a board starts from the pool and fades old results by half every four week
 
 test('contributions apply in calendar order whatever order events close in', () => {
   const calendar = [0, 1, 2, 3].map(i => ({index: i, region: i === 2 ? null : 'NA', kind: i === 2 ? 'international' : 'regional', week: i}));
-  const parts = [{[key('a')]: 3}, {[key('b')]: 2}, {[key('c')]: 5}, null];
+  const part = (k, w) => ({w: {[key(k)]: w}, n: {[key(k)]: 1}});
+  const parts = [part('a', 3), part('b', 2), part('c', 5), null];
   const run = order => {
     const meta = createMeta([], ['NA'], undefined), closed = new Set();
     for (const i of order) { closed.add(i); closeMeta(meta, calendar, i, parts[i], j => closed.has(j)); }
@@ -70,7 +73,7 @@ test('a new regulation starts every board again from its pool', () => {
   const restart = (formatId, week) => { fresh.push([formatId, week]); return createMeta([{sets: [set('x')]}], ['NA'], formatId, week); };
   const meta = createMeta([], ['NA'], eventFormatId(calendar[0]));
   const closed = new Set();
-  for (const [i, part] of [[0, {[key('a')]: 6}], [1, {[key('b')]: 1}], [2, null]]) {
+  for (const [i, part] of [[0, {w: {[key('a')]: 6}, n: {[key('a')]: 1}}], [1, {w: {[key('b')]: 1}, n: {[key('b')]: 1}}], [2, null]]) {
     closed.add(i);
     closeMeta(meta, calendar, i, part, j => closed.has(j), restart);
   }
@@ -84,16 +87,63 @@ test('a new regulation starts every board again from its pool', () => {
   assert.equal(na.history[1].top[0][0], key('a'));
 });
 
+test('form is results per entry against the board, shrunk for builds seldom seen', () => {
+  const board = {w: {a: 30, b: 10, c: 9}, n: {a: 10, b: 10, c: 1}, rest: 0, restN: 0};
+  const avg = 49 / 21;
+  assert.ok(Math.abs(buildForm(board, 'a') - Math.log((30 + FORM_PRIOR * avg) / (10 + FORM_PRIOR) / avg)) < 1e-12);
+  assert.ok(buildForm(board, 'a') > 0 && buildForm(board, 'b') < 0);
+  assert.ok(buildForm(board, 'c') < Math.log(9 / avg) / 5, 'a single title is shrunk towards average');
+  assert.equal(buildForm(board, 'missing'), 0);
+});
+
+test('an event reads the boards as they stood a week before it, however events close', () => {
+  // Weeks 0, 0, 1, 2, 3: an event in week 3 reads every event before week 2.
+  const calendar = [0, 0, 1, 2, 3].map((week, index) => ({index, region: 'NA', kind: 'regional', week}));
+  const parts = [0, 1, 2, 3, 4].map(i => ({w: {[key(['a', 'b', 'c', 'x', 'y'][i])]: 1 + 2 * i}, n: {[key(['a', 'b', 'c', 'x', 'y'][i])]: 1}}));
+  const formatId = eventFormatId(calendar[0]);
+  const run = order => {
+    const meta = createMeta([{sets: [set('a'), set('b')]}], ['NA'], formatId), closed = new Set();
+    for (const i of order) { closed.add(i); closeMeta(meta, calendar, i, parts[i], j => closed.has(j)); }
+    return meta;
+  };
+  const a = run([0, 1, 2, 3]), b = run([3, 2, 0, 1]);
+  const ra = metaRead(a, calendar, 3, formatId), rb = metaRead(b, calendar, 3, formatId);
+  assert.ok(ra && rb);
+  assert.deepEqual(ra, rb);
+  assert.equal(ra.through, 2, 'events 0-2 (weeks 0 and 1) and not week 2');
+  assert.equal(metaRead(a, calendar, 3, 'gen9championsvgc2026regmd'), null, 'another regulation reads nothing');
+  // While a week-1 event is open, a week-3 event must wait.
+  assert.equal(READ_LAG, 1);
+  assert.equal(readSettled([{week: 1}], 3), false);
+  assert.equal(readSettled([{week: 2}], 3), true);
+});
+
+test('copying leans a pick among the teams near its target', () => {
+  const pick = teamPicker(pool, {ratings});
+  const rated = pick.teams.map(t => teamRating(t, ratings));
+  const target = rated[Math.floor(rated.length / 2)];
+  // Without a lean the pick is the nearest team, as before.
+  assert.equal(pick(target, 0.3, null), pick(target, 0.3));
+  const near = pick.teams.filter((t, i) => Math.abs(rated[i] - target) <= 10);
+  assert.ok(near.length > 20);
+  const favourite = near[7];
+  const picked = new Set();
+  for (let u = 0; u < 1; u += 0.01) picked.add(pick(target, u, {window: 10, weight: t => (t === favourite ? 1e6 : 1)}));
+  assert.ok(picked.has(favourite));
+  assert.ok([...picked].every(t => near.includes(t)), 'picks stay within the window');
+  assert.ok(picked.size < 5, 'the favourite takes almost every draw');
+});
+
 test('an entrant adds weight for entering, Day 2, the top cut and the title', () => {
   const t = {swiss: {rows: {a: {id: 'a', day2: true}, b: {id: 'b', day2: true}, c: {id: 'c', day2: false}}},
     bracket: {seeds: ['a', 'b'], champion: 'a'}};
   const sets = {a: [set('x')], b: [set('x'), set('y')], c: [set('y')], d: null};
   const c = eventContribution(t, {players: ['a', 'b', 'c', 'd']}, id => sets[id], undefined);
   const W = RESULT_WEIGHTS;
-  assert.deepEqual(c, {
+  assert.deepEqual(c, {w: {
     [key('x')]: (W.entered + W.day2 + W.cut + W.won) + (W.entered + W.day2 + W.cut),
     [key('y')]: (W.entered + W.day2 + W.cut) + W.entered,
-  });
+  }, n: {[key('x')]: 2, [key('y')]: 2}});
 });
 
 // A fake battle: p1 wins odd seeds.
@@ -104,7 +154,7 @@ test('a season keeps one board per region however many events run at once', asyn
   for (const r of Object.values(small.regions)) r.pool = Math.round(r.pool / 25);
   const world = generateWorld(small, {seed: 4});
   const season = async concurrency => {
-    const engine = circuitEngine({world, config: small, teams: titles, ratings, battle: fakeBattle});
+    const engine = circuitEngine({world, config: small, teams: f => loadCircuitTeams(f), battle: fakeBattle});
     const late = ev => engine.playEvent(ev).then(t => new Promise(r => setTimeout(() => r(t), (ev.index * 7919) % 13)));
     const events = new Map();
     const s = await playSeason(world, small, {seed: 4, playEvent: late, concurrency, meta: engine.newMeta, contribution: engine.metaContribution,
@@ -118,6 +168,15 @@ test('a season keeps one board per region however many events run at once', asyn
   assert.equal(meta.through, one.calendar.length - 1);
   assert.deepEqual(meta.pending, {});
   assert.ok(engine.stats.edits > 0, 'some teams were edited');
+  // Events read the boards: some picks lean away from the nearest team.
+  const plain = circuitEngine({world, config: {...small, meta: {copy: {...small.meta.copy, strength: 0}}}, teams: f => loadCircuitTeams(f), battle: fakeBattle});
+  let read = 0, moved = 0;
+  for (const ev of events.values()) {
+    if (!ev.meta) continue;
+    read++;
+    for (const id of ev.players.slice(0, 50)) if (engine.teamOf(ev, id) !== plain.teamOf(ev, id)) moved++;
+  }
+  assert.ok(read > 20 && moved > 50, `${read} events read the boards, ${moved} picks moved`);
   // The season changed regulation, and the boards started again each time.
   assert.equal(meta.formatId, eventFormatId(one.calendar.at(-1)));
   assert.ok(Object.values(meta.boards).every(b => b.from > 0 && b.history[b.from].week >= 10));
@@ -134,7 +193,7 @@ test('a season keeps one board per region however many events run at once', asyn
   assert.ok(edited, 'someone at Worlds edited their team');
   const sets = engine.editOf(worlds, edited).sets;
   const part = engine.metaContribution({...worlds, players: [edited]}, {});
-  assert.deepEqual(Object.keys(part).sort(), [...new Set(sets.map(x => buildKey(x)))].sort());
+  assert.deepEqual(Object.keys(part.w).sort(), [...new Set(sets.map(x => buildKey(x, eventFormatId(worlds))))].sort());
   assert.ok(sets.some(x => !engine.teamOf(worlds, edited).sets.some(y => buildKey(y) === buildKey(x))), 'the edit brought a new build');
   // The season's archive keeps each board's weekly top builds.
   const archived = seasonArchive(one, world, small).meta;

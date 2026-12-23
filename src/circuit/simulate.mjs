@@ -27,7 +27,8 @@ import {battlerProfile, displayName} from './world.mjs';
 import {loadTeamRatings, teamPicker} from './teams.mjs';
 import {eventFormatId} from './config.mjs';
 import {teamEditor} from './team-edits.mjs';
-import {createMeta, eventContribution} from './meta-board.mjs';
+import {createMeta, eventContribution, GLOBAL} from './meta-board.mjs';
+import {buildKey} from '../teams/duel-library.mjs';
 import {createTeamBuilder} from '../teams/team-builder.mjs';
 import {DEVELOPMENT_FORMAT} from '../teams/formats.mjs';
 import {PRIMARY_DOUBLES_POLICY} from '../ai/doubles-policies.mjs';
@@ -116,9 +117,43 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
   const share = config.simulation?.featuredShare ?? 0;
   const stats = {events: 0, quickMatches: 0, fullMatches: 0, games: 0, edits: 0, editMs: 0, errors: []};
 
+  // Copying (Evolving meta.2): with the boards the event read when it opened
+  // (ev.meta), a player's pick leans towards teams whose builds are hot on
+  // their region's board blended with the global one, by tier.
+  const copy = config.meta?.copy;
+  const buildKeys = new Map(), heats = new Map();
+  const keysOf = (formatId, t) => {
+    let m = buildKeys.get(formatId);
+    if (!m) buildKeys.set(formatId, m = new Map());
+    let k = m.get(t);
+    if (!k) m.set(t, k = t.sets.map(x => buildKey(x, formatId)));
+    return k;
+  };
+  const leanOf = (ev, id) => {
+    const p = byId.get(id), tier = copy?.tiers?.[p?.tier] ?? 0;
+    if (!ev.meta || !copy?.strength || !tier || p.human) return null;
+    const code = config.regions[p.residence] ? p.residence : null;
+    const local = (code && ev.meta.hot[code]) || {}, global = ev.meta.hot[GLOBAL] || {}, g = copy.globalBlend;
+    const key = ev.id + '|' + code;
+    let heat = heats.get(key);
+    if (!heat) {
+      heats.set(key, heat = new Map());
+      if (heats.size > 256) heats.delete(heats.keys().next().value);
+    }
+    const formatId = eventFormatId(ev), beta = copy.strength * tier;
+    return {window: copy.window, weight: t => {
+      let h = heat.get(t);
+      if (h === undefined) {
+        h = 0;
+        for (const k of keysOf(formatId, t)) h += (1 - g) * (local[k] || 0) + g * (global[k] || 0);
+        heat.set(t, h);
+      }
+      return Math.exp(beta * h);
+    }};
+  };
   const poolPick = (ev, id) => {
     const pick = pickerOf(ev);
-    return pick(pickTeamQuality(edges, ev, id, config, pick.ratingSd), teamTieBreak(ev, id));
+    return pick(pickTeamQuality(edges, ev, id, config, pick.ratingSd), teamTieBreak(ev, id), leanOf(ev, id));
   };
   const teamOf = (ev, id) => ownTeam?.(ev, id) || poolPick(ev, id);
   // Edits, per event: the pool teams its players bring (what a good reader
@@ -236,7 +271,7 @@ export async function playSeason(world, config, {seed, playEvent, concurrency = 
   const running = new Map();
   for (;;) {
     while (running.size < concurrency) {
-      const ev = openEvent(season, world, config, {ahead: true});
+      const ev = openEvent(season, world, config, {ahead: true, restart: meta});
       if (!ev) break;
       running.set(ev.id, Promise.resolve(playEvent(ev)).then(t => ({ev, t})));
     }
@@ -246,6 +281,6 @@ export async function playSeason(world, config, {seed, playEvent, concurrency = 
     closeEvent(season, config, t, {contribution: season.meta ? contribution?.(ev, t) : null, restart: meta});
     await onClose?.(ev, t);
   }
-  if (openEvent(season, world, config) !== null || !season.complete) throw Error('Season did not finish');
+  if (openEvent(season, world, config, {restart: meta}) !== null || !season.complete) throw Error('Season did not finish');
   return season;
 }

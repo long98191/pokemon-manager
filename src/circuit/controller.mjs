@@ -36,7 +36,7 @@ import {createSeason, openEvent, closeEvent, register, humanEnters, seasonSummar
 import {nextMatches, reportMatch} from './tournament.mjs';
 import {circuitEngine} from './simulate.mjs';
 import {editedSets} from './team-edits.mjs';
-import {boardTop, buildParts, GLOBAL} from './meta-board.mjs';
+import {boardTop, buildParts, buildForm, GLOBAL, attachRead} from './meta-board.mjs';
 import {teamText} from '../teams/team-pool.mjs';
 import {loadCircuitTeams} from './teams.mjs';
 import {replayArchive, eventReplays} from './replays.mjs';
@@ -67,7 +67,11 @@ export class CircuitController {
     Object.assign(this, {battle, battlePool, validate, save, replayDir, config, loadTeams, ratings, startingTeam,
       formatId, concurrency, fidelity, saveEveryMs, debug});
     this.state = load();
-    if (this.state) { checkCareer(this.state, config); initLibrary(this.state); scheduleRegulations(this.state, config); }
+    if (this.state) {
+      checkCareer(this.state, config); initLibrary(this.state); scheduleRegulations(this.state, config);
+      // Open events' meta reads are kept out of the save (meta-board.mjs).
+      for (const ev of this.state.season?.open || []) attachRead(this.state.season.meta, ev);
+    }
     this.busy = false;
     this.pending = null;
     this.progress = '';
@@ -612,7 +616,7 @@ export class CircuitController {
           // The human's event waits for every earlier event to close.
           if (mine && running.size) break;
           if (mine) this.checkTeam(next);
-          const ev = openEvent(season, world, config, {ahead: true});
+          const ev = openEvent(season, world, config, {ahead: true, restart: this.metaRestart()});
           if (!ev) break;
           if (ev.players.includes(HUMAN_ID)) {
             if (running.size) throw Error('The human\'s event opened while others were in flight');
@@ -635,7 +639,7 @@ export class CircuitController {
       throw e;
     }
     // Nothing left to open or play: this marks the season complete.
-    openEvent(season, world, config);
+    openEvent(season, world, config, {restart: this.metaRestart()});
     if (season.complete) this.seasonOver();
     this.checkpoint();
   }
@@ -692,6 +696,9 @@ export class CircuitController {
     return engine;
   }
 
+  // How the boards start again at a new regulation (closeEvent, openEvent).
+  metaRestart() { return this.ensureMeta()?.newMeta ?? null; }
+
   // The meta board of a region (or 'global'): its top builds now, their share
   // four weeks before, and when it was last updated.
   metaBoard(region) {
@@ -710,7 +717,7 @@ export class CircuitController {
       const b = buildParts(x.key), sp = dex.species.get(b.species);
       return {rank: i + 1, species: sp?.name || b.species, types: sp?.types || [], item: dex.items.get(b.item)?.name || b.item,
         ability: dex.abilities.get(b.ability)?.name || b.ability, moves: b.moves.map(m => dex.moves.get(m)?.name || m),
-        share: x.share, before: was.has(x.key) ? was.get(x.key) : null};
+        share: x.share, before: was.has(x.key) ? was.get(x.key) : null, form: board.n ? Math.exp(buildForm(board, x.key)) - 1 : null};
     });
     const regions = [...Object.keys(this.config.regions).map(code => ({code, name: this.config.regions[code].name})), {code: GLOBAL, name: 'Global'}];
     return {region, regions, week: board.week, date: weekDate(s.season.year, board.week), beforeWeek: before.week,
@@ -879,7 +886,7 @@ export class CircuitController {
     addNews(s, `You finished ${ordinal(finish.place)} of ${finish.field} at ${ev.name} (${rec})` + (finish.cp ? `, ${finish.cp} CP.` : '.'));
     s.active = null;
     if (s.season.open.length === 0 && s.season.next >= s.season.calendar.length) {
-      openEvent(s.season, s.world, this.config);
+      openEvent(s.season, s.world, this.config, {restart: this.metaRestart()});
       if (s.season.complete) this.seasonOver();
     }
     this.checkpoint();
