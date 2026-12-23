@@ -5,7 +5,9 @@
 //   const ctrl = new CircuitController({battle, battlePool, validate, load, save, replayDir, startingTeam});
 //   ctrl.action('new', {name: 'Long', residence: 'NA'});
 //   ctrl.action('register', {event: '2027-NA-regional-1'});
-//   ctrl.action('advance');                 // plays the season up to the human's next event
+//   ctrl.action('advance');                 // time moves on to the next message worth seeing
+//   await ctrl.idle();                      // ... again until view().career.inbox.due is their event
+//   ctrl.action('attend');                  // or 'skip'
 //   await ctrl.idle();
 //   ctrl.action('event', {manual: false});  // plays it (manual: the human picks every move)
 //
@@ -13,18 +15,21 @@
 // progressView() can be polled meanwhile, as with the Kanto controller. A
 // manual match waits for 'choice' actions (battle view in view().battle).
 //
-// Advancing keeps up to `concurrency` events in flight on the battle pool, as
-// playSeason does, and stops before the human's next event: that event opens
-// only once every earlier one has closed, so while the human plays nothing
-// else is open. Saves during an advance may hold events still in flight; they
-// are played again from the start on the next advance, which gives the same
-// results (every match is seeded). The human's event is saved after each wave
-// and after each of their own matches; a wave cut short is played again
-// without the fully simulated matches that had finished.
+// Time runs on the timeline in timeline.mjs: advancing plays every event dated
+// before the next stop, moves state.today there and delivers that day's Inbox
+// messages, stopping once there is one (or at the day asked for: {until:
+// 'day' | 'week' | a date}). On the way it keeps up to `concurrency` events in
+// flight on the battle pool, as playSeason does. The human's event opens when
+// they attend it, once every earlier one has closed, so while the human plays
+// nothing else is open. Saves during an advance may hold events still in
+// flight; they are played again from the start on the next advance, which
+// gives the same results (every match is seeded). The human's event is saved
+// after each wave and after each of their own matches; a wave cut short is
+// played again without the fully simulated matches that had finished.
 //
 // Regulations change through a career (config.regulations). Every event has
 // its own (eventRegulation); state.formatId is the one the human builds teams
-// for. Advancing stops when the next event is the first of a new regulation:
+// for. Advancing stops on the Monday of a new regulation's first week:
 // state.formatId moves on and state.regulationChange tells the human, who may
 // change team before advancing again.
 import {DEVELOPMENT_FORMAT, getFormat, REGULATIONS, regulationFormat} from '../teams/formats.mjs';
@@ -32,7 +37,7 @@ import {initLibrary, libraryAction} from '../teams/library.mjs';
 import {DEFAULT_CIRCUIT, eventRegulation, eventFormatId} from './config.mjs';
 import {HUMAN_ID, advanceWorld, displayName, flag, battlerProfile, BUILDING_ATTRIBUTES} from './world.mjs';
 import {PRIMARY_DOUBLES_POLICY} from '../ai/doubles-policies.mjs';
-import {createSeason, openEvent, closeEvent, register, humanEnters, seasonSummary, weekDate} from './season.mjs';
+import {createSeason, openEvent, closeEvent, register, seasonSummary, weekDate} from './season.mjs';
 import {nextMatches, reportMatch} from './tournament.mjs';
 import {circuitEngine} from './simulate.mjs';
 import {editedSets} from './team-edits.mjs';
@@ -47,9 +52,11 @@ import {usageStats, usageStages, speciesCounts, weeklyUsage} from './usage.mjs';
 import {leaderboard, worldsField} from './season.mjs';
 import {replayFrames} from '../battle/doubles-scene.mjs';
 import {championsEngine} from '../teams/champions-engine.mjs';
+import {ensureTimeline, seasonStart, regulationStart, addDays, isDate, nextStop, dueEvent, dueRegulation, deliver, deliverToday, answerEvent,
+  metaReportDates, metaMoves} from './timeline.mjs';
 import {existsSync, readdirSync} from 'node:fs';
 import {newCircuitCareer, checkCareer, seasonSeed, addNews, isHumanMatch, waveMatches, matchLabel, labelFromId,
-  recordHumanMatch, humanFinish, ordinal, scheduleRegulations, careerView, leaderboardView, standingsView, regionChoices,
+  recordHumanMatch, humanFinish, ordinal, addedSpecies, scheduleRegulations, careerView, leaderboardView, standingsView, regionChoices,
   qualificationView, seasonRecord, payoutBands} from './career.mjs';
 import {BATTLING_ATTRIBUTES, PERSONALITY_ATTRIBUTES} from '../ai/battler-profile.mjs';
 import {join} from 'node:path';
@@ -85,6 +92,10 @@ export class CircuitController {
       checkCareer(this.state, config); initLibrary(this.state); scheduleRegulations(this.state, config);
       // Open events' meta reads are kept out of the save (meta-board.mjs).
       for (const ev of this.state.season?.open || []) attachRead(this.state.season.meta, ev);
+      if (!this.state.today) {
+        ensureTimeline(this.state);
+        deliverToday(this.state, config, {catchUp: true});
+      }
     }
     this.busy = false;
     this.pending = null;
@@ -104,7 +115,8 @@ export class CircuitController {
   }
 
   progressView() {
-    return {revision: this.revision, busy: this.busy, progress: this.progress, error: this.error, battle: this.pending?.view ?? null};
+    return {revision: this.revision, busy: this.busy, progress: this.progress, error: this.error, date: this.state?.today ?? null,
+      battle: this.pending?.view ?? null};
   }
 
   checkpoint() {
@@ -119,6 +131,7 @@ export class CircuitController {
     if (type === 'new') return this.create(payload);
     if (!this.state) throw Error('Start a career first');
     if (type === 'forfeit' || type === 'choice') return this.answer(type, payload);
+    if (type === 'read') return this.read(payload);
     if (this.busy) throw Error('Simulation is running');
     this.error = '';
     if (type.startsWith('library-')) {
@@ -128,15 +141,39 @@ export class CircuitController {
     }
     const {season, world} = this.state;
     switch (type) {
-      case 'register':
-        register(season, world, this.config, HUMAN_ID, String(payload.event), payload.enter !== false);
+      case 'register': {
+        const id = String(payload.event), enter = payload.enter !== false;
+        register(season, world, this.config, HUMAN_ID, id, enter);
+        // On the day itself, registering asks whether they attend and
+        // withdrawing answers.
+        if (!enter) answerEvent(this.state, id, 'skipped');
+        else if (dueEvent(this.state, this.config)?.id === id) deliverToday(this.state, this.config);
         this.checkpoint();
         return;
+      }
       case 'drop': return this.drop();
-      case 'advance':
+      case 'advance': {
         if (this.state.active) throw Error('Play your event first');
         if (season.complete) throw Error('The season is over: start the next one');
-        return this.start(() => this.advance());
+        const due = dueEvent(this.state, this.config);
+        if (due) throw Error(`${due.name} is today: attend or skip it first`);
+        const limit = this.advanceLimit(payload.until);
+        return this.start(() => this.advance(limit));
+      }
+      case 'attend': case 'skip': {
+        const due = dueEvent(this.state, this.config);
+        if (!due) throw Error('You have no event today');
+        if (type === 'attend') {
+          this.checkTeam(due);
+          return this.start(() => this.attend(due));
+        }
+        register(season, world, this.config, HUMAN_ID, due.id, false);
+        answerEvent(this.state, due.id, 'skipped');
+        // Another event of theirs may be the same day (an online one).
+        deliverToday(this.state, this.config);
+        this.checkpoint();
+        return;
+      }
       case 'round': case 'event':
         if (!this.state.active) throw Error('No event in progress');
         this.manual = payload.manual === true;
@@ -570,6 +607,8 @@ export class CircuitController {
     this.state = state;
     this.cache = {};
     this.error = '';
+    deliver(state, {id: 'season-' + state.season.year, type: 'season', year: state.season.year});
+    deliverToday(state, this.config, {catchUp: true});
     this.checkpoint();
   }
 
@@ -634,38 +673,78 @@ export class CircuitController {
 
   // ---- Advancing the season ----
 
-  async advance() {
+  // The day an advance stops at whatever happens: tomorrow, a week from today
+  // or a later date; null for the next message.
+  advanceLimit(until = 'message') {
+    const {today} = this.state;
+    if (until === 'message') return null;
+    if (until === 'day') return addDays(today, 1);
+    if (until === 'week') return addDays(today, 7);
+    if (!isDate(until) || until <= today) throw Error('Choose a later day to advance to');
+    return until;
+  }
+
+  // Moves time on to the next day with a message, or to limit.
+  async advance(limit) {
+    const s = this.state, {season} = s;
+    s.regulationChange = null;
+    while (!season.complete) {
+      const stop = nextStop(s, limit);
+      if (!stop || stop > season.calendar.at(-1).date) {
+        await this.playUntil(season.calendar.length);
+        // Nothing left to open: this marks the season complete.
+        openEvent(season, s.world, this.config, {restart: this.metaRestart()});
+        s.today = addDays(season.calendar.at(-1).date, 1);
+        this.seasonOver();
+        break;
+      }
+      const at = season.calendar.findIndex(e => e.date >= stop);
+      await this.playUntil(at);
+      s.today = stop;
+      const news = this.arrive();
+      if (news.length || (limit && stop >= limit)) break;
+      this.checkpoint();
+    }
+    this.checkpoint();
+  }
+
+  // What the human finds on a new day: a new regulation, the calendar's
+  // reminders and events (timeline.mjs) and the month's meta report.
+  arrive() {
+    const s = this.state, out = deliverToday(s, this.config);
+    if (metaReportDates(s.season).includes(s.today)) {
+      const moves = this.metaMoves();
+      if (moves) out.push(deliver(s, {id: 'meta-' + s.today, type: 'meta', ...moves}));
+    }
+    // Last, so that it is the newest message.
+    const change = dueRegulation(s);
+    if (change) out.push(this.changeRegulation(change));
+    return out.filter(Boolean);
+  }
+
+  // How the human's region's meta moved in a month, if it is worth a message.
+  metaMoves() {
+    if (!this.ensureMeta()) return null;
+    const region = this.state.world.players.find(p => p.id === HUMAN_ID).residence;
+    const moves = metaMoves(this.metaBoard(region));
+    return moves && {region, regionName: this.config.regions[region].name, ...moves};
+  }
+
+  // Opens and plays every event before calendar index `limit` that has not
+  // closed, several at once; none of them is the human's.
+  async playUntil(limit) {
     const s = this.state, {season, world} = s, config = this.config;
     const engine = this.engine();
     const running = new Map();
     const play = ev => running.set(ev.id, Promise.resolve(engine.playEvent(ev)).then(t => ({ev, t})));
     let lastSave = Date.now(), closed = 0;
-    s.regulationChange = null;
     // Events left in flight by a run that stopped part-way start again.
     for (const ev of season.open) play(ev);
     try {
       for (;;) {
         while (running.size < this.concurrency) {
-          const next = season.calendar[season.next];
-          if (!next) break;
-          // So does the first event of a new regulation, where the human is
-          // told and may change team.
-          if (eventFormatId(next) !== s.formatId) {
-            if (running.size) break;
-            this.changeRegulation(next);
-            return;
-          }
-          const mine = humanEnters(season, world, config, HUMAN_ID, next);
-          // The human's event waits for every earlier event to close.
-          if (mine && running.size) break;
-          if (mine) this.checkTeam(next);
-          const ev = openEvent(season, world, config, {ahead: true, restart: this.metaRestart()});
+          const ev = openEvent(season, world, config, {ahead: true, restart: this.metaRestart(), limit});
           if (!ev) break;
-          if (ev.players.includes(HUMAN_ID)) {
-            if (running.size) throw Error('The human\'s event opened while others were in flight');
-            this.openActive(ev);
-            return;
-          }
           play(ev);
         }
         if (!running.size) break;
@@ -674,25 +753,45 @@ export class CircuitController {
         this.closeOne(ev, t);
         closed++;
         const head = season.open[0] || season.calendar[season.next];
-        this.progress = `${head ? head.date : 'Season end'} · ${closed} event${closed === 1 ? '' : 's'} played · ${running.size} in play`;
+        if (head && head.index < limit && head.date > s.today) s.today = head.date;
+        this.progress = `${closed} event${closed === 1 ? '' : 's'} played · ${running.size} in play`;
         if (Date.now() - lastSave >= this.saveEveryMs) { this.checkpoint(); lastSave = Date.now(); }
       }
     } catch (e) {
       await Promise.allSettled(running.values());
       throw e;
     }
-    // Nothing left to open or play: this marks the season complete.
-    openEvent(season, world, config, {restart: this.metaRestart()});
-    if (season.complete) this.seasonOver();
+  }
+
+  // The human goes to their event today: the day's earlier events are played
+  // first.
+  async attend({id, index, name}) {
+    const s = this.state;
+    await this.playUntil(index);
+    const ev = openEvent(s.season, s.world, this.config, {restart: this.metaRestart(), limit: index + 1});
+    answerEvent(s, id, 'attended');
+    if (ev) return this.openActive(ev);
+    addNews(s, `${name} was cancelled: too few players entered.`);
+    this.error = `${name} was cancelled: too few players entered.`;
     this.checkpoint();
   }
 
+  // A message has been read ({id}), or all of them. Allowed while time moves:
+  // the next save keeps it.
+  read({id = null} = {}) {
+    for (const m of this.state.inbox) if (id === null || m.id === id) m.read = true;
+    if (this.busy) this.revision++; else this.checkpoint();
+  }
+
+  // Moves the career to the regulation that begins with event ev; returns the
+  // message about it.
   changeRegulation(ev) {
     const s = this.state;
-    s.regulationChange = {from: getFormat(s.formatId).regulation, to: eventRegulation(ev), date: ev.date};
+    const from = getFormat(s.formatId).regulation, to = eventRegulation(ev);
+    s.regulationChange = {from, to, date: regulationStart(ev)};
     s.formatId = eventFormatId(ev);
-    addNews(s, `Regulation ${s.regulationChange.to} begins. Check your team before the next event.`);
-    this.checkpoint();
+    addNews(s, `Regulation ${to} begins. Check your team before the next event.`);
+    return deliver(s, {id: `regulation-${s.season.year}-${to}`, type: 'regulation', from, to, added: addedSpecies(from, to)});
   }
 
   // The human's registered team must be legal before their event opens.
@@ -817,6 +916,8 @@ export class CircuitController {
     const s = this.state;
     const q = qualificationView(s, this.config);
     addNews(s, `The ${s.season.year} season is over.` + (q.cp !== undefined ? ` You finished with ${q.cp} CP.` : ''));
+    deliver(s, {id: 'season-over-' + s.season.year, type: 'season-over', year: s.season.year, champion: s.season.worlds?.champion ? this.person(s.season.worlds.champion) : null,
+      cp: q.cp ?? null, rank: q.rank ?? null});
   }
 
   // ---- The human's event ----
@@ -952,11 +1053,13 @@ export class CircuitController {
     this.closeOne(ev, t);
     const rec = `${finish.record.w}-${finish.record.l}${finish.record.d ? '-' + finish.record.d : ''}`;
     addNews(s, `You finished ${ordinal(finish.place)} of ${finish.field} at ${ev.name} (${rec})` + (finish.cp ? `, ${finish.cp} CP.` : '.'));
+    deliver(s, {id: 'result-' + ev.id, type: 'result', event: ev.id, name: ev.name, place: finish.place, field: finish.field, record: finish.record, cp: finish.cp});
     s.active = null;
     if (s.season.open.length === 0 && s.season.next >= s.season.calendar.length) {
       openEvent(s.season, s.world, this.config, {restart: this.metaRestart()});
       if (s.season.complete) this.seasonOver();
     }
+    deliverToday(s, this.config);
     this.checkpoint();
   }
 
@@ -971,8 +1074,11 @@ export class CircuitController {
     s.season = createSeason(s.world, config, {seed: seasonSeed(s.seed, s.world.year)});
     this.cache.engine = null;
     s.regulationChange = null;
+    s.today = seasonStart(s.world.year);
     this.ensureMeta();
     addNews(s, `The ${s.world.year} season begins: ${retired.length} players retired and ${joined.length} joined.`);
+    deliver(s, {id: 'season-' + s.world.year, type: 'season', year: s.world.year, retired: retired.length, joined: joined.length});
+    deliverToday(s, config, {catchUp: true});
     this.checkpoint();
   }
 }

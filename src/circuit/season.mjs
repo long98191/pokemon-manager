@@ -135,11 +135,13 @@ export function createSeason(world, config, {seed} = {}) {
 // season is over. With {ahead: true} it opens the next event even while
 // others are open, and returns null when that event must wait for the open
 // ones to close (Japan Championships, Worlds) or the season has no events
-// left to open.
-export function openEvent(season, world, config, {ahead = false, restart = null} = {}) {
+// left to open. limit: a calendar index; events from it on stay closed, and
+// null is returned when only they are left.
+export function openEvent(season, world, config, {ahead = false, restart = null, limit = Infinity} = {}) {
   if (!ahead && season.open.length) return season.open[0];
   const residence = residences(world);
   while (season.next < season.calendar.length) {
+    if (season.next >= limit) return null;
     const ev = season.calendar[season.next];
     if (FROM_RESULTS.has(ev.kind) && season.open.length) return null;
     // With meta boards, an event opens once every event it reads has closed.

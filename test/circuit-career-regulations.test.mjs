@@ -6,7 +6,8 @@ import {join} from 'node:path';
 import {DEFAULT_CIRCUIT as C, regulationAt, validateCircuit} from '../src/circuit/config.mjs';
 import {HUMAN_ID} from '../src/circuit/world.mjs';
 import {loadCircuitTeams} from '../src/circuit/teams.mjs';
-import {fakeBattle, controller, advance, first} from './helpers/circuit-career.mjs';
+import {addDays} from '../src/circuit/timeline.mjs';
+import {fakeBattle, controller, advance, step, first} from './helpers/circuit-career.mjs';
 
 test('regulations change on the real schedule, then stay on the last one', () => {
   const at = (year, weeks) => weeks.map(w => regulationAt(C, year, w));
@@ -31,12 +32,14 @@ test('a career stops at each new regulation, and its events use that regulation'
     ctrl.action('new', {name: 'Long', residence: 'NA', seed: 7});
     const s = ctrl.state;
     assert.equal(s.formatId, 'gen9championsvgc2026regma');
-    assert.deepEqual(ctrl.view().career.regulation, {current: 'M-A', next: {regulation: 'M-B', date: s.season.calendar.find(e => e.week === 10).date}, change: null});
+    assert.deepEqual(ctrl.view().career.regulation, {current: 'M-A', next: {regulation: 'M-B', date: addDays(s.season.calendar.find(e => e.week === 10).date, -5)}, change: null});
     const international = first(ctrl, 'EU', 'international');
     assert.equal(international.regulation, 'M-C');
     ctrl.action('register', {event: international.id});
+    // Presses Advance until a regulation begins.
+    const toChange = async () => { do await step(ctrl); while (!ctrl.error && !s.regulationChange); };
 
-    ctrl.action('advance'); await ctrl.idle();
+    await toChange();
     assert.equal(ctrl.error, '');
     assert.equal(s.active, null);
     assert.equal(s.season.open.length, 0);
@@ -52,9 +55,9 @@ test('a career stops at each new regulation, and its events use that regulation'
     ({regulation} = ctrl.view().career);
     assert.equal(regulation.change.updated, true);
 
-    ctrl.action('advance'); await ctrl.idle();
+    await toChange();
     assert.equal(s.formatId, 'gen9championsvgc2026regmc');
-    ctrl.action('advance'); await ctrl.idle();
+    await advance(ctrl);
     assert.equal(s.active.event, international.id);
     assert.equal(s.regulationChange, null);
     assert.equal(validated.at(-1), 'gen9championsvgc2026regmc');
@@ -90,7 +93,7 @@ test('a career saved before regulations changed joins the schedule where it stan
   old.action('new', {name: 'Long', residence: 'NA', seed: 7});
   const local = first(old, 'NA', 'local');
   old.action('register', {event: local.id});
-  old.action('advance'); await old.idle();
+  await advance(old);
   const state = JSON.parse(JSON.stringify(old.state));
   for (const e of [...state.season.calendar, ...state.season.open]) delete e.regulation;
   const ctrl = controller({load: () => state});

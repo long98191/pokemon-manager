@@ -118,6 +118,7 @@ test('a career: register, advance, play manual and auto, results, replays, next 
     ctrl.action('advance');
     assert.throws(() => ctrl.action('register', {event: regional.id}), /Simulation is running/);
     await ctrl.idle();
+    await advance(ctrl);
     assert.equal(ctrl.error, '');
     let view = ctrl.view().career;
     assert.equal(view.active.event.id, local.id);
@@ -197,8 +198,7 @@ test('a career: register, advance, play manual and auto, results, replays, next 
     assert.ok(listed.some(g => /final/i.test(g.label)), 'the top cut is labelled');
 
     // On to the Regional, played automatically.
-    ctrl.action('advance');
-    await ctrl.idle();
+    await advance(ctrl);
     assert.equal(ctrl.state.active.event, regional.id);
     assert.ok(ctrl.state.season.results[local.index].field > 0);
     const before = ctrl.state.matches.length;
@@ -241,7 +241,7 @@ test('dropping, quick fidelity and the Japan path', async () => {
   const naRegional = first(ctrl, 'NA', 'regional');
   ctrl.action('register', {event: naRegional.id});
   ctrl.action('register', {event: first(ctrl, 'JP', 'japanQualifier').id});
-  ctrl.action('advance'); await ctrl.idle();
+  await advance(ctrl);
   assert.equal(ctrl.state.active.event, naRegional.id);
   ctrl.action('round'); await ctrl.idle();
   ctrl.action('drop');
@@ -260,7 +260,7 @@ test('dropping, quick fidelity and the Japan path', async () => {
   assert.ok(ladder.record.w + ladder.record.l >= 20, 'the human plays every session they are paired');
   const q = ctrl.view().career.qualification;
   assert.equal(q.qualifier, ctrl.state.season.japan.qualifiers.includes(HUMAN_ID));
-  ctrl.action('advance'); await ctrl.idle();
+  await advance(ctrl);
   // Qualified for the Japan Championships: it is their next event.
   assert.equal(q.qualifier, true, 'with this seed the stand-in makes the top 128');
   assert.equal(ctrl.state.active?.event, ctrl.state.season.calendar.find(e => e.kind === 'japanChampionship').id);

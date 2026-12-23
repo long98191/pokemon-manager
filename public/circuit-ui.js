@@ -1,5 +1,5 @@
 // Screens of the circuit career (Champions mode, circuit build step 6b): the
-// new-career form, Home, Calendar, Event, Tournaments (closed events of any
+// new-career form, Home, Inbox and Calendar (timeline-ui.js), Event, Tournaments (closed events of any
 // kept season: results, final standings, usage, replays, the human's own
 // games), Players (profiles; any player's name links to theirs), Team,
 // Damage Calc (public/damage-calc.js), Rankings and History.
@@ -9,11 +9,13 @@
 // handles their buttons (data-action="c:..."). Longer lists (a region's
 // leaderboard, the event standings, an event's games and replays) are fetched
 // when a page needs them and dropped whenever the career changes.
+import {installTimelineUI, resetTimelineUI, timelineBar, followAdvance, calendarPage, inboxPage, inboxCard, timelineClick, timelineInput, inDays} from './timeline-ui.js';
+
 const E = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 let ctx = null;
 const ui = {meta: {region: null, year: null, hl: null, colors: {}, table: false, note: ''}, tab: 'Home', manual: true, starting: false, form: {name: '', residence: 'NA', nationality: ''},
-  calendar: {scope: 'mine', kind: 'all'}, rankings: {region: null, offset: 0}, standingsOffset: 0,
+  rankings: {region: null, offset: 0}, standingsOffset: 0,
   history: {event: null, all: false}, replay: null, revision: -1, cache: {}, loading: new Set(),
   // Tournaments: the season shown, which events and the event open there.
   tournaments: {year: null, filter: 'mine', event: null},
@@ -25,7 +27,7 @@ const ui = {meta: {region: null, year: null, hl: null, colors: {}, table: false,
   // Players: the profile shown, recently viewed players and the search box.
   players: {id: null, recent: [], query: ''}};
 
-export const TABS = ['Home', 'Calendar', 'Event', 'Tournaments', 'Players', 'Meta', 'Team', 'Damage Calc', 'Rankings', 'History'];
+export const TABS = ['Home', 'Inbox', 'Calendar', 'Event', 'Tournaments', 'Players', 'Meta', 'Team', 'Damage Calc', 'Rankings', 'History'];
 const KINDS = {local: 'Local', regional: 'Regional', international: 'International', japanQualifier: 'Qualifier ladder',
   japanChampionship: 'Japan Championships', worlds: 'World Championships'};
 const PATHS = {cp: 'Championship Points', invite: 'Direct invite', japan: 'Japan Championships'};
@@ -36,6 +38,7 @@ const PATHS = {cp: 'Championship Points', invite: 'Direct invite', japan: 'Japan
 // page or null), replayLog(log, names)}.
 export function installCircuitUI(context) {
   ctx = context;
+  installTimelineUI({ctx, E, button, card, who, ord, record, pct, day, longDay, KINDS, PATHS, qualifiedFor, go: tab => { ui.tab = tab; ui.replay = null; }});
   if (typeof document !== 'undefined' && !installCircuitUI.hover) {
     installCircuitUI.hover = true;
     document.addEventListener('mousemove', usageHover);
@@ -107,16 +110,17 @@ export function renderCircuit(model, notices) {
   // battle to show; the battle screen stays up meanwhile.
   const battle = model.battle || (model.busy ? ctx.heldBattle?.() : null);
   if (battle) ui.tab = 'Event';
-  const page = battle ? ctx.battleView(battle) : ui.replay ? replayPage() : ({Home: home, Calendar: calendar,
+  else followAdvance(c, model, ui.tab);
+  const page = battle ? ctx.battleView(battle) : ui.replay ? replayPage() : ({Home: home, Inbox: inboxPage, Calendar: calendarPage,
     Event: event, Tournaments: tournaments, Players: players, Team: () => ctx.team() || card('Team', '<p>Loading the team builder…</p>'),
     'Damage Calc': () => ctx.calc?.() || card('Damage Calc', '<p>Loading the damage calculator…</p>'),
     Rankings: rankings, History: history, Meta: meta}[ui.tab])(c, model);
   const busy = model.busy && !battle ? `<div class="notice">${E(model.progress || 'Working')}<div class="progress"><i></i></div></div>` : '';
   return `<div class="shell"><aside class="sidebar"><div class="brand"><div class="mark"></div><div>POKÉMON<br>MANAGER<div class="tiny">${E(c.human.regionName)} circuit</div></div></div>
-    ${TABS.map(t => `<button class="${ui.tab === t ? 'active' : ''}" data-action="c:nav:${t}" ${battle ? 'disabled' : ''}>${E(t)}${t === 'Event' && c.active ? ' ●' : ''}</button>`).join('')}
+    ${TABS.map(t => `<button class="${ui.tab === t ? 'active' : ''}" data-action="c:nav:${t}" ${battle ? 'disabled' : ''}>${E(t)}${t === 'Event' && c.active ? ' ●' : ''}${t === 'Inbox' && c.inbox.unread ? `<span class="nav-count">${c.inbox.unread}</span>` : ''}</button>`).join('')}
     <div class="foot">${E(c.human.flag)} ${E(c.human.name)}<br>Season ${c.year}<br><div class="spacer"></div>${button('New career', 'reset', 'small', model.busy)}</div></aside>
     <main class="main"><header class="top"><div><div class="tiny">${E(c.human.name)} / ${E(c.human.regionName)}</div><h1>${battle ? 'Battle center' : ui.replay ? 'Replay' : E(ui.tab)}</h1></div>
-    <div><div class="tiny">Season ${c.year}</div><strong>${c.season.complete ? 'Season finished' : E(longDay(c.date))}</strong><div class="tiny">${regulationLine(c)}</div></div></header>
+    <div>${timelineBar(c, model, {battle: !!battle})}<div class="tiny tl-reg">${regulationLine(c)}</div></div></header>
     ${notices}${busy}${page}</main></div>`;
 }
 
@@ -143,10 +147,13 @@ function nextUp(c, model) {
     return `<div class="tiny green">Season complete</div><h1>${c.year} is in the books.</h1><p>Players retire, newcomers join and everyone's form moves on before the next season.</p><div class="spacer"></div>${button('Start ' + (c.year + 1), 'season', 'primary', model.busy)}`;
   }
   const mine = c.calendar.find(e => e.entry.state !== 'closed' && e.entry.registered && (e.entry.state === 'open' || qualifiedFor(c, e)));
-  if (mine) {
-    return `<div class="tiny">Your next event · ${E(KINDS[mine.kind])}</div><h1>${E(mine.name)}</h1><p>${E(longDay(mine.date))} · the circuit plays on until then.</p><div class="spacer"></div><div class="row">${button('Advance to ' + mine.name, 'advance', 'primary', model.busy)}${button('Calendar', 'nav:Calendar')}</div>`;
+  if (c.inbox.due) {
+    return `<div class="tiny green">Today</div><h1>${E(c.inbox.due.name)}</h1><p>You are registered. Attend it, or skip it to move on.</p><div class="spacer"></div><div class="row">${button('Attend', 'attend', 'primary', model.busy)}${button('Skip this event', 'skip', '', model.busy)}</div>`;
   }
-  return `<div class="tiny">No events registered</div><h1>Pick your events.</h1><p>Register in the calendar, or let the rest of the season play out.</p><div class="spacer"></div><div class="row">${button('Open the calendar', 'nav:Calendar', 'primary')}${button('Play to the end of the season', 'advance', '', model.busy)}</div>`;
+  if (mine) {
+    return `<div class="tiny">Your next event · ${E(KINDS[mine.kind])}</div><h1>${E(mine.name)}</h1><p>${E(longDay(mine.date))}, ${E(inDays(c.date, mine.date))}. Press Advance to move time on; it stops for new messages.</p><div class="spacer"></div>${button('Calendar', 'nav:Calendar')}`;
+  }
+  return `<div class="tiny">No events registered</div><h1>Pick your events.</h1><p>Register in the calendar, or press Advance and wait for a reminder in your Inbox.</p><div class="spacer"></div>${button('Open the calendar', 'nav:Calendar', 'primary')}`;
 }
 
 // Japan Championships and Worlds: entered by qualifying.
@@ -186,11 +193,10 @@ function home(c, model) {
     ${stat('Events played', results.length, results.length ? 'Best finish ' + ord(Math.min(...results.map(r => r.place))) : 'This season')}
     ${stat('Season', c.season.closed + ' / ' + c.season.events, 'events finished')}</div>
     ${regulationCard(c, model)}<div class="grid${c.regulation.change ? ' section' : ''}">${card('Career HQ', nextUp(c, model))}${qualificationCard(c)}</div>
-    <div class="grid section">${card('Circuit news', c.news.slice(0, 8).map(n => `<div class="listitem">${E(n)}</div>`).join('') || '<p>No news yet.</p>')}
-    ${c.leaderboard ? card(c.human.regionName + ' leaderboard', (c.leaderboard.rows.length ? table(['#', 'Player', 'CP'], c.leaderboard.rows.map(r => tr([r.rank, who(r), r.cp], r.id === 'p' ? 'me' : ''))) : '<p>Nobody has earned CP yet.</p>')
+    <div class="grid section">${inboxCard(c, model)}${card('Circuit news', c.news.slice(0, 8).map(n => `<div class="listitem">${E(n)}</div>`).join('') || '<p>No news yet.</p>')}</div>
+    <div class="grid section">${c.leaderboard ? card(c.human.regionName + ' leaderboard', (c.leaderboard.rows.length ? table(['#', 'Player', 'CP'], c.leaderboard.rows.map(r => tr([r.rank, who(r), r.cp], r.id === 'p' ? 'me' : ''))) : '<p>Nobody has earned CP yet.</p>')
       + (c.leaderboard.me && c.leaderboard.me.rank > c.leaderboard.rows.length ? table(['#', 'Player', 'CP'], [tr([c.leaderboard.me.rank, who(c.leaderboard.me), c.leaderboard.me.cp], 'me')]) : '')
-      + `<div class="spacer"></div>${button('Full rankings', 'nav:Rankings', 'small')}`) : resultsCard(c)}</div>
-    ${c.leaderboard ? `<div class="section">${resultsCard(c)}</div>` : ''}`;
+      + `<div class="spacer"></div>${button('Full rankings', 'nav:Rankings', 'small')}`) : ''}${resultsCard(c)}</div>`;
 }
 
 function resultsCard(c) {
@@ -199,43 +205,10 @@ function resultsCard(c) {
     : '<p>No events played yet this season.</p>');
 }
 
-function calendar(c, model) {
-  const home = c.human.residence;
-  const f = ui.calendar;
-  const rows = c.calendar.filter(e => {
-    if (f.kind === 'premier' && (e.kind === 'local')) return false;
-    if (f.kind === 'local' && e.kind !== 'local') return false;
-    if (f.scope === 'mine') return e.entry.registered && e.entry.state !== 'blocked' || e.region === home || e.region === null || e.kind !== 'local';
-    if (f.scope === 'registered') return e.entry.registered && (e.entry.state === 'open' || e.entry.state === 'closed' && e.mine);
-    return true;
-  });
-  const choice = (key, value, label) => button(label, `cal:${key}:${value}`, f[key] === value ? 'small primary' : 'small');
-  const filters = `<div class="row">${choice('scope', 'mine', 'Home and premier')}${choice('scope', 'all', 'All regions')}${choice('scope', 'registered', 'Mine')}
-    <span class="tiny"> </span>${choice('kind', 'all', 'All events')}${choice('kind', 'premier', 'Premier')}${choice('kind', 'local', 'Locals')}</div>`;
-  const status = e => {
-    const s = e.entry;
-    if (e.mine) return `<strong>${ord(e.mine.place)}</strong> of ${e.mine.field} · ${record(e.mine.record)}${e.mine.cp ? ' · +' + e.mine.cp + ' CP' : ''}`;
-    if (e.playing) return '<span class="green">Under way</span>';
-    if (s.state === 'closed') return e.result ? (e.result.cancelled ? '<span class="muted">Cancelled</span>' : `Won by ${who(e.result.winner)} (${e.result.field})`) : '<span class="muted">Closed</span>';
-    if (s.state === 'qualification') {
-      return s.registered ? `<span class="tiny">By qualification</span> ${button('Decline', 'enter:' + e.id + ':0', 'small', model.busy)}`
-        : `<span class="amber">Declined</span> ${button('Accept', 'enter:' + e.id + ':1', 'small', model.busy)}`;
-    }
-    if (s.registered) return `<span class="green">Registered</span> ${button('Withdraw', 'enter:' + e.id + ':0', 'small', model.busy)}`;
-    if (s.state === 'blocked') return `<span class="muted" title="${E(s.why)}">${E(blockLabel(s.reason))}</span>`;
-    return button('Register', 'enter:' + e.id + ':1', 'small primary', model.busy);
-  };
-  return card(`${c.year} season calendar`, filters + '<div class="spacer"></div>' + table(['Date', 'Event', 'Region', 'Type', 'Reg.', 'Status'],
-    rows.map(e => tr([E(day(e.date)), E(e.name) + (e.result && !e.result.cancelled ? ' ' + button('Results', 'games:' + e.id, 'small') : ''),
-      E(e.region || 'World'), E(KINDS[e.kind]), E(e.regulation), status(e)], e.entry.registered && e.entry.state !== 'qualification' || e.mine ? 'me' : ''))));
-}
-
-const blockLabel = reason => ({'region-locked': 'Residents only', 'home-only': 'Residents only', weekend: 'Weekend taken', 'travel-cap': 'Travel cap reached'}[reason] || reason);
-
 function event(c, model) {
   const a = c.active;
   if (!a) {
-    const none = card('No event in progress', `<p>${c.season.complete ? 'The season is over.' : 'Register for events in the calendar, then advance to your next one from Home.'}</p><div class="spacer"></div>${button('Home', 'nav:Home', 'primary')}`);
+    const none = card('No event in progress', `<p>${c.season.complete ? 'The season is over.' : 'Register for events in the calendar, then advance to the day of your next one.'}</p><div class="spacer"></div>${button('Home', 'nav:Home', 'primary')}`);
     const last = c.results.at(-1);
     return last ? `${none}<div class="section"><div class="tiny">Your last event: final results</div></div>${eventDetail(last.event, {close: false})}` : none;
   }
@@ -687,6 +660,7 @@ export async function circuitClick(action) {
   if (!action.startsWith('c:')) return false;
   const [kind, ...rest] = action.slice(2).split(':');
   const model = ctx.model();
+  if (await timelineClick(kind, rest, ui.tab)) return true;
   switch (kind) {
     case 'nav':
       if (ui.tab === rest[0] && rest[0] === 'Tournaments') ui.tournaments.event = null;
@@ -714,7 +688,8 @@ export async function circuitClick(action) {
       const before = model.career?.id;
       await ctx.act('new', {name: ui.form.name || 'Rookie', residence: ui.form.residence, nationality: ui.form.nationality});
       if (ctx.model().career && ctx.model().career.id !== before) {
-        Object.assign(ui, {starting: false, tab: 'Calendar', cache: {}, replay: null, standingsOffset: 0});
+        Object.assign(ui, {starting: false, tab: 'Inbox', cache: {}, replay: null, standingsOffset: 0});
+        resetTimelineUI();
         ui.history.event = null;
         ui.rankings = {region: null, offset: 0};
         ui.tournaments = {year: null, filter: 'mine', event: null};
@@ -727,11 +702,9 @@ export async function circuitClick(action) {
     case 'reset': ui.starting = true; ctx.render(true); return true;
     case 'cancel-new': ui.starting = false; ctx.render(true); return true;
     case 'enter': await ctx.act('register', {event: rest[0], enter: rest[1] === '1'}); return true;
-    case 'advance': await ctx.act('advance'); ui.tab = 'Home'; return true;
-    case 'season': await ctx.act('season'); ui.tab = 'Calendar'; return true;
+    case 'season': await ctx.act('season'); resetTimelineUI(); ui.tab = 'Inbox'; ctx.render(true); return true;
     case 'round': case 'event': await ctx.act(kind, {manual: ui.manual}); return true;
     case 'drop': if (confirm('Drop from the event? You keep your finish so far.')) await ctx.act('drop'); return true;
-    case 'cal': ui.calendar[rest[0]] = rest[1]; ctx.render(true); return true;
     case 'meta': ui.meta.region = rest[0]; ctx.render(true); return true;
     case 'meta-year': ui.meta.year = Number(rest[0]) || null; ctx.render(true); return true;
     case 'meta-table': ui.meta.table = !ui.meta.table; ctx.render(true); return true;
@@ -777,6 +750,7 @@ function readForm() {
 
 // Form fields that change the page as they change.
 export function circuitInput(target) {
+  if (timelineInput(target)) return true;
   if (target.id === 'c-manual') { ui.manual = target.checked; return true; }
   if (target.id === 'c-name') { ui.form.name = target.value; return true; }
   if (target.id === 'c-player-search') { ui.players.query = target.value; return true; }
