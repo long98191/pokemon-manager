@@ -22,6 +22,7 @@ import {createSeason, entryStatus, leaderboard, worldsField, BLOCK_REASONS} from
 import {tournamentPlacements} from './tournament.mjs';
 import {swissStandings} from './swiss.mjs';
 import {ladderStandings} from './ladder.mjs';
+import {seasonStart, regulationStart, calendarMarks, inboxView} from './timeline.mjs';
 
 export const CAREER_KIND = 'circuit-career';
 export const CAREER_VERSION = 2;
@@ -43,7 +44,7 @@ export function newCircuitCareer({name, residence, nationality, seed, team = '',
     circuit: config.version, formatId, seed,
     // The human's registered team, as the team library expects it.
     human: {id: HUMAN_ID, team: String(team).trim(), style: 'Custom'},
-    world, season, active: null, matches: [], results: [], seasons: [],
+    world, season, today: seasonStart(world.year), inbox: [], active: null, matches: [], results: [], seasons: [],
     news: [`${displayName(me)} joins the ${config.regions[residence].name} circuit for the ${world.year} season.`]};
   initLibrary(state);
   return state;
@@ -173,7 +174,9 @@ export function careerView(state, config = DEFAULT_CIRCUIT) {
     regulation: regulationView(state),
     // The team library, for the team builder.
     library,
-    date: next?.date ?? season.calendar.at(-1).date,
+    date: state.today,
+    inbox: inboxView(state, config),
+    marks: calendarMarks(state),
     season: {complete: season.complete, next: brief(next), events: season.calendar.length,
       closed: season.results.filter(Boolean).length},
     calendar: calendarView(state, config, byId),
@@ -187,8 +190,8 @@ export function careerView(state, config = DEFAULT_CIRCUIT) {
   };
 }
 
-// The regulation being played, the next one this season ({regulation, date} of
-// its first event) and, from the change until the human advances again, what
+// The regulation being played, the next one this season ({regulation, date} it
+// begins) and, from the change until the human advances again, what
 // changed: the Pokémon it adds and whether the registered team was brought
 // over to it.
 export function regulationView(state) {
@@ -197,7 +200,7 @@ export function regulationView(state) {
   const next = season.calendar.find(e => e.index >= season.next && eventRegulation(e) !== current);
   const c = state.regulationChange;
   const active = state.teamLibrary?.entries.find(e => e.id === state.teamLibrary.activeId);
-  return {current, next: next ? {regulation: eventRegulation(next), date: next.date} : null,
+  return {current, next: next ? {regulation: eventRegulation(next), date: regulationStart(next)} : null,
     change: c ? {...c, added: addedSpecies(c.from, c.to), updated: active?.formatId === state.formatId} : null};
 }
 

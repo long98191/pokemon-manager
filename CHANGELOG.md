@@ -1,5 +1,14 @@
 # Changelog
 
+### Circuit UI.14 (timeline, Inbox and month calendar)
+- Long asked (23 Dec) to structure the game on a timeline, as in Football Manager. The career now has a date. An **Advance** button at the top of every page moves it on and stops at the next message worth seeing; a selector beside it moves one day or one week instead, and a day picked in the calendar can be advanced to.
+- **Inbox** (new page, unread count in the menu): reminders 12 days before a weekend with a home Regional, the Japan qualifier or any International, with buttons to register; whether you qualified for the Japan Championships or Worlds, 12 days before them; a report on the first Monday of a month when a Pokémon's share of teams in your region moved 3 points or another one leads; the start of a new regulation; your results; the season's start and end. Weekends with only Locals or foreign Regionals send no reminder.
+- **Your event no longer starts by itself.** On its day a message asks you to attend or skip it, and time waits for the answer. Skipping is confirmed in the Inbox and the event is played without you.
+- The **Calendar** is a month grid (Monday first) with your events highlighted, Day 2 on Sundays, regulation changes and meta reports; click a day for its events and to register, withdraw or see results. The same filters as before.
+- Regulations now begin on the Monday of their first event week, so there is time to change team before its Saturday.
+- Saves from before the timeline join it at the week they had reached. Advancing in different steps gives exactly the same season (test).
+- Code: `src/circuit/timeline.mjs`, `public/timeline-ui.js`; actions `advance` ({until}), `attend`, `skip`, `read`. `npm run circuit:career` attends its events. Tests: `test/circuit-timeline.test.mjs`.
+
 ### Circuit UI.13 (meta board by Pokémon)
 - The Meta page's board has one row per Pokémon instead of one per build: Share is the share of teams that bring it (the sum of its builds'), Change compares that with four weeks before, Form is the results of all its builds together, and Top moves, Top item and Top ability are its most used ones across its builds (moves still same-type attacks first, Protect last).
 - Click a Pokémon to open it, as on an event's Usage tab: its moves, items and abilities with their share of its use, and its top five builds.

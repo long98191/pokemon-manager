@@ -26,10 +26,15 @@ export function controller(extra = {}) {
     saveEveryMs: 0, ...extra});
 }
 
-// Advances to the human's next event or the season's end, through the stops
-// where a new regulation begins.
+// One press of Advance: time moves to the next message.
+export const step = async (ctrl, payload) => { ctrl.action('advance', payload); await ctrl.idle(); };
+
+// Goes to the human's next event and attends it, or to the season's end,
+// through the stops for messages on the way.
 export const advance = async ctrl => {
-  do { ctrl.action('advance'); await ctrl.idle(); } while (!ctrl.error && !ctrl.state.active && !ctrl.state.season.complete);
+  while (!ctrl.error && !ctrl.state.active && !ctrl.state.season.complete) {
+    if (ctrl.view().career.inbox.due) { ctrl.action('attend'); await ctrl.idle(); } else await step(ctrl);
+  }
 };
 
 export const calendarOf = ctrl => ctrl.view().career.calendar;

@@ -91,12 +91,34 @@ test('circuit pages render every tab of a career', async () => {
   await circuitClick('c:meta-table');
   // Register from the calendar and play the event.
   await circuitClick('c:nav:Calendar');
-  assert.match(await page(), /data-action="c:enter:2027-NA-local-1:1"/);
-  await circuitClick('c:enter:2027-NA-local-1:1');
-  assert.match(await page(), /Registered/);
-  await circuitClick('c:advance');
-  await circuitClick('c:nav:Event');
   let html = await page();
+  // A month of days, Monday first, with today and its events marked.
+  assert.match(html, /<h2>August 2026<\/h2>/);
+  assert.equal((html.match(/class="cal-day/g) || []).length % 7, 0);
+  assert.match(html, /cal-day today[^>]*c:tl-day:2026-08-31/);
+  await circuitClick('c:tl-month:2026-09');
+  await circuitClick('c:tl-day:2026-09-05');
+  html = await page();
+  assert.match(html, /data-action="c:enter:2027-NA-local-1:1"/);
+  assert.match(html, /data-action="c:tl-to:2026-09-05"/);
+  await circuitClick('c:enter:2027-NA-local-1:1');
+  html = await page();
+  assert.match(html, /Registered/);
+  assert.match(html, /cal-chip local mine/);
+  for (const action of ['c:tl-filter:scope:all', 'c:tl-filter:kind:premier', 'c:tl-filter:scope:registered', 'c:tl-filter:kind:all', 'c:tl-filter:scope:mine']) {
+    await circuitClick(action);
+    assert.doesNotMatch(await page(), /undefined|NaN|\[object Object\]/, action);
+  }
+  // Advancing opens the message it stopped for: the event asks for an answer.
+  await circuitClick('c:tl-advance');
+  html = await page();
+  assert.match(html, /<h1>Inbox<\/h1>/);
+  assert.match(html, /North America Local 1 is today/);
+  assert.match(html, /data-action="c:skip"/);
+  assert.match(html, /Attend or skip/);
+  await circuitClick('c:attend');
+  html = await page();
+  assert.match(html, /<h1>Event<\/h1>/);
   assert.match(html, /North America Local 1/);
   assert.match(html, /Play round/);
   await circuitClick('c:round');
@@ -154,5 +176,13 @@ test('circuit pages render every tab of a career', async () => {
   html = await page();
   assert.match(html, /Your season/);
   assert.match(html, /North America Local 1/);
-  assert.deepEqual(sent, ['new', 'register', 'advance', 'round', 'event']);
+  // Every kind of message reads well.
+  for (let i = 0; i < 6; i++) await circuitClick('c:tl-advance');
+  await circuitClick('c:nav:Inbox');
+  for (const m of model.career.inbox.messages) {
+    await circuitClick('c:tl-open:' + m.id);
+    assert.doesNotMatch(await page(), /undefined|NaN|\[object Object\]/, m.id);
+  }
+  assert.match(await page(), /All read/);
+  assert.deepEqual(sent.filter(x => x !== 'read'), ['new', 'register', 'advance', 'attend', 'round', 'event', ...Array(6).fill('advance')]);
 });

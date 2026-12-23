@@ -105,9 +105,10 @@ try {
     }
     if (opts.events && played >= opts.events) break;
     if (!s.active) {
-      const ms = await run('advance');
-      const a = ctrl.state.active;
-      console.log(`Advanced ${a ? 'to ' + s.season.open[0].name : s.season.complete ? 'to the end of the season' : 'to the start of Regulation ' + s.regulationChange?.to} in ${secs(ms)}`);
+      const due = ctrl.view().career.inbox.due;
+      const ms = await run(due ? 'attend' : 'advance');
+      const what = s.active ? `attending ${s.season.open[0].name}` : s.season.complete ? 'the end of the season' : s.inbox[0].type + ' message';
+      console.log(`${s.today}: ${what} (${secs(ms)})`);
       continue;
     }
     const ev = s.season.open[0];
