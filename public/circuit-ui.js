@@ -301,6 +301,18 @@ function rankings(c) {
     + (c.qualification.path === 'japan' ? `<div class="section">${qualificationCard(c)}</div>` : '');
 }
 
+// A move as a fixed-size tag in its type's colour. A name too long for the
+// tag keeps its last word and shortens the ones before to initials
+// ("Kowtow Cleave" -> "K. Cleave"), then is cut with an ellipsis.
+const MOVE_TAG_CHARS = 12;
+export function abbreviateMove(name, max = MOVE_TAG_CHARS) {
+  if (name.length <= max) return name;
+  const words = name.split(' ');
+  const short = words.length > 1 ? [...words.slice(0, -1).map(w => w[0] + '.'), words.at(-1)].join(' ') : name;
+  return short.length <= max ? short : short.slice(0, max - 1).trimEnd() + '…';
+}
+const moveTag = (name, type) => `<span class="move-tag" title="${E(name)}${type ? ' (' + E(type) + ')' : ''}" style="background:${TYPE_COLORS[type] || '#47637a'}">${E(abbreviateMove(name))}</span>`;
+
 // The meta board: the builds winning lately in a region, and how they moved.
 function meta(c) {
   const region = ui.meta.region || (c.human.residence || 'global');
@@ -312,10 +324,10 @@ function meta(c) {
     : r.before - r.share >= 0.005 ? `<span class="red">−${pct(r.before - r.share)}</span>` : '<span class="muted">–</span>';
   const form = r => r.form == null ? '<span class="muted">–</span>' : r.form >= 0.005 ? `<span class="green">+${pct(r.form)}</span>`
     : r.form <= -0.005 ? `<span class="red">−${pct(-r.form)}</span>` : '<span class="muted">0%</span>';
-  const rows = v.rows.map(r => tr([r.rank, `<strong>${E(r.species)}</strong> ${r.types.map(typeTag).join('')}`, E(r.item), E(r.ability), `<span class="tiny">${r.moves.map(E).join(' / ')}</span>`, pct(r.share), move(r), form(r)]));
+  const rows = v.rows.map(r => tr([r.rank, `<strong>${E(r.species)}</strong> ${r.types.map(typeTag).join('')}`, E(r.item), E(r.ability), `<span class="move-tags">${r.moves.map((m, i) => moveTag(m, r.moveTypes?.[i])).join('')}</span>`, pct(r.share), move(r), form(r)]));
   const note = `<p class="tb-hint">Builds weighted by results (entering, Day 2, top cut, titles), older results fading by half every 4 weeks. Share is per team. Form is results per team against the board's average: players copy builds in form. Regulation ${E(v.regulation)}: the board started again from its pool when the regulation began. Updated ${E(day(v.date))} after ${v.events} events; change since week ${v.beforeWeek}.</p>`;
   return USAGE_STYLE + card(`Meta · ${E(v.regions.find(r => r.code === region)?.name || region)}`, tabs + '<div class="spacer"></div>' + note
-    + table(['#', 'Pokémon', 'Item', 'Ability', 'Moves', 'Share', 'Change', 'Form'], rows))
+    + `<div class="meta-board">${table(['#', 'Pokémon', 'Item', 'Ability', 'Moves', 'Share', 'Change', 'Form'], rows)}</div>`)
     + '<div class="section"></div>' + weeklyUsageCard(region);
 }
 
@@ -453,6 +465,8 @@ const USAGE_STYLE = `<style>.uc-wrap{position:relative;margin:10px 0}.uc-plot{wi
 .uc-tip{position:absolute;pointer-events:none;background:#101a22;border:1px solid #415464;border-radius:7px;padding:8px 10px;font-size:12px;min-width:170px;box-shadow:0 6px 20px #0008}
 .uc-tip strong,.uc-tip small{display:block}.uc-tip small{color:var(--muted);margin-bottom:4px}.uc-tip div{display:flex;align-items:center;gap:6px}.uc-tip b{margin-left:auto;padding-left:12px;font-variant-numeric:tabular-nums}
 .uc-tip i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.meta-board .tablewrap{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}.meta-board table{font-size:12px}
+.meta-board th,.meta-board td{padding:6px 8px}.move-tags{display:inline-flex;gap:4px}.move-tag{display:inline-block;width:92px;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:600;line-height:16px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}.meta-board thead th{position:sticky;top:0;z-index:1;background:var(--panel)}
 .uc-layout{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:14px;align-items:stretch}.uc-main{min-width:0}
 .uc-side{position:relative;min-height:240px}.uc-list{position:absolute;inset:10px 0 0 0;overflow-y:auto;border:1px solid var(--line);border-radius:8px;background:#142029}
 .uc-head{position:sticky;top:0;display:flex;justify-content:space-between;padding:8px 10px;background:#142029;border-bottom:1px solid var(--line);font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
