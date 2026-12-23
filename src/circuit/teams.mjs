@@ -46,6 +46,9 @@ export function teamRating(team, ratings) {
   return elo;
 }
 
+// Share of the pool's teams at each end that targets past it are spread over.
+export const END_SHARE = 0.01;
+
 // pick(target, u) -> the team ({title, text, sets}) whose rating is nearest
 // target (Elo). Teams with the same rating (the same six species) share the
 // pick by u in [0, 1). pick.ratingSd is the SD the targets should have
@@ -66,7 +69,14 @@ export function teamPicker(teams, {ratings = loadTeamRatings(), teamSd = STRENGT
     if (groups.length && groups.at(-1).elo === x.elo) groups.at(-1).teams.push(x.t);
     else groups.push({elo: x.elo, teams: [x.t]});
   }
+  // The ends of the pool: targets past them would all land on one team (in
+  // M-D, 9% of players), so they share the best or worst END_SHARE of teams.
+  const end = Math.floor(ranked.length * END_SHARE);
+  const share = (list, u) => list[Math.min(list.length - 1, Math.floor(u * list.length))].t;
+  const worst = ranked.slice(0, end), best = ranked.slice(ranked.length - end);
   const pick = (target, u = 0) => {
+    if (end > 1 && target >= best[0].elo) return share(best, u);
+    if (end > 1 && target <= worst.at(-1).elo) return share(worst, u);
     let lo = 0, hi = groups.length - 1;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;

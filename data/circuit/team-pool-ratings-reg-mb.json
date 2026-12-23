@@ -1,0 +1,1215 @@
+{
+ "revision": "team-pool-ratings-1",
+ "format": "gen9championsvgc2026regmb",
+ "benchmark": {
+  "revision": "team-pool-games-1",
+  "seed": 2027,
+  "blocks": 2500,
+  "node": "v22.24.0",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "workers": 4,
+  "elapsedMs": 4886218
+ },
+ "note": "Elo per species for the primary AI (cosmetic formes as their base species); a team is the sum of its six, less center",
+ "games": {
+  "pool": 5000,
+  "calibration": 6000
+ },
+ "crossValidatedLogLoss": {
+  "coinFlip": 0.69315,
+  "sideOnly": 0.69339,
+  "grid": [
+   {
+    "sharedSd": 0,
+    "ownSd": 15,
+    "logLoss": 0.68015
+   },
+   {
+    "sharedSd": 0,
+    "ownSd": 25,
+    "logLoss": 0.67866
+   },
+   {
+    "sharedSd": 0,
+    "ownSd": 35,
+    "logLoss": 0.67874
+   },
+   {
+    "sharedSd": 0,
+    "ownSd": 50,
+    "logLoss": 0.67956
+   },
+   {
+    "sharedSd": 15,
+    "ownSd": 0,
+    "logLoss": 0.67702
+   },
+   {
+    "sharedSd": 15,
+    "ownSd": 15,
+    "logLoss": 0.67707
+   },
+   {
+    "sharedSd": 15,
+    "ownSd": 25,
+    "logLoss": 0.67753
+   },
+   {
+    "sharedSd": 15,
+    "ownSd": 35,
+    "logLoss": 0.67822
+   },
+   {
+    "sharedSd": 15,
+    "ownSd": 50,
+    "logLoss": 0.67936
+   },
+   {
+    "sharedSd": 25,
+    "ownSd": 0,
+    "logLoss": 0.67591
+   },
+   {
+    "sharedSd": 25,
+    "ownSd": 15,
+    "logLoss": 0.67658
+   },
+   {
+    "sharedSd": 25,
+    "ownSd": 25,
+    "logLoss": 0.67737
+   },
+   {
+    "sharedSd": 25,
+    "ownSd": 35,
+    "logLoss": 0.67821
+   },
+   {
+    "sharedSd": 25,
+    "ownSd": 50,
+    "logLoss": 0.67941
+   },
+   {
+    "sharedSd": 35,
+    "ownSd": 0,
+    "logLoss": 0.6761
+   },
+   {
+    "sharedSd": 35,
+    "ownSd": 15,
+    "logLoss": 0.67678
+   },
+   {
+    "sharedSd": 35,
+    "ownSd": 25,
+    "logLoss": 0.6776
+   },
+   {
+    "sharedSd": 35,
+    "ownSd": 35,
+    "logLoss": 0.67843
+   },
+   {
+    "sharedSd": 35,
+    "ownSd": 50,
+    "logLoss": 0.67961
+   },
+   {
+    "sharedSd": 50,
+    "ownSd": 0,
+    "logLoss": 0.67692
+   },
+   {
+    "sharedSd": 50,
+    "ownSd": 15,
+    "logLoss": 0.67749
+   },
+   {
+    "sharedSd": 50,
+    "ownSd": 25,
+    "logLoss": 0.67822
+   },
+   {
+    "sharedSd": 50,
+    "ownSd": 35,
+    "logLoss": 0.67899
+   },
+   {
+    "sharedSd": 50,
+    "ownSd": 50,
+    "logLoss": 0.68008
+   }
+  ],
+  "calibrationOnlyOnPoolGames": 0.68182
+ },
+ "sharedSd": 25,
+ "ownSd": 0,
+ "sideAdvantageElo": 1.7,
+ "trainerScale": 0.913,
+ "perGameScale": 1.063,
+ "center": 90.77,
+ "pool": {
+  "teams": 3357,
+  "sdRated": 55.8,
+  "posteriorSd": 29,
+  "sdTrue": 62.9,
+  "teamsWithUnseenSpecies": 3
+ },
+ "species": {
+  "abomasnow": {
+   "elo": 0.6,
+   "sd": 21.3,
+   "games": 134
+  },
+  "absol": {
+   "elo": 1.4,
+   "sd": 26.3,
+   "games": 4
+  },
+  "aegislash": {
+   "elo": 19.5,
+   "sd": 12.1,
+   "games": 972
+  },
+  "aerodactyl": {
+   "elo": 29.4,
+   "sd": 8.3,
+   "games": 3124
+  },
+  "aggron": {
+   "elo": 6.2,
+   "sd": 21,
+   "games": 138
+  },
+  "alakazam": {
+   "elo": -16.2,
+   "sd": 23.1,
+   "games": 78
+  },
+  "alcremie": {
+   "elo": -10.2,
+   "sd": 25.9,
+   "games": 12
+  },
+  "altaria": {
+   "elo": -28.3,
+   "sd": 18.7,
+   "games": 248
+  },
+  "ampharos": {
+   "elo": 2.2,
+   "sd": 23,
+   "games": 76
+  },
+  "annihilape": {
+   "elo": 8.8,
+   "sd": 15.9,
+   "games": 390
+  },
+  "araquanid": {
+   "elo": 25.9,
+   "sd": 19.9,
+   "games": 178
+  },
+  "arbok": {
+   "elo": -2.4,
+   "sd": 24.4,
+   "games": 44
+  },
+  "arcanine": {
+   "elo": -5.2,
+   "sd": 21,
+   "games": 148
+  },
+  "arcaninehisui": {
+   "elo": 19.4,
+   "sd": 14.1,
+   "games": 616
+  },
+  "archaludon": {
+   "elo": 46.9,
+   "sd": 10.9,
+   "games": 2702
+  },
+  "ariados": {
+   "elo": -0.8,
+   "sd": 23.4,
+   "games": 62
+  },
+  "armarouge": {
+   "elo": 0.6,
+   "sd": 22.7,
+   "games": 84
+  },
+  "aromatisse": {
+   "elo": -1.1,
+   "sd": 26.3,
+   "games": 4
+  },
+  "audino": {
+   "elo": -33,
+   "sd": 23.7,
+   "games": 64
+  },
+  "aurorus": {
+   "elo": -2.5,
+   "sd": 24.8,
+   "games": 36
+  },
+  "azumarill": {
+   "elo": 25.9,
+   "sd": 22,
+   "games": 104
+  },
+  "banette": {
+   "elo": -9.9,
+   "sd": 21.1,
+   "games": 132
+  },
+  "barbaracle": {
+   "elo": -12.2,
+   "sd": 24.7,
+   "games": 34
+  },
+  "basculegion": {
+   "elo": 22.3,
+   "sd": 6.6,
+   "games": 6140
+  },
+  "basculegionf": {
+   "elo": 9.1,
+   "sd": 22.3,
+   "games": 110
+  },
+  "beedrill": {
+   "elo": -9.4,
+   "sd": 24.1,
+   "games": 46
+  },
+  "bellibolt": {
+   "elo": -12.1,
+   "sd": 21.9,
+   "games": 114
+  },
+  "blastoise": {
+   "elo": 22.6,
+   "sd": 12.4,
+   "games": 932
+  },
+  "blaziken": {
+   "elo": -4.4,
+   "sd": 15.2,
+   "games": 468
+  },
+  "camerupt": {
+   "elo": -9,
+   "sd": 17.7,
+   "games": 322
+  },
+  "ceruledge": {
+   "elo": 7.8,
+   "sd": 16.3,
+   "games": 384
+  },
+  "chandelure": {
+   "elo": 32.7,
+   "sd": 19.6,
+   "games": 194
+  },
+  "charizard": {
+   "elo": 26.1,
+   "sd": 7.9,
+   "games": 4108
+  },
+  "chesnaught": {
+   "elo": -18,
+   "sd": 21.8,
+   "games": 108
+  },
+  "chimecho": {
+   "elo": 1.3,
+   "sd": 24.4,
+   "games": 42
+  },
+  "clawitzer": {
+   "elo": -4.7,
+   "sd": 25.8,
+   "games": 14
+  },
+  "clefable": {
+   "elo": -43.5,
+   "sd": 16.5,
+   "games": 372
+  },
+  "cofagrigus": {
+   "elo": -20.8,
+   "sd": 23.4,
+   "games": 72
+  },
+  "conkeldurr": {
+   "elo": -28.6,
+   "sd": 19.7,
+   "games": 212
+  },
+  "corviknight": {
+   "elo": 19.6,
+   "sd": 12.8,
+   "games": 910
+  },
+  "crabominable": {
+   "elo": -4.5,
+   "sd": 20,
+   "games": 184
+  },
+  "decidueye": {
+   "elo": -1.6,
+   "sd": 26.3,
+   "games": 4
+  },
+  "decidueyehisui": {
+   "elo": -28.7,
+   "sd": 21.9,
+   "games": 108
+  },
+  "dedenne": {
+   "elo": -9.4,
+   "sd": 25,
+   "games": 36
+  },
+  "delphox": {
+   "elo": 22,
+   "sd": 10.6,
+   "games": 1400
+  },
+  "diggersby": {
+   "elo": 1.2,
+   "sd": 26.3,
+   "games": 6
+  },
+  "ditto": {
+   "elo": 0.1,
+   "sd": 23.3,
+   "games": 64
+  },
+  "dragalge": {
+   "elo": -4.5,
+   "sd": 22.8,
+   "games": 76
+  },
+  "dragapult": {
+   "elo": -12.7,
+   "sd": 16.3,
+   "games": 386
+  },
+  "dragonite": {
+   "elo": 25.5,
+   "sd": 9.5,
+   "games": 1820
+  },
+  "drampa": {
+   "elo": -9.1,
+   "sd": 20.5,
+   "games": 164
+  },
+  "eelektross": {
+   "elo": -19.9,
+   "sd": 20,
+   "games": 166
+  },
+  "emboar": {
+   "elo": -7.1,
+   "sd": 24.8,
+   "games": 36
+  },
+  "emolga": {
+   "elo": -2.1,
+   "sd": 25.9,
+   "games": 12
+  },
+  "empoleon": {
+   "elo": 0.5,
+   "sd": 25.4,
+   "games": 20
+  },
+  "espathra": {
+   "elo": 14.6,
+   "sd": 18.9,
+   "games": 242
+  },
+  "espeon": {
+   "elo": -9.2,
+   "sd": 25.8,
+   "games": 16
+  },
+  "excadrill": {
+   "elo": 21.4,
+   "sd": 13.8,
+   "games": 908
+  },
+  "falinks": {
+   "elo": -1.3,
+   "sd": 25,
+   "games": 28
+  },
+  "farigiraf": {
+   "elo": -7.3,
+   "sd": 8.5,
+   "games": 3216
+  },
+  "feraligatr": {
+   "elo": -0.5,
+   "sd": 22,
+   "games": 112
+  },
+  "flapple": {
+   "elo": 3.4,
+   "sd": 26.4,
+   "games": 4
+  },
+  "floetteeternal": {
+   "elo": 35.1,
+   "sd": 7.4,
+   "games": 3850
+  },
+  "florges": {
+   "elo": 3.4,
+   "sd": 26.4,
+   "games": 2
+  },
+  "froslass": {
+   "elo": 21.3,
+   "sd": 9.9,
+   "games": 1918
+  },
+  "gallade": {
+   "elo": 10,
+   "sd": 17.1,
+   "games": 330
+  },
+  "garchomp": {
+   "elo": 52.5,
+   "sd": 6.8,
+   "games": 6862
+  },
+  "gardevoir": {
+   "elo": 20.8,
+   "sd": 12.4,
+   "games": 944
+  },
+  "garganacl": {
+   "elo": -7.8,
+   "sd": 24.9,
+   "games": 34
+  },
+  "gengar": {
+   "elo": -42.9,
+   "sd": 11.7,
+   "games": 1396
+  },
+  "gholdengo": {
+   "elo": 14.8,
+   "sd": 11.4,
+   "games": 1116
+  },
+  "glaceon": {
+   "elo": 7.6,
+   "sd": 21.6,
+   "games": 122
+  },
+  "glalie": {
+   "elo": -7.6,
+   "sd": 25.1,
+   "games": 28
+  },
+  "glimmora": {
+   "elo": 31.1,
+   "sd": 11,
+   "games": 1278
+  },
+  "gliscor": {
+   "elo": 12.4,
+   "sd": 24.1,
+   "games": 46
+  },
+  "golurk": {
+   "elo": -17.7,
+   "sd": 21.5,
+   "games": 122
+  },
+  "goodra": {
+   "elo": -6,
+   "sd": 25.7,
+   "games": 16
+  },
+  "goodrahisui": {
+   "elo": -14.9,
+   "sd": 22.8,
+   "games": 86
+  },
+  "gourgeistsmall": {
+   "elo": 1.5,
+   "sd": 25.8,
+   "games": 14
+  },
+  "greninja": {
+   "elo": -24.6,
+   "sd": 20.8,
+   "games": 146
+  },
+  "grimmsnarl": {
+   "elo": -44,
+   "sd": 12.3,
+   "games": 958
+  },
+  "gyarados": {
+   "elo": -17.5,
+   "sd": 14.6,
+   "games": 562
+  },
+  "hatterene": {
+   "elo": -24.7,
+   "sd": 19.4,
+   "games": 226
+  },
+  "hawlucha": {
+   "elo": -36,
+   "sd": 21.8,
+   "games": 124
+  },
+  "heliolisk": {
+   "elo": -15.9,
+   "sd": 22.1,
+   "games": 98
+  },
+  "heracross": {
+   "elo": -20.3,
+   "sd": 22.2,
+   "games": 98
+  },
+  "hippowdon": {
+   "elo": 16.4,
+   "sd": 22.7,
+   "games": 82
+  },
+  "houndoom": {
+   "elo": 15.2,
+   "sd": 24.7,
+   "games": 34
+  },
+  "houndstone": {
+   "elo": 4.3,
+   "sd": 23.6,
+   "games": 56
+  },
+  "hydrapple": {
+   "elo": 0,
+   "sd": 23.4,
+   "games": 64
+  },
+  "hydreigon": {
+   "elo": 23.1,
+   "sd": 12.5,
+   "games": 852
+  },
+  "incineroar": {
+   "elo": 15.9,
+   "sd": 6.7,
+   "games": 5864
+  },
+  "infernape": {
+   "elo": -6.1,
+   "sd": 25.3,
+   "games": 22
+  },
+  "jolteon": {
+   "elo": -16.8,
+   "sd": 24.3,
+   "games": 42
+  },
+  "kangaskhan": {
+   "elo": 19.5,
+   "sd": 13.4,
+   "games": 748
+  },
+  "kingambit": {
+   "elo": 42.5,
+   "sd": 6.6,
+   "games": 6434
+  },
+  "kleavor": {
+   "elo": 5.3,
+   "sd": 19.9,
+   "games": 182
+  },
+  "klefki": {
+   "elo": -12,
+   "sd": 20.8,
+   "games": 156
+  },
+  "kommoo": {
+   "elo": 6.5,
+   "sd": 12.6,
+   "games": 928
+  },
+  "krookodile": {
+   "elo": 1.3,
+   "sd": 24.1,
+   "games": 48
+  },
+  "leafeon": {
+   "elo": 4.2,
+   "sd": 26.1,
+   "games": 8
+  },
+  "liepard": {
+   "elo": -5.9,
+   "sd": 25,
+   "games": 34
+  },
+  "lopunny": {
+   "elo": 20.1,
+   "sd": 16.3,
+   "games": 412
+  },
+  "lucario": {
+   "elo": -5.1,
+   "sd": 18.3,
+   "games": 262
+  },
+  "luxray": {
+   "elo": 5.9,
+   "sd": 25.8,
+   "games": 12
+  },
+  "lycanroc": {
+   "elo": 1.4,
+   "sd": 24.5,
+   "games": 38
+  },
+  "lycanrocdusk": {
+   "elo": 9.9,
+   "sd": 18.1,
+   "games": 270
+  },
+  "machamp": {
+   "elo": -23.9,
+   "sd": 25.1,
+   "games": 28
+  },
+  "malamar": {
+   "elo": -26.3,
+   "sd": 24.4,
+   "games": 42
+  },
+  "mamoswine": {
+   "elo": 30.9,
+   "sd": 16.7,
+   "games": 342
+  },
+  "manectric": {
+   "elo": -8.2,
+   "sd": 21.2,
+   "games": 130
+  },
+  "maushold": {
+   "elo": -15.3,
+   "sd": 9.6,
+   "games": 1758
+  },
+  "mawile": {
+   "elo": -7,
+   "sd": 13.6,
+   "games": 696
+  },
+  "medicham": {
+   "elo": -18,
+   "sd": 24.7,
+   "games": 36
+  },
+  "meganium": {
+   "elo": -14,
+   "sd": 16,
+   "games": 416
+  },
+  "meowscarada": {
+   "elo": 3,
+   "sd": 15.3,
+   "games": 474
+  },
+  "meowstic": {
+   "elo": -26.8,
+   "sd": 21,
+   "games": 148
+  },
+  "meowsticf": {
+   "elo": -3.6,
+   "sd": 26.3,
+   "games": 4
+  },
+  "metagross": {
+   "elo": 24.8,
+   "sd": 12.4,
+   "games": 846
+  },
+  "milotic": {
+   "elo": 2.8,
+   "sd": 10,
+   "games": 1654
+  },
+  "mimikyu": {
+   "elo": -2.4,
+   "sd": 18.5,
+   "games": 286
+  },
+  "morpeko": {
+   "elo": -3.8,
+   "sd": 25.3,
+   "games": 22
+  },
+  "mrrime": {
+   "elo": -4.6,
+   "sd": 25.1,
+   "games": 26
+  },
+  "mudsdale": {
+   "elo": 12.4,
+   "sd": 22,
+   "games": 108
+  },
+  "musharna": {
+   "elo": -10.5,
+   "sd": 25.7,
+   "games": 16
+  },
+  "ninetales": {
+   "elo": 22,
+   "sd": 23.9,
+   "games": 50
+  },
+  "ninetalesalola": {
+   "elo": 8.4,
+   "sd": 11.3,
+   "games": 1148
+  },
+  "noivern": {
+   "elo": 6.4,
+   "sd": 25.9,
+   "games": 12
+  },
+  "oranguru": {
+   "elo": -19.7,
+   "sd": 21.2,
+   "games": 140
+  },
+  "orthworm": {
+   "elo": -11.2,
+   "sd": 21.3,
+   "games": 128
+  },
+  "overqwil": {
+   "elo": -21.1,
+   "sd": 22.9,
+   "games": 80
+  },
+  "palafin": {
+   "elo": -16.4,
+   "sd": 16.4,
+   "games": 390
+  },
+  "pelipper": {
+   "elo": 19.8,
+   "sd": 10.9,
+   "games": 2724
+  },
+  "pidgeot": {
+   "elo": -9.2,
+   "sd": 24,
+   "games": 50
+  },
+  "pikachu": {
+   "elo": -11.5,
+   "sd": 23.7,
+   "games": 60
+  },
+  "pinsir": {
+   "elo": -22.9,
+   "sd": 23.4,
+   "games": 78
+  },
+  "politoed": {
+   "elo": -9.3,
+   "sd": 14.3,
+   "games": 772
+  },
+  "polteageist": {
+   "elo": -2.5,
+   "sd": 26.5,
+   "games": 2
+  },
+  "primarina": {
+   "elo": 9.1,
+   "sd": 15.7,
+   "games": 428
+  },
+  "pyroar": {
+   "elo": 29.7,
+   "sd": 19.7,
+   "games": 190
+  },
+  "quaquaval": {
+   "elo": -0.5,
+   "sd": 25.4,
+   "games": 20
+  },
+  "raichu": {
+   "elo": 1.5,
+   "sd": 11,
+   "games": 1232
+  },
+  "rampardos": {
+   "elo": -14,
+   "sd": 25.7,
+   "games": 14
+  },
+  "reuniclus": {
+   "elo": -6.9,
+   "sd": 24.5,
+   "games": 40
+  },
+  "rhyperior": {
+   "elo": -9.4,
+   "sd": 24.7,
+   "games": 36
+  },
+  "roserade": {
+   "elo": -7,
+   "sd": 26.3,
+   "games": 4
+  },
+  "rotom": {
+   "elo": -3.2,
+   "sd": 26.4,
+   "games": 2
+  },
+  "rotomfrost": {
+   "elo": -15.7,
+   "sd": 22.7,
+   "games": 84
+  },
+  "rotomheat": {
+   "elo": 33.3,
+   "sd": 16.4,
+   "games": 402
+  },
+  "rotommow": {
+   "elo": 10.3,
+   "sd": 21.3,
+   "games": 122
+  },
+  "rotomwash": {
+   "elo": 21,
+   "sd": 9.5,
+   "games": 1898
+  },
+  "runerigus": {
+   "elo": -0.1,
+   "sd": 26.4,
+   "games": 2
+  },
+  "sableye": {
+   "elo": -29.4,
+   "sd": 12.7,
+   "games": 892
+  },
+  "salazzle": {
+   "elo": 1,
+   "sd": 25,
+   "games": 28
+  },
+  "samurotthisui": {
+   "elo": 8.3,
+   "sd": 20,
+   "games": 184
+  },
+  "sandaconda": {
+   "elo": -21.6,
+   "sd": 24.6,
+   "games": 42
+  },
+  "sceptile": {
+   "elo": 8.1,
+   "sd": 22.6,
+   "games": 82
+  },
+  "scizor": {
+   "elo": 20.3,
+   "sd": 13.7,
+   "games": 694
+  },
+  "scolipede": {
+   "elo": -14.9,
+   "sd": 25.1,
+   "games": 24
+  },
+  "scovillain": {
+   "elo": -22,
+   "sd": 12.1,
+   "games": 1050
+  },
+  "scrafty": {
+   "elo": -2,
+   "sd": 17.7,
+   "games": 292
+  },
+  "serperior": {
+   "elo": -10.2,
+   "sd": 23.7,
+   "games": 62
+  },
+  "sharpedo": {
+   "elo": 5.8,
+   "sd": 24.1,
+   "games": 46
+  },
+  "simipour": {
+   "elo": 1.1,
+   "sd": 25.2,
+   "games": 26
+  },
+  "simisage": {
+   "elo": -4.5,
+   "sd": 25.3,
+   "games": 22
+  },
+  "simisear": {
+   "elo": -2.7,
+   "sd": 26.5,
+   "games": 2
+  },
+  "sinistcha": {
+   "elo": 4.2,
+   "sd": 7.3,
+   "games": 4678
+  },
+  "skarmory": {
+   "elo": -11.1,
+   "sd": 19.6,
+   "games": 188
+  },
+  "skeledirge": {
+   "elo": 2.3,
+   "sd": 24.7,
+   "games": 34
+  },
+  "slowbro": {
+   "elo": -20.9,
+   "sd": 23.2,
+   "games": 76
+  },
+  "slowbrogalar": {
+   "elo": 19.1,
+   "sd": 24.8,
+   "games": 36
+  },
+  "slowking": {
+   "elo": 3.6,
+   "sd": 23.7,
+   "games": 62
+  },
+  "slowkinggalar": {
+   "elo": 22.8,
+   "sd": 21.4,
+   "games": 120
+  },
+  "sneasler": {
+   "elo": 32.6,
+   "sd": 6.5,
+   "games": 5840
+  },
+  "snorlax": {
+   "elo": -26.6,
+   "sd": 18.1,
+   "games": 278
+  },
+  "spiritomb": {
+   "elo": -9,
+   "sd": 23.8,
+   "games": 60
+  },
+  "staraptor": {
+   "elo": 27.6,
+   "sd": 11.2,
+   "games": 1218
+  },
+  "starmie": {
+   "elo": 11.8,
+   "sd": 18.1,
+   "games": 274
+  },
+  "steelix": {
+   "elo": -8.6,
+   "sd": 24.4,
+   "games": 40
+  },
+  "stunfisk": {
+   "elo": -6.1,
+   "sd": 26.1,
+   "games": 8
+  },
+  "swampert": {
+   "elo": 49.1,
+   "sd": 13,
+   "games": 1084
+  },
+  "sylveon": {
+   "elo": 20.1,
+   "sd": 8.7,
+   "games": 2474
+  },
+  "talonflame": {
+   "elo": -15.4,
+   "sd": 10.6,
+   "games": 1654
+  },
+  "taurospaldeaaqua": {
+   "elo": 0.2,
+   "sd": 20.6,
+   "games": 158
+  },
+  "taurospaldeablaze": {
+   "elo": -4.8,
+   "sd": 25.4,
+   "games": 20
+  },
+  "tinkaton": {
+   "elo": 4.5,
+   "sd": 18.8,
+   "games": 228
+  },
+  "torkoal": {
+   "elo": 19.6,
+   "sd": 12.5,
+   "games": 1138
+  },
+  "torterra": {
+   "elo": -11.8,
+   "sd": 25.2,
+   "games": 24
+  },
+  "toucannon": {
+   "elo": 1.5,
+   "sd": 26.1,
+   "games": 8
+  },
+  "toxapex": {
+   "elo": 2.2,
+   "sd": 16.9,
+   "games": 322
+  },
+  "toxicroak": {
+   "elo": -22.1,
+   "sd": 24.9,
+   "games": 30
+  },
+  "trevenant": {
+   "elo": -4.5,
+   "sd": 26.4,
+   "games": 2
+  },
+  "tsareena": {
+   "elo": 3.5,
+   "sd": 14.3,
+   "games": 582
+  },
+  "typhlosion": {
+   "elo": -9,
+   "sd": 25.3,
+   "games": 22
+  },
+  "typhlosionhisui": {
+   "elo": -7.5,
+   "sd": 16.4,
+   "games": 378
+  },
+  "tyranitar": {
+   "elo": 41.3,
+   "sd": 11.1,
+   "games": 1844
+  },
+  "tyrantrum": {
+   "elo": -0.4,
+   "sd": 26.1,
+   "games": 8
+  },
+  "umbreon": {
+   "elo": -20.4,
+   "sd": 24,
+   "games": 58
+  },
+  "vanilluxe": {
+   "elo": 11.9,
+   "sd": 20,
+   "games": 180
+  },
+  "vaporeon": {
+   "elo": -9,
+   "sd": 25.9,
+   "games": 12
+  },
+  "venusaur": {
+   "elo": 15.8,
+   "sd": 10.1,
+   "games": 1620
+  },
+  "victreebel": {
+   "elo": 6.3,
+   "sd": 24.2,
+   "games": 46
+  },
+  "vileplume": {
+   "elo": -17.2,
+   "sd": 20.7,
+   "games": 154
+  },
+  "vivillon": {
+   "elo": -55.5,
+   "sd": 15.9,
+   "games": 448
+  },
+  "volcarona": {
+   "elo": -11.2,
+   "sd": 17,
+   "games": 336
+  },
+  "watchog": {
+   "elo": 3.2,
+   "sd": 25.6,
+   "games": 18
+  },
+  "weavile": {
+   "elo": 15.7,
+   "sd": 19.1,
+   "games": 210
+  },
+  "whimsicott": {
+   "elo": -9.8,
+   "sd": 8.1,
+   "games": 3614
+  },
+  "wyrdeer": {
+   "elo": -5.8,
+   "sd": 22.4,
+   "games": 102
+  },
+  "zoroark": {
+   "elo": 3.7,
+   "sd": 26.4,
+   "games": 2
+  },
+  "zoroarkhisui": {
+   "elo": 33.5,
+   "sd": 19,
+   "games": 224
+  }
+ }
+}

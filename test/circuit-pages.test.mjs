@@ -77,7 +77,7 @@ test('event records keep every entrant\'s place, record, drop round and team', (
     assert.equal(back.bracket.matches.length, 7);
     const index = playerEvents(dir);
     assert.deepEqual(index.get('x1')[0], {event: ev.id, kind: 'regional', field: 300, place: rows.find(r => r.id === 'x1').place,
-      w: rec.get('x1').w, l: rec.get('x1').l, d: 0, team: -1, pool: 3, edits: null, teamTitle: 'Mine', teamText: 'Pikachu'});
+      w: rec.get('x1').w, l: rec.get('x1').l, d: 0, team: -1, pool: 3, regulation: 'M-A', edits: null, teamTitle: 'Mine', teamText: 'Pikachu'});
     assert.deepEqual(back.edits, {x3: swap});
     assert.deepEqual(index.get('x3')[0].edits, swap);
     // Usage over the three pool teams and the human's own.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_CIRCUIT as C} from '../src/circuit/config.mjs';
+import {DEFAULT_CIRCUIT as C, eventFormatId} from '../src/circuit/config.mjs';
 import {generateWorld} from '../src/circuit/world.mjs';
 import {circuitEngine, playSeason} from '../src/circuit/simulate.mjs';
 import {loadTeamRatings, loadCircuitTeams} from '../src/circuit/teams.mjs';
@@ -63,6 +63,27 @@ test('contributions apply in calendar order whatever order events close in', () 
   assert.equal(boardOf({kind: 'japanChampionship', region: 'JP'}), 'JP');
 });
 
+test('a new regulation starts every board again from its pool', () => {
+  const calendar = [{index: 0, region: 'NA', kind: 'regional', week: 1, regulation: 'M-A'},
+    {index: 1, region: 'NA', kind: 'regional', week: 12, regulation: 'M-B'}, {index: 2, region: 'NA', kind: 'regional', week: 13, regulation: 'M-B'}];
+  const fresh = [];
+  const restart = (formatId, week) => { fresh.push([formatId, week]); return createMeta([{sets: [set('x')]}], ['NA'], formatId, week); };
+  const meta = createMeta([], ['NA'], eventFormatId(calendar[0]));
+  const closed = new Set();
+  for (const [i, part] of [[0, {[key('a')]: 6}], [1, {[key('b')]: 1}], [2, null]]) {
+    closed.add(i);
+    closeMeta(meta, calendar, i, part, j => closed.has(j), restart);
+  }
+  assert.deepEqual(fresh, [[eventFormatId(calendar[1]), 12]], 'one restart, at the first M-B event');
+  assert.equal(meta.formatId, eventFormatId(calendar[1]));
+  const na = meta.boards.NA;
+  assert.deepEqual(Object.keys(na.w).sort(), [key('b'), key('x')].sort(), 'M-A weight is gone');
+  // The history keeps the M-A weeks; the board's own part starts at `from`.
+  assert.deepEqual(na.history.map(h => h.week), [0, 1, 12]);
+  assert.equal(na.from, 2);
+  assert.equal(na.history[1].top[0][0], key('a'));
+});
+
 test('an entrant adds weight for entering, Day 2, the top cut and the title', () => {
   const t = {swiss: {rows: {a: {id: 'a', day2: true}, b: {id: 'b', day2: true}, c: {id: 'c', day2: false}}},
     bracket: {seeds: ['a', 'b'], champion: 'a'}};
@@ -97,6 +118,9 @@ test('a season keeps one board per region however many events run at once', asyn
   assert.equal(meta.through, one.calendar.length - 1);
   assert.deepEqual(meta.pending, {});
   assert.ok(engine.stats.edits > 0, 'some teams were edited');
+  // The season changed regulation, and the boards started again each time.
+  assert.equal(meta.formatId, eventFormatId(one.calendar.at(-1)));
+  assert.ok(Object.values(meta.boards).every(b => b.from > 0 && b.history[b.from].week >= 10));
   // Every board moved on from the pool's usage, and the global one was fed
   // by the Internationals and Worlds.
   for (const [code, b] of Object.entries(meta.boards)) {

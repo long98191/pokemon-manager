@@ -21,6 +21,7 @@
 // Nothing reads the boards yet except the Meta page: copying, forecasting and
 // the quick-resolve meta fit are the plan's later steps.
 import {buildKey} from '../teams/duel-library.mjs';
+import {eventFormatId} from './config.mjs';
 
 export const META_VERSION = 1;
 export const HALF_LIFE = 4;
@@ -39,8 +40,10 @@ const round = x => Math.round(x * 1000) / 1000;
 // every other event its region's.
 export const boardOf = ev => (ev.kind === 'international' || ev.kind === 'worlds' || !ev.region ? GLOBAL : ev.region);
 
-// A season's meta, from the pool's teams ({sets}) and the regions' codes.
-export function createMeta(poolTeams, regions, formatId) {
+// A season's meta, from a regulation's pool teams ({sets}) and the regions'
+// codes, starting at `week` (a new regulation's boards start at its first
+// event).
+export function createMeta(poolTeams, regions, formatId, week = 0) {
   const counts = new Map();
   for (const t of poolTeams) for (const s of t.sets) { const k = buildKey(s, formatId); counts.set(k, (counts.get(k) || 0) + 1); }
   const scale = SEED_ENTRANTS / Math.max(1, poolTeams.length);
@@ -48,7 +51,7 @@ export function createMeta(poolTeams, regions, formatId) {
   const seed = Object.fromEntries(sorted.slice(0, BOARD_SIZE).map(([k, n]) => [k, round(n * scale)]));
   const rest = round(sorted.slice(BOARD_SIZE).reduce((a, [, n]) => a + n * scale, 0));
   const boards = {};
-  for (const code of [...regions, GLOBAL]) boards[code] = {week: 0, w: {...seed}, rest, history: []};
+  for (const code of [...regions, GLOBAL]) boards[code] = {week, from: 0, w: {...seed}, rest, history: []};
   for (const b of Object.values(boards)) snapshot(b);
   return {version: META_VERSION, formatId: formatId ?? null, through: -1, pending: {}, boards};
 }
@@ -71,11 +74,25 @@ export function eventContribution(t, ev, setsOf, formatId) {
 
 // Records closed event `index`'s contribution (or none) and applies every
 // contribution whose earlier events have all finished. done(i) says whether
-// calendar event i has closed or been cancelled.
-export function closeMeta(meta, calendar, index, contribution, done) {
+// calendar event i has closed or been cancelled. restart(formatId, week)
+// gives a new regulation's fresh meta (createMeta): the first event of a new
+// regulation starts every board again from its pool, keeping the history
+// (`from` is where the board's current regulation starts in it).
+export function closeMeta(meta, calendar, index, contribution, done, restart = null) {
   if (contribution && Object.keys(contribution).length) meta.pending[index] = contribution;
   while (meta.through + 1 < calendar.length && done(meta.through + 1)) {
     const i = ++meta.through, c = meta.pending[i];
+    const formatId = eventFormatId(calendar[i]);
+    if (restart && formatId !== meta.formatId) {
+      const fresh = restart(formatId, calendar[i].week);
+      for (const [code, b] of Object.entries(fresh.boards)) {
+        const old = meta.boards[code]?.history || [];
+        b.from = old.length;
+        b.history = [...old, ...b.history];
+      }
+      meta.boards = fresh.boards;
+      meta.formatId = formatId;
+    }
     if (!c) continue;
     delete meta.pending[i];
     const ev = calendar[i], board = meta.boards[boardOf(ev)];
@@ -109,7 +126,7 @@ export function boardTop(board, n = BOARD_SIZE) {
 
 function snapshot(board) {
   const top = boardTop(board, HISTORY_SIZE).map(x => [x.key, Math.round(x.share * 1000) / 1000]);
-  if (board.history.at(-1)?.week === board.week) board.history[board.history.length - 1] = {week: board.week, top};
+  if (board.history.length > (board.from || 0) && board.history.at(-1).week === board.week) board.history[board.history.length - 1] = {week: board.week, top};
   else board.history.push({week: board.week, top});
 }
 

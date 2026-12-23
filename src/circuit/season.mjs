@@ -44,7 +44,7 @@
 // - Regional winners and International top 4 get direct invites, on top of
 //   their region's CP spots unless directInvitesCountAgainstZone is set.
 import {rng, hash} from '../util.mjs';
-import {championshipPoints, countedPoints} from './config.mjs';
+import {championshipPoints, countedPoints, regulationAt, eventRegulation} from './config.mjs';
 import {eventFormat} from './formats.mjs';
 import {closeMeta} from './meta-board.mjs';
 import {teamBuildingLevel} from './world.mjs';
@@ -107,7 +107,7 @@ export function seasonCalendar(config, year) {
   events.sort((a, b) => a.week - b.week || PRIORITY[a.kind] - PRIORITY[b.kind]
     || regionOrder.indexOf(a.region) - regionOrder.indexOf(b.region) || a.number - b.number);
   return events.map((e, index) => ({index, id: e.region ? `${year}-${e.region}-${e.kind}-${e.number}` : `${year}-${e.kind}`,
-    name: eventName(config, e), date: weekDate(year, e.week), ...e}));
+    name: eventName(config, e), date: weekDate(year, e.week), regulation: regulationAt(config, year, e.week), ...e}));
 }
 
 export function createSeason(world, config, {seed} = {}) {
@@ -158,7 +158,7 @@ export function openEvent(season, world, config, {ahead = false} = {}) {
       if (PREMIER.has(ev.kind) && residence.get(id) !== ev.region) season.travel[id] = (season.travel[id] || 0) + 1;
     }
     const open = {id: ev.id, index: ev.index, name: ev.name, kind: ev.kind, region: ev.region, week: ev.week, date: ev.date,
-      seed: hash(season.seed, 'event', ev.id), players, format: eventFormat(config, ev.kind, players.length)};
+      regulation: eventRegulation(ev), seed: hash(season.seed, 'event', ev.id), players, format: eventFormat(config, ev.kind, players.length)};
     season.open.push(open);
     season.next++;
     return open;
@@ -284,7 +284,7 @@ export function humanEnters(season, world, config, id, ev) {
 // any order.
 // contribution: the event's meta board contribution (eventContribution in
 // meta-board.mjs), for seasons that keep a meta (season.meta).
-export function closeEvent(season, config, t, {contribution = null} = {}) {
+export function closeEvent(season, config, t, {contribution = null, restart = null} = {}) {
   const at = season.open.findIndex(e => e.id === t.id);
   if (at < 0) throw Error('closeEvent needs the tournament of an open event');
   const open = season.open[at];
@@ -310,7 +310,7 @@ export function closeEvent(season, config, t, {contribution = null} = {}) {
   if (open.kind === 'worlds') Object.assign(season.worlds, {champion: result.winner, top: result.top});
   season.results[open.index] = result;
   season.open.splice(at, 1);
-  if (season.meta) closeMeta(season.meta, season.calendar, open.index, contribution, i => !!season.results[i]);
+  if (season.meta) closeMeta(season.meta, season.calendar, open.index, contribution, i => !!season.results[i], restart);
   return result;
 }
 
