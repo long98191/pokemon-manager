@@ -7,7 +7,8 @@
 //
 // An event's record has every entrant's final place, match record, the round
 // they dropped after (if they did) and the team they brought: an index into
-// the AI team pool (the pool's size is kept to tell pools apart), or -1 for
+// the event's regulation's AI team pool (the pool's size is kept to tell pools
+// apart), or -1 for
 // the human's own team, kept as text. A season's record has its calendar,
 // results, CP finishes, invites, the Japan path, Worlds and each region's
 // leaderboard, so pages can show it after the next season starts.
@@ -16,6 +17,7 @@ import {join} from 'node:path';
 import {gzipSync, gunzipSync} from 'node:zlib';
 import {tournamentPlacements} from './tournament.mjs';
 import {leaderboard} from './season.mjs';
+import {eventRegulation} from './config.mjs';
 import {matchLabel, droppedAfter} from './career.mjs';
 
 export const RECORD_VERSION = 1;
@@ -72,7 +74,7 @@ export function eventRecord(t, ev, {team = () => null, edits = () => null, poolS
   });
   const bracket = t.bracket && {type: t.bracket.type, size: t.bracket.size, matches: t.bracket.matches.filter(m => m.a !== null && !m.skipped && m.result)
     .map(m => ({label: matchLabel(t, m), bracket: m.bracket, round: m.round, a: m.a, b: m.b, winner: m.winner, games: m.result.games ?? null}))};
-  return {version: RECORD_VERSION, event: ev.id, kind: ev.kind, field: ev.players.length, format: ev.format, pool: poolSize,
+  return {version: RECORD_VERSION, event: ev.id, kind: ev.kind, field: ev.players.length, format: ev.format, regulation: eventRegulation(ev), pool: poolSize,
     columns: PLAYER_COLUMNS, players, bracket: bracket || null, humanTeam, edits: editsOf(ev.players, edits)};
 }
 
@@ -89,7 +91,7 @@ export function liveEventRecord(t, ev, {team = () => null, edits = () => null, p
   const cutIds = new Set((t.bracket?.seeds || []).filter(Boolean));
   const players = ev.players.map(id => [id, null, null, null, null, team(id) ?? null, null, null,
     swiss?.plan.day2 ? (day2Started ? !!rows[id]?.day2 : null) : null, cutIds.has(id)]);
-  return {version: RECORD_VERSION, event: ev.id, kind: ev.kind, field: ev.players.length, format: ev.format, pool: poolSize,
+  return {version: RECORD_VERSION, event: ev.id, kind: ev.kind, field: ev.players.length, format: ev.format, regulation: eventRegulation(ev), pool: poolSize,
     columns: [...PLAYER_COLUMNS, 'cut'], players, bracket: null, humanTeam, edits: editsOf(ev.players, edits), live: {day2: day2Started, cut: cutIds.size > 0}};
 }
 
@@ -109,7 +111,7 @@ export function playerEvents(dir) {
     for (const row of r.players) {
       const [id, place, w, l, d, team] = row;
       if (!out.has(id)) out.set(id, []);
-      out.get(id).push({event: r.event, kind: r.kind, field: r.field, place, w, l, d, team, pool: r.pool, edits: r.edits?.[id] ?? null,
+      out.get(id).push({event: r.event, kind: r.kind, field: r.field, place, w, l, d, team, pool: r.pool, regulation: eventRegulation(r), edits: r.edits?.[id] ?? null,
         ...(team === -1 ? {teamTitle: r.humanTeam?.title ?? null, teamText: r.humanTeam?.text ?? ''} : {})});
     }
   }
@@ -125,7 +127,7 @@ export function seasonArchive(season, world, config) {
     if (r.worlds.from === 'leaderboard') leaderboards[code] = leaderboard(season, world, config, code).map(x => [x.id, x.cp]);
   }
   return {version: RECORD_VERSION, year: season.year,
-    calendar: season.calendar.map(e => ({index: e.index, id: e.id, name: e.name, kind: e.kind, region: e.region, date: e.date, online: !!e.online})),
+    calendar: season.calendar.map(e => ({index: e.index, id: e.id, name: e.name, kind: e.kind, region: e.region, date: e.date, regulation: eventRegulation(e), online: !!e.online})),
     results: season.results, finishes: season.finishes, invites: season.invites, japan: season.japan, worlds: season.worlds, leaderboards};
 }
 

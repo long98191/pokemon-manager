@@ -13,7 +13,10 @@ export function libraryAction(s,kind,p,validate){initLibrary(s);const l=s.teamLi
  if(kind==='library-rename'){x.name=teamLabel(p.name);return;}
  if(kind==='library-delete'){if(x.id===l.activeId)throw Error('Register another team before deleting this one');l.entries=l.entries.filter(t=>t.id!==x.id);return;}
  if(kind==='library-save'){if(typeof p.text!=='string'||p.text.length>14000)throw Error('Invalid draft text');x.text=p.text.trim();x.style='Custom';return;}
- if(kind==='library-register'){if(s.active)throw Error('Team locked during a tournament');if(x.formatId!==s.formatId)throw Error('Team format does not match career');validate(x.text,x.formatId);me.team=x.text;me.style=x.style;l.activeId=x.id;return;}
+ if(kind==='library-register'){if(s.active)throw Error('Team locked during a tournament');
+  // A career that moved on to a later regulation takes its older teams along when they are still legal.
+  if(x.formatId!==s.formatId&&!(getFormat(x.formatId).champions&&getFormat(s.formatId).champions))throw Error('Team format does not match career');
+  validate(x.text,s.formatId);x.formatId=s.formatId;me.team=x.text;me.style=x.style;l.activeId=x.id;return;}
  throw Error('Unknown library action');
 }
 export function syncLegacyTeam(s){initLibrary(s);const me=holder(s),x=libraryEntry(s.teamLibrary,s.teamLibrary.activeId);x.text=me.team;x.style=me.style;}

@@ -9,7 +9,8 @@ import {scoutField, metaSight, playerTaste, editedSets, teamEditor, TASTE_SD} fr
 import {createTeamBuilder} from '../src/teams/team-builder.mjs';
 import {showdownValidate} from '../src/teams/validator.mjs';
 import {teamText} from '../src/teams/team-pool.mjs';
-import {DEVELOPMENT_FORMAT} from '../src/teams/formats.mjs';
+import {DEVELOPMENT_FORMAT, regulationFormat} from '../src/teams/formats.mjs';
+import {loadDuelLibrary} from '../src/teams/duel-library.mjs';
 
 const pool = loadCircuitTeams();
 const builder = createTeamBuilder();
@@ -85,4 +86,27 @@ test('the circuit edits the teams of fully simulated players only', async () => 
   await plain.playEvent(ev);
   assert.equal(plain.stats.edits, 0);
   assert.equal(plain.editOf(ev, edited[0]), null);
+});
+
+test('edits use the event\'s own regulation: its pool, duel library and rules', async () => {
+  const world = generateWorld(C, {seed: 4});
+  const s = createSeason(world, C, {seed: 2});
+  let ev;
+  while ((ev = openEvent(s, world, C)) && ev.kind !== 'regional') s.open = [];
+  ev = {...ev, regulation: 'M-D'};
+  const formatId = regulationFormat('M-D'), teams = loadCircuitTeams(formatId), poolMD = new Set(teams), builds = new Set(loadDuelLibrary(formatId).builds.map(b => b.set));
+  const formats = new Set();
+  const engine = circuitEngine({world, config: C, teams: f => { assert.equal(f, formatId); return teams; }, battle: async ({a, b, seed, formatId: f}) => {
+    formats.add(f);
+    return {winner: seed % 2 ? a.id : b.id, turns: 3, log: []};
+  }});
+  await engine.playEvent(ev);
+  assert.deepEqual([...formats], [formatId]);
+  const edits = ev.players.map(id => engine.editOf(ev, id)).filter(e => e?.edits.length);
+  assert.ok(edits.length > 0, 'some teams changed');
+  for (const e of edits) {
+    assert.ok(poolMD.has(e.base), 'an M-D pool team');
+    assert.ok(e.edits.every(([, set]) => builds.has(set)), 'M-D library builds');
+    showdownValidate(e.text, formatId);
+  }
 });

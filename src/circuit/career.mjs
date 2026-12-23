@@ -12,9 +12,11 @@
 // id. CircuitController (controller.mjs) plays the career; this module holds
 // the state and the views the game shows.
 import {hash} from '../util.mjs';
-import {DEVELOPMENT_FORMAT} from '../teams/formats.mjs';
+import {DEVELOPMENT_FORMAT, getFormat, regulationFormat} from '../teams/formats.mjs';
+import {championsEngine} from '../teams/champions-engine.mjs';
+import {catalog} from '../teams/catalog.mjs';
 import {initLibrary} from '../teams/library.mjs';
-import {DEFAULT_CIRCUIT, championshipPoints} from './config.mjs';
+import {DEFAULT_CIRCUIT, championshipPoints, eventRegulation, regulationAt} from './config.mjs';
 import {generateWorld, addHuman, addTeamBuilding, displayName, flag, HUMAN_ID} from './world.mjs';
 import {createSeason, entryStatus, leaderboard, worldsField, BLOCK_REASONS} from './season.mjs';
 import {tournamentPlacements} from './tournament.mjs';
@@ -53,6 +55,16 @@ export function checkCareer(state, config = DEFAULT_CIRCUIT) {
   if (state?.kind !== CAREER_KIND || state.version !== CAREER_VERSION) throw Error('Save is incompatible with this engine.');
   if (state.circuit !== config.version) throw Error('Save was made with another circuit config version.');
   addTeamBuilding(state.world, config);
+  return state;
+}
+
+// Careers saved before regulations changed (Regulations.4) have events without
+// one: those already opened were M-A, and the rest follow the schedule.
+export function scheduleRegulations(state, config = DEFAULT_CIRCUIT) {
+  const {season} = state;
+  for (const ev of season.calendar) {
+    if (!ev.regulation && ev.index >= season.next) ev.regulation = regulationAt(config, season.year, ev.week);
+  }
   return state;
 }
 
@@ -141,7 +153,7 @@ function person(byId, id) {
 }
 
 const brief = ev => ev && {index: ev.index, id: ev.id, name: ev.name, kind: ev.kind, region: ev.region, date: ev.date,
-  week: ev.week, online: !!ev.online, place: ev.place ?? null};
+  week: ev.week, regulation: eventRegulation(ev), online: !!ev.online, place: ev.place ?? null};
 
 // Everything the game's main screens show, kept small: the calendar with the
 // human's registrations and results, their event in progress, their
@@ -158,6 +170,7 @@ export function careerView(state, config = DEFAULT_CIRCUIT) {
     human: {...person(byId, HUMAN_ID), residence: me.residence, regionName: config.regions[me.residence].name,
       standIn: me.battling, team: library?.entries.find(e => e.id === library.activeId)?.name ?? null,
       registeredTeam: state.human.team},
+    regulation: regulationView(state),
     // The team library, for the team builder.
     library,
     date: next?.date ?? season.calendar.at(-1).date,
@@ -172,6 +185,35 @@ export function careerView(state, config = DEFAULT_CIRCUIT) {
     news: state.news.slice(0, 30),
     seasons: state.seasons,
   };
+}
+
+// The regulation being played, the next one this season ({regulation, date} of
+// its first event) and, from the change until the human advances again, what
+// changed: the Pokémon it adds and whether the registered team was brought
+// over to it.
+export function regulationView(state) {
+  const {season} = state;
+  const current = getFormat(state.formatId).regulation;
+  const next = season.calendar.find(e => e.index >= season.next && eventRegulation(e) !== current);
+  const c = state.regulationChange;
+  const active = state.teamLibrary?.entries.find(e => e.id === state.teamLibrary.activeId);
+  return {current, next: next ? {regulation: eventRegulation(next), date: next.date} : null,
+    change: c ? {...c, added: addedSpecies(c.from, c.to), updated: active?.formatId === state.formatId} : null};
+}
+
+// Names of the Pokémon that regulation `to` adds to `from`, formes listed only
+// when their base species is not new.
+const added = new Map();
+export function addedSpecies(from, to) {
+  const key = `${from} ${to}`;
+  if (!added.has(key)) {
+    const legal = regulation => catalog(regulationFormat(regulation)).species.filter(x => !x.banned).map(x => x.name);
+    const before = new Set(legal(from));
+    const names = legal(to).filter(x => !before.has(x));
+    const {dex} = championsEngine(regulationFormat(to));
+    added.set(key, names.filter(x => { const base = dex.species.get(x).baseSpecies; return base === x || !names.includes(base); }));
+  }
+  return added.get(key);
 }
 
 // Every event of the season: whether the human may enter (entryStatus), has

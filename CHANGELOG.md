@@ -1,5 +1,24 @@
 # Changelog
 
+### Regulations.4 (the career changes regulation)
+- Step 4 of 4. A circuit career follows the real regulation lengths from its first season's start, as Long decided on 22 December: Regulation M-A in season weeks 0-9, M-B 10-21, M-C 22-33 and M-D from week 34 through Worlds. Later seasons stay in M-D. The schedule is `regulations` in `DEFAULT_CIRCUIT`.
+- Every event is played in its own regulation: legal Pokémon, simulator, AI players' teams and ratings, usage, team sheets, replays and in-game reports.
+- Advancing stops when a new regulation begins. The Home page lists the Pokémon it adds (22 in M-B, 23 in M-C, 24 in M-D) and offers the team builder, which switches to the new regulation. Teams from an earlier regulation stay legal, so keeping yours is allowed. The calendar and event pages show each event's regulation, and the Damage Calc tab opens on the current one.
+- Saved careers join the schedule where they stand: events already opened stay M-A and the rest follow their week.
+- Team ratings for the three new pools (`benchmark:team-pool -- --format <format> --blocks 2500 --workers 4`, 5,000 games each, no failed games, on 4 workers of a 4-core cloud container), with the 22 December calibration games. Log loss is cross-validated on the pool games:
+
+  | | Game time | Log loss: side only | Log loss: ratings | True team quality SD |
+  |---|---|---|---|---|
+  | M-B | 4,886 s | 0.6934 | 0.6759 | 63 Elo |
+  | M-C | about 4,220 s, in two runs | 0.6935 | 0.6757 | 61 Elo |
+  | M-D | 4,105 s | 0.6929 | 0.6841 | 44 Elo |
+
+- Team picking: M-D teams are closer in strength, so at first the top 8.6% of players all brought its single top-rated team. Targets past a pool's ends now share its best or worst 1% of teams; the most common team is 0.5% of picks in M-D. Picked teams' true quality SD (target 72) and Team Building link (target 0.80): M-A 71.9 and 0.80, M-B 69.6 and 0.79, M-C 70.6 and 0.79, M-D 62.3 and 0.76. In M-D better builders' edge is therefore a little smaller in simulated matches than in quick results.
+- Fix: the M-C and M-D team builder listed the new Mega Evolutions (Garchomp-Mega-Z, Absol-Mega-Z, Lucario-Mega-Z) as Pokémon to pick.
+- Team edits (Team builder.4) use the event's own regulation: its team pool, duel library, ratings and legality. `circuitEngine` takes `builder` as a function of the format id too.
+- Checked with real battles and edited teams: a Regional's top cut in each regulation, and a career crossing into M-D and playing a Local there (118 games in 82 s on 4 workers of a 4-core cloud container), without failed battles.
+- Tests: schedule, stops, each event's pool, older saves, team picking in every regulation and team edits in M-D (`test/circuit-career.test.mjs`, `test/circuit-simulate.test.mjs`, `test/circuit-team-edits.test.mjs`). Full suite 660/660.
+
 ### Team builder.4 (the circuit hook: fully simulated players edit their teams)
 - Last of the four steps towards AI players who build their own teams. As Long decided on 22 December, a player who plays a fully simulated match now brings their pool team edited for the field they expect: up to two swaps from the duel library by the team builder, with its role penalty of 50 Elo for each support role lost. Quick-resolved matches still use the pool pick, and quick resolve does not see edits. `circuitEngine({editTeams})` turns edits on (the default); `npm run circuit:season -- --edits 0` plays without them.
 - Team Building sets how well a player reads the meta. The builder scores edits against 8 teams the player expects to meet (`scoutField` in `src/circuit/team-edits.mjs`). Each one is a team someone at the event really brings with a chance that rises from 0 at rating 1 to 1 at rating 20; otherwise it is a random pool team. The field team reader from Team builder.3 (`readField`) is gone: events hardly ever have two players with the same team (813 different teams among 1,010 entrants at one Regional), so there were no team weights to misread.

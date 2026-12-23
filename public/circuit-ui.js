@@ -80,7 +80,7 @@ export function renderStart(model, notices) {
   const lock = region.regionLocked
     ? `<p class="amber">${E(region.name)} is region-locked: you play its qualifier ladder and qualify for Worlds through the Japan Championships (top ${region.worlds.spots}). You may still travel to other regions' Regionals and Internationals.</p>`
     : `<p>Your home Locals, Regionals and International earn Championship Points on the ${E(region.name)} leaderboard; the top ${region.worlds.spots} go to Worlds.</p>`;
-  return `<style>.start select.c-field{display:block;width:100%;margin:10px 0 15px}</style><main class="start"><div class="row"><div class="mark"></div><div class="tiny">Competitive circuit · Champions Reg M-A doubles</div></div>
+  return `<style>.start select.c-field{display:block;width:100%;margin:10px 0 15px}</style><main class="start"><div class="row"><div class="mark"></div><div class="tiny">Competitive circuit · Champions doubles, starting in Regulation M-A</div></div>
     <h1 class="cover">Enter the circuit.<br>Make Worlds.</h1>
     <p>About 17,000 players in four regions chase Championship Points through Locals, Regionals and Internationals. You are one of them.</p>
     <div class="spacer"></div>${notices}
@@ -109,9 +109,23 @@ export function renderCircuit(model, notices) {
     ${TABS.map(t => `<button class="${ui.tab === t ? 'active' : ''}" data-action="c:nav:${t}" ${battle ? 'disabled' : ''}>${E(t)}${t === 'Event' && c.active ? ' ●' : ''}</button>`).join('')}
     <div class="foot">${E(c.human.flag)} ${E(c.human.name)}<br>Season ${c.year}<br><div class="spacer"></div>${button('New career', 'reset', 'small', model.busy)}</div></aside>
     <main class="main"><header class="top"><div><div class="tiny">${E(c.human.name)} / ${E(c.human.regionName)}</div><h1>${battle ? 'Battle center' : ui.replay ? 'Replay' : E(ui.tab)}</h1></div>
-    <div><div class="tiny">Season ${c.year}</div><strong>${c.season.complete ? 'Season finished' : E(longDay(c.date))}</strong></div></header>
+    <div><div class="tiny">Season ${c.year}</div><strong>${c.season.complete ? 'Season finished' : E(longDay(c.date))}</strong><div class="tiny">${regulationLine(c)}</div></div></header>
     ${notices}${busy}${page}</main></div>`;
 }
+
+// A new regulation: what it adds, and the team to take into it. Shown from the
+// change until the human advances again.
+function regulationCard(c, model) {
+  const g = c.regulation.change;
+  if (!g) return '';
+  const team = g.updated ? `<strong class="green">${E(c.human.team || 'Your team')}</strong> is registered for Regulation ${E(g.to)}.`
+    : `<strong>${E(c.human.team || 'Your team')}</strong> was built for Regulation ${E(g.from)}. You may keep it, but opponents now bring the new Pokémon.`;
+  return `<div class="section">${card(`Regulation ${g.to} begins`, `<p>From ${E(longDay(g.date))}, every event is played in Regulation ${E(g.to)}.</p>
+    <div class="listitem"><strong>${g.added.length} new Pokémon</strong><p>${E(g.added.join(', '))}</p></div><p>${team}</p><div class="spacer"></div>
+    <div class="row">${button('Update your team', 'nav:Team', g.updated ? '' : 'primary', model.busy)}</div>`)}</div>`;
+}
+
+const regulationLine = c => 'Regulation ' + E(c.regulation.current) + (c.regulation.next ? ` until ${E(day(c.regulation.next.date))}, then ${E(c.regulation.next.regulation)}` : '');
 
 function nextUp(c, model) {
   if (c.active) {
@@ -164,7 +178,7 @@ function home(c, model) {
     ${stat('Worlds', q.qualified ? 'Qualified' : 'Not yet', q.qualified ? PATHS[q.qualified] : (q.path === 'japan' ? 'Through the Japan Championships' : 'Top ' + q.spots + ' by CP'))}
     ${stat('Events played', results.length, results.length ? 'Best finish ' + ord(Math.min(...results.map(r => r.place))) : 'This season')}
     ${stat('Season', c.season.closed + ' / ' + c.season.events, 'events finished')}</div>
-    <div class="grid">${card('Career HQ', nextUp(c, model))}${qualificationCard(c)}</div>
+    ${regulationCard(c, model)}<div class="grid${c.regulation.change ? ' section' : ''}">${card('Career HQ', nextUp(c, model))}${qualificationCard(c)}</div>
     <div class="grid section">${card('Circuit news', c.news.slice(0, 8).map(n => `<div class="listitem">${E(n)}</div>`).join('') || '<p>No news yet.</p>')}
     ${c.leaderboard ? card(c.human.regionName + ' leaderboard', (c.leaderboard.rows.length ? table(['#', 'Player', 'CP'], c.leaderboard.rows.map(r => tr([r.rank, who(r), r.cp], r.id === 'p' ? 'me' : ''))) : '<p>Nobody has earned CP yet.</p>')
       + (c.leaderboard.me && c.leaderboard.me.rank > c.leaderboard.rows.length ? table(['#', 'Player', 'CP'], [tr([c.leaderboard.me.rank, who(c.leaderboard.me), c.leaderboard.me.cp], 'me')]) : '')
@@ -204,9 +218,9 @@ function calendar(c, model) {
     if (s.state === 'blocked') return `<span class="muted" title="${E(s.why)}">${E(blockLabel(s.reason))}</span>`;
     return button('Register', 'enter:' + e.id + ':1', 'small primary', model.busy);
   };
-  return card(`${c.year} season calendar`, filters + '<div class="spacer"></div>' + table(['Date', 'Event', 'Region', 'Type', 'Status'],
+  return card(`${c.year} season calendar`, filters + '<div class="spacer"></div>' + table(['Date', 'Event', 'Region', 'Type', 'Reg.', 'Status'],
     rows.map(e => tr([E(day(e.date)), E(e.name) + (e.result && !e.result.cancelled ? ' ' + button('Results', 'games:' + e.id, 'small') : ''),
-      E(e.region || 'World'), E(KINDS[e.kind]), status(e)], e.entry.registered && e.entry.state !== 'qualification' || e.mine ? 'me' : ''))));
+      E(e.region || 'World'), E(KINDS[e.kind]), E(e.regulation), status(e)], e.entry.registered && e.entry.state !== 'qualification' || e.mine ? 'me' : ''))));
 }
 
 const blockLabel = reason => ({'region-locked': 'Residents only', 'home-only': 'Residents only', weekend: 'Weekend taken', 'travel-cap': 'Travel cap reached'}[reason] || reason);
@@ -239,7 +253,7 @@ function event(c, model) {
     ${button('Next', 'standings:' + (ui.standingsOffset + 25), 'small', ui.standingsOffset + 25 >= page.total)}${me ? button('Find me', 'standings:' + Math.floor((me.standing - 1) / 25) * 25, 'small') : ''}</div>` : '';
   const liveTabs = a.usageStages ? `<div class="row section">${button('Event', 'live-view:event', ui.liveView === 'usage' ? 'small' : 'small primary')}${button('Usage', 'live-view:usage', ui.liveView === 'usage' ? 'small primary' : 'small')}</div>` : '';
   const goal = a.nextStage ? `<div class="next-stage ${E(a.nextStage.stage)}"><span class="tiny">Next stage</span><strong>${E(a.nextStage.text)}</strong></div>` : '';
-  return `${card(a.event.name, `<div class="row between"><div><div class="tiny green">${E(progressLine(a))}</div><p>${a.event.field} players · ${E(format)} · team: ${E(a.team)}</p><p><strong>${E(status)}</strong></p></div>${controls}</div>
+  return `${card(a.event.name, `<div class="row between"><div><div class="tiny green">${E(progressLine(a))}</div><p>${a.event.field} players · Regulation ${E(a.event.regulation)} · ${E(format)} · team: ${E(a.team)}</p><p><strong>${E(status)}</strong></p></div>${controls}</div>
     ${goal}${a.wave ? `<p class="tiny">This round: ${a.wave.full} fully simulated matches (${a.wave.done} done) and ${a.wave.matches - a.wave.full} quick results.</p>` : ''}${liveTabs}`)}
     ${ui.liveView === 'usage' && a.usageStages ? `<div class="section">${usageCard(a.event.id, a.usageStages, {live: true})}</div>` : `<div class="grid section">${card('Your matches', pairing + matches)}${card('Standings', table(cols, rows.map(r => tr(standing(r), r.id === 'p' ? 'me' : ''))) + pager)}</div>
     ${a.bracket ? `<div class="section">${bracketCard(a.bracket)}</div>` : ''}
@@ -305,7 +319,7 @@ function eventDetail(id, {close = true} = {}) {
   const views = [['results', 'Results'], ['standings', 'Final standings'], ['usage', 'Usage'], ['replays', `Replays (${v.games.length})`]];
   const tabs = `<div class="row">${views.map(([k, label]) => button(label, 'ev-view:' + k, t.view === k ? 'small primary' : 'small')).join('')}</div>`;
   const mine = v.mine ? `<p>You finished <strong>${ord(v.mine.place)}</strong> of ${v.mine.field} · ${record(v.mine.record)}${v.mine.cp ? ` · +${v.mine.cp} CP` : ''}</p>` : '';
-  const head = card(`${v.event.name} · ${day(v.event.date)}`, `<div class="row between"><div>${v.result?.field ? `<p>${v.result.field} players · ${E(KINDS[v.event.kind])}${v.result.top ? ` · won by ${who(v.result.top[0])}` : ''}</p>` : ''}${mine}</div>
+  const head = card(`${v.event.name} · ${day(v.event.date)}`, `<div class="row between"><div>${v.result?.field ? `<p>${v.result.field} players · ${E(KINDS[v.event.kind])} · Regulation ${E(v.event.regulation)}${v.result.top ? ` · won by ${who(v.result.top[0])}` : ''}</p>` : ''}${mine}</div>
     ${close ? button('All events', 'ev-close', 'small') : ''}</div><div class="spacer"></div>${tabs}`);
   let body;
   if (t.view === 'standings') body = finalStandingsCard(v);
@@ -403,8 +417,8 @@ function tournaments(c) {
   if (v.error) return card('Tournaments', head + `<p class="red">${E(v.error)}</p>`);
   if (!v.kept) return card('Tournaments', head + '<p>This season finished before past tournaments were kept.</p>');
   const rows = v.events.filter(e => t.filter === 'all' || (t.filter === 'mine' ? e.mine : e.kind !== 'local'));
-  return card(`Tournaments · ${year}`, head + (rows.length ? table(['Date', 'Event', 'Region', 'Type', 'Winner', 'You', ''], rows.map(e => tr([E(day(e.date)), E(e.name),
-    E(e.region || 'World'), E(KINDS[e.kind]), e.result.cancelled ? '<span class="muted">Cancelled</span>' : `${who(e.result.winner)} <span class="muted">(${e.result.field})</span>`,
+  return card(`Tournaments · ${year}`, head + (rows.length ? table(['Date', 'Event', 'Region', 'Type', 'Reg.', 'Winner', 'You', ''], rows.map(e => tr([E(day(e.date)), E(e.name),
+    E(e.region || 'World'), E(KINDS[e.kind]), E(e.regulation), e.result.cancelled ? '<span class="muted">Cancelled</span>' : `${who(e.result.winner)} <span class="muted">(${e.result.field})</span>`,
     e.mine ? `${ord(e.mine.place)} · ${record(e.mine.record)}` : '', e.result.cancelled ? '' : button('Open', 'games:' + e.id, 'small')], e.mine ? 'me' : '')))
     : `<p>${t.filter === 'mine' ? 'You have not played an event this season yet.' : 'No events have finished yet.'}</p>`));
 }

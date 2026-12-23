@@ -8,7 +8,7 @@ import {Controller} from './src/controller.mjs';
 import {demoBattle,demoValidate} from './src/demo-engine.mjs';
 import {checkRequest,readJson,errorStatus} from './src/http/guard.mjs';
 const root=dirname(fileURLToPath(import.meta.url)),mode=process.argv.includes('--demo')?'demo':'showdown';let battle=demoBattle,validate=demoValidate,builder=null,championsPreset=null;
-// --regulation M-B|M-C|M-D plays the Kanto career in a later regulation; the circuit career is M-A only for now.
+// --regulation M-B|M-C|M-D plays the Kanto career in a later regulation; the circuit career changes regulation by itself.
 const regulationAt=process.argv.indexOf('--regulation'),championsFormat=regulationAt<0?DEVELOPMENT_FORMAT:regulationFormat(String(process.argv[regulationAt+1]||'').toUpperCase());
 const defaultFormat=mode==='demo'||process.argv.includes('--singles')?DEFAULT_FORMAT:championsFormat;
 let battlePool=null;

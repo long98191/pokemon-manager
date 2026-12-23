@@ -24,7 +24,8 @@ import {createTournament, nextMatches, reportMatch, tournamentPlacements} from '
 import {playMatch} from './match.mjs';
 import {createSeason, openEvent, closeEvent, playerStrengths, teamEdges, eventResolver, pickTeamQuality, teamTieBreak} from './season.mjs';
 import {battlerProfile, displayName} from './world.mjs';
-import {teamPicker} from './teams.mjs';
+import {loadTeamRatings, teamPicker} from './teams.mjs';
+import {eventFormatId} from './config.mjs';
 import {teamEditor} from './team-edits.mjs';
 import {createTeamBuilder} from '../teams/team-builder.mjs';
 import {DEVELOPMENT_FORMAT} from '../teams/formats.mjs';
@@ -61,11 +62,11 @@ export function simulationRule(t, ev, {rule, followed = [], featured = new Set()
 // pool's battle, or showdownBattle on this thread). side(id) gives the
 // player's {id, name, team, battlerProfile}. Players swap sides each game:
 // `a` is p1 in games 1 and 3. onGame gets each game's record with its log.
-export async function simulateMatch(m, {battle, side, sheetMode = 'open', onGame, timeoutMs = 60000}) {
+export async function simulateMatch(m, {battle, side, formatId = DEVELOPMENT_FORMAT, sheetMode = 'open', onGame, timeoutMs = 60000}) {
   const A = side(m.a), B = side(m.b);
   const result = await playMatch({a: m.a, b: m.b, bestOf: m.bestOf, seed: m.seed, playGame: async ({game, seed}) => {
     const [p1, p2] = game % 2 ? [B, A] : [A, B];
-    const r = await battle({a: p1, b: p2, seed, formatId: DEVELOPMENT_FORMAT, sheetMode, timeoutMs,
+    const r = await battle({a: p1, b: p2, seed, formatId, sheetMode, timeoutMs,
       agents: {[A.id]: PRIMARY_DOUBLES_POLICY, [B.id]: PRIMARY_DOUBLES_POLICY}, tuningByPlayer: {[A.id]: 'standard', [B.id]: 'standard'}});
     if (r.winner !== null && r.winner !== m.a && r.winner !== m.b) throw Error(`Game winner ${r.winner} is not in match ${m.id}`);
     onGame?.({match: m.id, game, seed, p1: p1.id, p2: p2.id, winner: r.winner, turns: r.turns, forfeit: !!r.forfeit, log: r.log, ...(r.choices ? {choices: r.choices} : {})});
@@ -75,9 +76,11 @@ export async function simulateMatch(m, {battle, side, sheetMode = 'open', onGame
 }
 
 // Plays events for a season with the world's players.
-// - teams: the AI team pool's teams (loadCircuitTeams() in teams.mjs) and
-//   ratings their species ratings (default: loadTeamRatings()); battle: plays
-//   one game (see simulateMatch). Not needed for fidelity 'quick'.
+// - teams(formatId): a regulation's AI team pool (loadCircuitTeams in
+//   teams.mjs) and ratings(formatId) its species ratings (default:
+//   loadTeamRatings), both loaded when an event of that regulation needs them;
+//   a list of teams or one set of ratings serves every regulation. battle:
+//   plays one game (see simulateMatch). Not needed for fidelity 'quick'.
 // - fidelity: 'quick', 'hybrid' (default) or 'full'. followed: the human's
 //   id(s); in hybrid, the events they are in use the 'entered' rule, and they
 //   never drop out of a Swiss on their own.
@@ -89,7 +92,8 @@ export async function simulateMatch(m, {battle, side, sheetMode = 'open', onGame
 //   brings their pool team edited for the field they expect, read through
 //   their Team Building (team-edits.mjs); teamOf(ev, id) stays the pool pick
 //   and editOf(ev, id) gives the edit if the player has played. builder: a
-//   team builder to use (default createTeamBuilder()).
+//   team builder to use, or builder(formatId) (default: createTeamBuilder for
+//   each event's regulation).
 // - battleOf(m, ev): the battle function for one match, or null for `battle`
 //   (the human's manual matches are played on this thread).
 // playEvent(ev) returns the finished tournament; stats counts what was
@@ -101,15 +105,33 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
   if (!FIDELITIES.includes(fidelity)) throw Error('Unknown fidelity: ' + fidelity);
   const strength = playerStrengths(world, config), edges = teamEdges(world, config);
   const byId = new Map(world.players.map(p => [p.id, p]));
-  const pick = fidelity === 'quick' ? null : teamPicker(teams, ratings ? {ratings} : {});
+  const pickers = new Map();
+  const of = (source, formatId) => (typeof source === 'function' ? source(formatId) : source);
+  const pickerOf = ev => {
+    const formatId = eventFormatId(ev);
+    if (!pickers.has(formatId)) pickers.set(formatId, teamPicker(of(teams, formatId), {ratings: of(ratings ?? loadTeamRatings, formatId)}));
+    return pickers.get(formatId);
+  };
   const share = config.simulation?.featuredShare ?? 0;
   const stats = {events: 0, quickMatches: 0, fullMatches: 0, games: 0, edits: 0, editMs: 0, errors: []};
 
-  const poolPick = (ev, id) => pick(pickTeamQuality(edges, ev, id, config, pick.ratingSd), teamTieBreak(ev, id));
+  const poolPick = (ev, id) => {
+    const pick = pickerOf(ev);
+    return pick(pickTeamQuality(edges, ev, id, config, pick.ratingSd), teamTieBreak(ev, id));
+  };
   const teamOf = (ev, id) => ownTeam?.(ev, id) || poolPick(ev, id);
   // Edits, per event: the pool teams its players bring (what a good reader
-  // of the meta expects) and each edited player's team.
-  let editor = null;
+  // of the meta expects) and each edited player's team. Each regulation has
+  // its own editor: its pool, duel library and ratings.
+  const editors = new Map();
+  const editorOf = ev => {
+    const formatId = eventFormatId(ev);
+    if (!editors.has(formatId)) {
+      editors.set(formatId, teamEditor({poolTeams: pickerOf(ev).teams,
+        builder: of(builder, formatId) ?? createTeamBuilder({formatId, ratings: of(ratings ?? loadTeamRatings, formatId)})}));
+    }
+    return editors.get(formatId);
+  };
   const events = new Map();
   const eventEdits = ev => {
     let e = events.get(ev.id);
@@ -131,9 +153,8 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
     let t = e.teams.get(id);
     if (!t) {
       const t0 = performance.now();
-      editor ??= teamEditor({builder: builder ?? createTeamBuilder({formatId: DEVELOPMENT_FORMAT, ...(ratings ? {ratings} : {})}), poolTeams: pick.teams});
       e.field ??= ev.players.filter(x => !byId.get(x)?.human).map(x => poolPick(ev, x));
-      t = editor(ev, id, poolPick(ev, id), rating, e.field);
+      t = editorOf(ev)(ev, id, poolPick(ev, id), rating, e.field);
       e.teams.set(id, t);
       stats.edits++;
       stats.editMs += performance.now() - t0;
@@ -166,7 +187,7 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
     const play = async (m, at) => {
       stats.fullMatches++;
       try {
-        return await simulateMatch(m, {battle: battleOf?.(m, ev) || battle, side, sheetMode: ev.format.sheets,
+        return await simulateMatch(m, {battle: battleOf?.(m, ev) || battle, side, formatId: eventFormatId(ev), sheetMode: ev.format.sheets,
           onGame: g => { stats.games++; onGame?.({event: ev.id, ...at, ...g, teams: {[m.a]: team(m.a).title, [m.b]: team(m.b).title}}); }});
       } catch (e) {
         stats.errors.push({event: ev.id, match: m.id, error: String(e.message || e).slice(0, 500)});

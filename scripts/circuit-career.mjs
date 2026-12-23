@@ -107,7 +107,7 @@ try {
     if (!s.active) {
       const ms = await run('advance');
       const a = ctrl.state.active;
-      console.log(`Advanced ${a ? 'to ' + s.season.open[0].name : 'to the end of the season'} in ${secs(ms)}`);
+      console.log(`Advanced ${a ? 'to ' + s.season.open[0].name : s.season.complete ? 'to the end of the season' : 'to the start of Regulation ' + s.regulationChange?.to} in ${secs(ms)}`);
       continue;
     }
     const ev = s.season.open[0];
