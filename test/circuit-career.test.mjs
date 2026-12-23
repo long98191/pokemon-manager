@@ -3,49 +3,17 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, readdirSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {DEFAULT_CIRCUIT as C, regulationAt, validateCircuit} from '../src/circuit/config.mjs';
+import {DEFAULT_CIRCUIT as C} from '../src/circuit/config.mjs';
 import {generateWorld, addHuman, advanceWorld, worldSummary, displayName, HUMAN_ID} from '../src/circuit/world.mjs';
 import {createSeason, openEvent, closeEvent, entryStatus, register, humanEnters, teamEdges, eventResolver, playerStrengths} from '../src/circuit/season.mjs';
 import {createTournament, runTournament} from '../src/circuit/tournament.mjs';
-import {loadTeamRatings, loadCircuitTeams} from '../src/circuit/teams.mjs';
 import {CircuitController} from '../src/circuit/controller.mjs';
 import {checkCareer, newCircuitCareer, matchLabel} from '../src/circuit/career.mjs';
 import {readReplays} from '../src/circuit/replays.mjs';
 import {initLibrary, libraryAction} from '../src/teams/library.mjs';
+import {same, controller, advance, calendarOf, first} from './helpers/circuit-career.mjs';
 
-const ratings = loadTeamRatings();
-// Titles and species are all the picker needs; the fake battle never reads a team.
-const titles = loadCircuitTeams().map(t => ({title: t.title, sets: t.sets, text: 'team ' + t.title}));
-const canon = x => Array.isArray(x) ? x.map(canon)
-  : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map(k => [k, canon(x[k])])) : x;
-const same = (x, y) => JSON.stringify(canon(x)) === JSON.stringify(canon(y));
 const withoutHuman = w => ({...w, players: w.players.filter(p => !p.human)});
-
-// A stand-in for the battle engine: p1 wins odd seeds, p2 even ones. A manual
-// player is asked once per game and wins unless they forfeit.
-const fakeBattle = async ({a, b, seed, manualId, onChoice}) => {
-  if (manualId) {
-    const choice = await onChoice({turn: 1, actions: [{id: 'move 1'}, {id: 'move 2'}], canForfeit: true});
-    const other = manualId === a.id ? b.id : a.id;
-    return choice === '__forfeit__' ? {winner: other, turns: 1, log: ['|forfeit'], forfeit: true} : {winner: manualId, turns: 2, log: ['|win']};
-  }
-  const winner = seed % 2 ? a.id : b.id;
-  return {winner, turns: 3, log: ['|start', `|win|${winner}`]};
-};
-
-function controller(extra = {}) {
-  return new CircuitController({battle: fakeBattle, loadTeams: () => titles, ratings, startingTeam: () => 'starting team',
-    saveEveryMs: 0, ...extra});
-}
-
-// Advances to the human's next event or the season's end, through the stops
-// where a new regulation begins.
-const advance = async ctrl => {
-  do { ctrl.action('advance'); await ctrl.idle(); } while (!ctrl.error && !ctrl.state.active && !ctrl.state.season.complete);
-};
-
-const calendarOf = ctrl => ctrl.view().career.calendar;
-const first = (ctrl, region, kind) => calendarOf(ctrl).find(e => e.region === region && e.kind === kind);
 
 test('the human joins the world without changing anyone else', () => {
   const plain = generateWorld(C, {seed: 11});
@@ -264,55 +232,6 @@ test('a career: register, advance, play manual and auto, results, replays, next 
   }
 });
 
-test('a saved career picks up where it stopped, mid-event and mid-advance', async () => {
-  // Uninterrupted.
-  const plan = ctrl => {
-    ctrl.action('new', {name: 'Long', residence: 'EU', seed: 21});
-    ctrl.action('register', {event: first(ctrl, 'EU', 'regional').id});
-  };
-  const a = controller();
-  plan(a);
-  a.action('advance'); await a.idle();
-  a.action('event'); await a.idle();
-  a.action('advance'); await a.idle();
-  assert.equal(a.error, '');
-
-  // Mid-event: reload after two rounds. The last save is the live state once
-  // the controller is idle, so it is copied only when loaded.
-  let saved = null, midWave = null;
-  const b = controller({save: s => {
-    saved = s;
-    if (!midWave && s.active?.wave && Object.keys(s.active.results).length >= 2) midWave = JSON.stringify(s);
-  }});
-  plan(b);
-  b.action('advance'); await b.idle();
-  b.action('round'); await b.idle();
-  b.action('round'); await b.idle();
-  const c = controller({load: () => JSON.parse(JSON.stringify(saved)), save: s => { saved = s; }});
-  c.action('event'); await c.idle();
-  // Mid-advance: keep a save made while events were in flight and play on
-  // from it.
-  let inFlight = null;
-  const d = controller({load: () => JSON.parse(JSON.stringify(saved)), save: s => {
-    if (!inFlight && s.season.open.length > 2) inFlight = JSON.stringify(s);
-  }});
-  d.action('advance'); await d.idle();
-  assert.ok(inFlight, 'a save with events in flight');
-  const e = controller({load: () => JSON.parse(inFlight)});
-  e.action('advance'); await e.idle();
-  assert.equal(e.error, '');
-  // Mid-wave: some of the round's simulated matches had finished.
-  assert.ok(midWave, 'a save in the middle of a round');
-  const f = controller({load: () => JSON.parse(midWave)});
-  f.action('event'); await f.idle();
-  f.action('advance'); await f.idle();
-  for (const x of [d, e, f]) {
-    assert.ok(same(x.state.season, a.state.season));
-    assert.ok(same(x.state.results, a.state.results));
-    assert.ok(same(x.state.matches, a.state.matches));
-  }
-});
-
 test('dropping, quick fidelity and the Japan path', async () => {
   const ctrl = controller({fidelity: 'quick'});
   ctrl.action('new', {name: 'Aki', residence: 'JP', seed: 13});
@@ -362,97 +281,4 @@ test('team library and save checks for the circuit career', () => {
   const old = structuredClone(s);
   for (const p of old.world.players) { delete p.building; delete p.buildAptitude; }
   assert.deepEqual(checkCareer(old).world, s.world);
-});
-
-test('regulations change on the real schedule, then stay on the last one', () => {
-  const at = (year, weeks) => weeks.map(w => regulationAt(C, year, w));
-  assert.deepEqual(at(2027, [0, 9, 10, 21, 22, 33, 34, 50]), ['M-A', 'M-A', 'M-B', 'M-B', 'M-C', 'M-C', 'M-D', 'M-D']);
-  assert.deepEqual(at(2028, [0, 50]), ['M-D', 'M-D']);
-  assert.equal(regulationAt({}, 2027, 40), 'M-A');
-  const bad = changes => () => validateCircuit({...C, regulations: {firstYear: 2027, changes}});
-  assert.throws(bad([{from: 1, regulation: 'M-A'}]), /start in week 0/);
-  assert.throws(bad([{from: 0, regulation: 'M-Z'}]), /unknown regulation/);
-  assert.throws(bad([{from: 0, regulation: 'M-A'}, {from: 0, regulation: 'M-B'}]), /in order/);
-});
-
-test('a career stops at each new regulation, and its events use that regulation', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'circuit-regulations-'));
-  try {
-    const formats = new Map(), loaded = [], validated = [];
-    // Pools of different sizes, so a record read with the wrong pool shows.
-    const pools = {};
-    const ctrl = controller({replayDir: dir, validate: (text, format) => validated.push(format),
-      loadTeams: f => { loaded.push(f); return (pools[f] = titles.slice(0, 1000 + loaded.length)); },
-      battle: async opts => { formats.set(opts.formatId, (formats.get(opts.formatId) || 0) + 1); return fakeBattle(opts); }});
-    ctrl.action('new', {name: 'Long', residence: 'NA', seed: 7});
-    const s = ctrl.state;
-    assert.equal(s.formatId, 'gen9championsvgc2026regma');
-    assert.deepEqual(ctrl.view().career.regulation, {current: 'M-A', next: {regulation: 'M-B', date: s.season.calendar.find(e => e.week === 10).date}, change: null});
-    const international = first(ctrl, 'EU', 'international');
-    assert.equal(international.regulation, 'M-C');
-    ctrl.action('register', {event: international.id});
-
-    ctrl.action('advance'); await ctrl.idle();
-    assert.equal(ctrl.error, '');
-    assert.equal(s.active, null);
-    assert.equal(s.season.open.length, 0);
-    assert.equal(s.season.calendar[s.season.next].week, 10);
-    let {regulation, library} = ctrl.view().career;
-    assert.equal(regulation.current, 'M-B');
-    assert.deepEqual([regulation.change.from, regulation.change.to, regulation.change.updated], ['M-A', 'M-B', false]);
-    assert.ok(regulation.change.added.includes('Metagross') && !regulation.change.added.includes('Garchomp'));
-    assert.deepEqual([...formats.keys()], ['gen9championsvgc2026regma']);
-    // Registering a team brings it over to the new regulation.
-    ctrl.action('library-register', {id: library.activeId});
-    assert.equal(validated.at(-1), 'gen9championsvgc2026regmb');
-    ({regulation} = ctrl.view().career);
-    assert.equal(regulation.change.updated, true);
-
-    ctrl.action('advance'); await ctrl.idle();
-    assert.equal(s.formatId, 'gen9championsvgc2026regmc');
-    ctrl.action('advance'); await ctrl.idle();
-    assert.equal(s.active.event, international.id);
-    assert.equal(s.regulationChange, null);
-    assert.equal(validated.at(-1), 'gen9championsvgc2026regmc');
-    formats.clear();
-    ctrl.action('round'); await ctrl.idle();
-    assert.deepEqual([...formats.keys()], ['gen9championsvgc2026regmc']);
-    ctrl.action('event'); await ctrl.idle();
-    await advance(ctrl);
-    assert.equal(ctrl.error, '');
-    assert.equal(s.season.complete, true);
-    assert.equal(s.formatId, 'gen9championsvgc2026regmd');
-    assert.deepEqual(loaded.sort(), Object.keys(pools).sort(), 'each pool is loaded once');
-    assert.equal(loaded.length, 4);
-    // Closed events are read with their own regulation's pool.
-    for (const [id, regulation] of [['2027-NA-regional-1', 'M-A'], [international.id, 'M-C'], ['2027-worlds', 'M-D']]) {
-      assert.equal(ctrl.event(id).event.regulation, regulation);
-      const usage = ctrl.usage(id);
-      assert.ok(usage.teams >= usage.field - 1 && usage.unknown <= 1, id);
-      assert.ok(ctrl.finalStandings(id).rows.every(r => r.id === HUMAN_ID || r.species?.length === 6), id);
-    }
-    const game = ctrl.event(international.id).games[0];
-    assert.equal(ctrl.replayReport({event: international.id, match: game.match, game: game.game}).recipe.formatId, 'gen9championsvgc2026regmc');
-    // Later seasons stay in M-D, without another stop.
-    ctrl.action('season');
-    assert.deepEqual(ctrl.view().career.regulation, {current: 'M-D', next: null, change: null});
-  } finally {
-    rmSync(dir, {recursive: true, force: true});
-  }
-});
-
-test('a career saved before regulations changed joins the schedule where it stands', async () => {
-  const old = controller();
-  old.action('new', {name: 'Long', residence: 'NA', seed: 7});
-  const local = first(old, 'NA', 'local');
-  old.action('register', {event: local.id});
-  old.action('advance'); await old.idle();
-  const state = JSON.parse(JSON.stringify(old.state));
-  for (const e of [...state.season.calendar, ...state.season.open]) delete e.regulation;
-  const ctrl = controller({load: () => state});
-  const {calendar, regulation, active} = ctrl.view().career;
-  assert.equal(active.event.regulation, 'M-A');
-  assert.equal(calendar[0].regulation, 'M-A');
-  assert.equal(calendar.at(-1).regulation, 'M-D');
-  assert.equal(regulation.next.regulation, 'M-B');
 });

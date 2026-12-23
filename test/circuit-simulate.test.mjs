@@ -175,7 +175,7 @@ test('a hybrid season simulates the top cuts and keeps their replays', async () 
   const dir = mkdtempSync(join(tmpdir(), 'circuit-replays-'));
   try {
     const archive = replayArchive(dir), calls = [];
-    const engine = circuitEngine({world: w, config: small, teams: titles, ratings, battle: fakeBattle(calls), onGame: g => archive.add(g)});
+    const engine = circuitEngine({world: w, config: small, teams: loadCircuitTeams, battle: fakeBattle(calls), onGame: g => archive.add(g)});
     const written = new Map();
     const season = await playSeason(w, small, {seed: 4, playEvent: engine.playEvent, concurrency: 4,
       onClose: ev => { const f = archive.flush(ev.id); if (f.file) written.set(ev.id, f.games); }});

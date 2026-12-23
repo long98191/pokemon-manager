@@ -1,5 +1,12 @@
 # Notes for Claude
 
+## Running tests
+
+- Long decided (23 Dec): while working, run only the test files that match the change (`node --test test/<name>.test.mjs`). Before a pull request, run `npm run test:changed`: it picks the circuit suite or the full suite from the branch's changes. A full local run (`npm test` and `npm run test:showdown`) is only for battle, AI or shared code changes; GitHub runs the right suite on every pull request, and the full one after each merge to `develop`.
+- `scripts/test-suite.mjs` picks the suite, for GitHub too (`.github/workflows/test.yml`). The circuit suite (`npm run test:circuit`) is enough for changes in `src/circuit/`, `public/`, `server.mjs`, documents and tests only that suite uses; anything else gets the full suite. It finds its tests by their imports, so a new circuit or page test needs no listing. Add a test to `PAGE_TESTS` there when it covers something the pages show without importing it.
+- Node runs test files side by side but a file's tests one after another: put a test that takes more than about 20 seconds in a file of its own.
+- Give a fake battle the real team pool of each regulation (`loadCircuitTeams`, the default). M-A's pool in another regulation holds Pokémon its duel library lacks, and each missing duel is worked out from scratch: that made the career tests take 8 minutes.
+
 ## Benchmarks in Damage Calculation cycles (Alpha 6.5.4.x)
 
 - Speed and accuracy benchmarks use `attributes-build-point` as the default baseline (`DAMAGE_BENCHMARK_BASELINE` in `src/ai/doubles-policies.mjs`), for capture games and frozen-state replays alike. Don't compare against `attributes` as the baseline: it runs the build posterior, which needs a per-battle tracker.
