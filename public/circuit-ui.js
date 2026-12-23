@@ -12,7 +12,7 @@
 const E = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 let ctx = null;
-const ui = {meta: {region: null}, tab: 'Home', manual: true, starting: false, form: {name: '', residence: 'NA', nationality: ''},
+const ui = {meta: {region: null, year: null, hl: null, colors: {}, table: false, note: ''}, tab: 'Home', manual: true, starting: false, form: {name: '', residence: 'NA', nationality: ''},
   calendar: {scope: 'mine', kind: 'all'}, rankings: {region: null, offset: 0}, standingsOffset: 0,
   history: {event: null, all: false}, replay: null, revision: -1, cache: {}, loading: new Set(),
   // Tournaments: the season shown, which events and the event open there.
@@ -34,7 +34,14 @@ const PATHS = {cp: 'Championship Points', invite: 'Direct invite', japan: 'Japan
 // battleView(view), heldBattle() (the battle view to keep showing while the
 // person's choice is with the server, or null), team() (the team builder's
 // page or null), replayLog(log, names)}.
-export function installCircuitUI(context) { ctx = context; }
+export function installCircuitUI(context) {
+  ctx = context;
+  if (typeof document !== 'undefined' && !installCircuitUI.hover) {
+    installCircuitUI.hover = true;
+    document.addEventListener('mousemove', usageHover);
+    document.addEventListener('mouseout', usageLeave);
+  }
+}
 
 export const circuitTab = () => ui.tab;
 
@@ -307,9 +314,144 @@ function meta(c) {
     : r.form <= -0.005 ? `<span class="red">−${pct(-r.form)}</span>` : '<span class="muted">0%</span>';
   const rows = v.rows.map(r => tr([r.rank, `<strong>${E(r.species)}</strong> ${r.types.map(typeTag).join('')}`, E(r.item), E(r.ability), `<span class="tiny">${r.moves.map(E).join(' / ')}</span>`, pct(r.share), move(r), form(r)]));
   const note = `<p class="tb-hint">Builds weighted by results (entering, Day 2, top cut, titles), older results fading by half every 4 weeks. Share is per team. Form is results per team against the board's average: players copy builds in form. Regulation ${E(v.regulation)}: the board started again from its pool when the regulation began. Updated ${E(day(v.date))} after ${v.events} events; change since week ${v.beforeWeek}.</p>`;
-  return card(`Meta · ${E(v.regions.find(r => r.code === region)?.name || region)}`, tabs + '<div class="spacer"></div>' + note
-    + table(['#', 'Pokémon', 'Item', 'Ability', 'Moves', 'Share', 'Change', 'Form'], rows));
+  return USAGE_STYLE + card(`Meta · ${E(v.regions.find(r => r.code === region)?.name || region)}`, tabs + '<div class="spacer"></div>' + note
+    + table(['#', 'Pokémon', 'Item', 'Ability', 'Moves', 'Share', 'Change', 'Form'], rows))
+    + '<div class="section"></div>' + weeklyUsageCard(region);
 }
+
+// ---- Usage by week (Meta page) ----
+
+// Categorical series colours for the dark surface, in fixed order: a
+// highlighted Pokémon keeps its colour until it is cleared.
+const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+const MAX_HIGHLIGHT = SERIES.length;
+
+function toggleHighlight(name) {
+  const m = ui.meta, hl = m.hl || [];
+  if (hl.includes(name)) {
+    m.hl = hl.filter(x => x !== name);
+    delete m.colors[name];
+    m.note = '';
+    return;
+  }
+  if (hl.length >= MAX_HIGHLIGHT) { m.note = `Up to ${MAX_HIGHLIGHT} at once: clear one first.`; return; }
+  const used = new Set(Object.values(m.colors));
+  m.colors[name] = SERIES.findIndex((_, i) => !used.has(i));
+  m.hl = [...hl, name];
+  m.note = '';
+}
+
+// Chart geometry (SVG units; the SVG scales to the card's width).
+const UC = {w: 900, h: 330, l: 44, r: 118, t: 14, b: 34};
+let usageData = null;
+
+function weeklyUsageCard(region) {
+  const year = ui.meta.year;
+  const v = fetched(`meta-usage:${region}:${year || ''}`, `meta-usage?region=${encodeURIComponent(region)}${year ? '&year=' + year : ''}`);
+  if (!v) return card('Usage by week', '<p>Loading…</p>');
+  if (v.error) return card('Usage by week', `<p class="red">${E(v.error)}</p>`);
+  const where = v.regions.find(r => r.code === region)?.name || region;
+  const years = v.years.length > 1 ? `<div class="row">${v.years.map(y => button(String(y), 'meta-year:' + y, y === v.year ? 'small primary' : 'small')).join('')}</div><div class="spacer"></div>` : '';
+  if (!v.kept) return card(`Usage by week · ${E(where)}`, years + '<p>Usage needs the events\' final standings, which this career does not keep.</p>');
+  if (!v.weeks.length) return card(`Usage by week · ${E(where)} · ${v.year}`, years + '<p>No events have finished yet this season.</p>');
+  const names = new Set(v.species.map(x => x.name));
+  if (ui.meta.hl === null) {
+    // Start with the three most used Pokémon of the latest week.
+    ui.meta.hl = [];
+    for (const x of [...v.species].sort((a, b) => b.last - a.last).slice(0, 3)) toggleHighlight(x.name);
+  }
+  const hl = ui.meta.hl.filter(n => names.has(n));
+  const color = n => SERIES[ui.meta.colors[n]];
+  const chips = [...v.species].sort((a, b) => b.last - a.last || (a.name < b.name ? -1 : 1)).map(x => {
+    const on = hl.includes(x.name);
+    return `<button class="uc-chip${on ? ' on' : ''}" data-action="c:meta-hl:${E(x.name)}" aria-pressed="${on}">${on ? `<i style="background:${color(x.name)}"></i>` : ''}${E(x.name)} <span>${pct(x.last)}</span></button>`;
+  }).join('');
+  const controls = `<div class="row">${button(ui.meta.table ? 'Chart' : 'Table', 'meta-table', 'small')}${button('Clear highlights', 'meta-clear', 'small', !hl.length)}<span class="tb-hint">${E(ui.meta.note || 'Click a line or a name to highlight it (up to 8).')}</span></div>`;
+  const note = `<p class="tb-hint">Share of teams that brought each Pokémon at ${region === 'global' ? 'every' : E(where) + "'s"} finished events of the week, Locals to Worlds (${v.weeks.reduce((n, w) => n + w.teams, 0).toLocaleString()} teams in ${v.weeks.reduce((n, w) => n + w.events, 0)} events). Mega Evolutions count as their base Pokémon. The ${v.species.length} Pokémon most used in any week are listed, by usage in the latest week.</p>`;
+  const body = ui.meta.table ? usageTable(v, hl.length ? hl : v.species.slice(0, 8).map(x => x.name)) : usageChart(v, hl, color);
+  return card(`Usage by week · ${E(where)} · ${v.year}`, years + note + '<div class="spacer"></div>' + controls + body + `<div class="uc-chips">${chips}</div>`);
+}
+
+function usageTable(v, shown) {
+  const by = new Map(v.species.map(x => [x.name, x]));
+  return table(['Week', 'Date', 'Teams', ...shown], v.weeks.map((w, i) => tr([w.week, E(day(w.date)), w.teams.toLocaleString(), ...shown.map(n => pct(by.get(n).shares[i]))])));
+}
+
+function usageChart(v, hl, color) {
+  const {w, h, l, r, t, b} = UC, weeks = v.weeks;
+  const lo = weeks[0].week, hi = Math.max(weeks.at(-1).week, lo + 1);
+  const top = Math.max(0.1, Math.ceil(Math.max(...v.species.map(x => x.peak)) * 10) / 10);
+  const X = week => l + (week - lo) / (hi - lo) * (w - l - r), Y = share => t + (1 - share / top) * (h - t - b);
+  const step = top > 0.5 ? 0.2 : top > 0.2 ? 0.1 : 0.05;
+  let grid = '';
+  for (let y = 0; y <= top + 1e-9; y += step) grid += `<line x1="${l}" x2="${w - r}" y1="${Y(y)}" y2="${Y(y)}" class="uc-grid"/><text x="${l - 6}" y="${Y(y) + 4}" text-anchor="end" class="uc-axis">${Math.round(y * 100)}%</text>`;
+  const every = hi - lo > 30 ? 5 : hi - lo > 12 ? 2 : 1;
+  for (const wk of weeks) if (wk.week % every === 0) grid += `<text x="${X(wk.week)}" y="${h - b + 18}" text-anchor="middle" class="uc-axis">W${wk.week}</text>`;
+  // Regulation changes.
+  weeks.forEach((wk, i) => {
+    if (i && wk.regulation !== weeks[i - 1].regulation) {
+      const x = (X(wk.week) + X(weeks[i - 1].week)) / 2;
+      grid += `<line x1="${x}" x2="${x}" y1="${t}" y2="${h - b}" class="uc-reg"/><text x="${x + 4}" y="${t + 10}" class="uc-axis">${E(wk.regulation)}</text>`;
+    }
+  });
+  const path = x => x.shares.map((sh, i) => `${i ? 'L' : 'M'}${X(weeks[i].week).toFixed(1)},${Y(sh).toFixed(1)}`).join('');
+  const back = v.species.filter(x => !hl.includes(x.name));
+  const front = hl.map(n => v.species.find(x => x.name === n)).filter(Boolean);
+  const lines = back.map(x => `<path d="${path(x)}" class="uc-line uc-back"/>`).join('')
+    + front.map(x => `<path d="${path(x)}" class="uc-line" style="stroke:${color(x.name)}"/>`).join('');
+  // Wide invisible strokes take the clicks.
+  const hits = [...back, ...front].map(x => `<path d="${path(x)}" class="uc-hit" data-action="c:meta-hl:${E(x.name)}"><title>${E(x.name)}</title></path>`).join('');
+  // Names at the line ends when few are highlighted, nudged apart.
+  let labels = '';
+  if (front.length && front.length <= 4) {
+    const ends = front.map(x => ({x, y: Y(x.shares.at(-1))})).sort((a, c) => a.y - c.y);
+    for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 14);
+    labels = ends.map(e => `<circle cx="${X(weeks.at(-1).week)}" cy="${Y(e.x.shares.at(-1))}" r="4" style="fill:${color(e.x.name)}" class="uc-dot"/><text x="${X(weeks.at(-1).week) + 8}" y="${e.y + 4}" class="uc-label">${E(e.x.name)}</text>`).join('');
+  }
+  usageData = {v, front: front.map(x => ({name: x.name, color: color(x.name), shares: x.shares})), X, Y};
+  return `<div class="uc-wrap"><svg class="uc-plot" viewBox="0 0 ${w} ${h}" role="img" aria-label="Usage by week">
+    <rect x="0" y="0" width="${w}" height="${h}" class="uc-bg"/>${grid}${lines}${labels}
+    <line class="uc-cross" x1="0" x2="0" y1="${t}" y2="${h - b}" visibility="hidden"/><g class="uc-marks"></g>${hits}</svg><div class="uc-tip" hidden></div></div>`;
+}
+
+// The hover layer: a crosshair at the nearest week and its numbers.
+function usageHover(e) {
+  const wrap = e.target.closest?.('.uc-wrap');
+  if (!wrap || !usageData) return;
+  const svg = wrap.querySelector('svg'), tip = wrap.querySelector('.uc-tip'), cross = wrap.querySelector('.uc-cross'), marks = wrap.querySelector('.uc-marks');
+  const box = svg.getBoundingClientRect(), sx = (e.clientX - box.left) * UC.w / box.width;
+  const {v, front, X, Y} = usageData;
+  let i = 0;
+  v.weeks.forEach((wk, k) => { if (Math.abs(X(wk.week) - sx) < Math.abs(X(v.weeks[i].week) - sx)) i = k; });
+  const wk = v.weeks[i], x = X(wk.week);
+  cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.setAttribute('visibility', 'visible');
+  const rows = front.length ? front.map(f => ({name: f.name, color: f.color, share: f.shares[i]}))
+    : v.species.map(s => ({name: s.name, color: null, share: s.shares[i]})).sort((a, c) => c.share - a.share).slice(0, 5);
+  marks.innerHTML = front.map(f => `<circle cx="${x}" cy="${Y(f.shares[i])}" r="4.5" style="fill:${f.color}" class="uc-dot"/>`).join('');
+  tip.innerHTML = `<strong>Week ${wk.week} · ${E(day(wk.date))}</strong><small>${wk.teams.toLocaleString()} teams · ${E(wk.regulation)}${front.length ? '' : ' · most used'}</small>`
+    + [...rows].sort((a, c) => c.share - a.share).map(r => `<div>${r.color ? `<i style="background:${r.color}"></i>` : ''}${E(r.name)}<b>${pct(r.share)}</b></div>`).join('');
+  tip.hidden = false;
+  const px = x * box.width / UC.w;
+  tip.style.left = (px > box.width * 0.6 ? px - tip.offsetWidth - 12 : px + 12) + 'px';
+  tip.style.top = '8px';
+}
+
+function usageLeave(e) {
+  const wrap = e.target.closest?.('.uc-wrap');
+  if (!wrap || wrap.contains(e.relatedTarget)) return;
+  wrap.querySelector('.uc-tip').hidden = true;
+  wrap.querySelector('.uc-cross').setAttribute('visibility', 'hidden');
+  wrap.querySelector('.uc-marks').innerHTML = '';
+}
+
+const USAGE_STYLE = `<style>.uc-wrap{position:relative;margin:10px 0}.uc-plot{width:100%;height:auto;display:block}.uc-bg{fill:transparent}
+.uc-grid{stroke:#24323d;stroke-width:1}.uc-reg{stroke:#4a5d6b;stroke-width:1;stroke-dasharray:4 4}.uc-axis{fill:var(--muted);font-size:11px}
+.uc-line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.uc-back{stroke:#3b4d5a;stroke-width:1.25}.uc-hit{fill:none;stroke:transparent;stroke-width:10;cursor:pointer}
+.uc-hit:hover{stroke:#ffffff14}.uc-cross{stroke:#92a5b5;stroke-width:1}.uc-dot{stroke:var(--panel);stroke-width:2}.uc-label{fill:var(--text);font-size:12px;font-weight:600}
+.uc-tip{position:absolute;pointer-events:none;background:#101a22;border:1px solid #415464;border-radius:7px;padding:8px 10px;font-size:12px;min-width:170px;box-shadow:0 6px 20px #0008}
+.uc-tip strong,.uc-tip small{display:block}.uc-tip small{color:var(--muted);margin-bottom:4px}.uc-tip div{display:flex;align-items:center;gap:6px}.uc-tip b{margin-left:auto;padding-left:12px;font-variant-numeric:tabular-nums}
+.uc-tip i,.uc-chip i{width:9px;height:9px;border-radius:50%;display:inline-block}.uc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.uc-chip{padding:4px 9px;font-size:12px;display:inline-flex;align-items:center;gap:6px;background:#142029}.uc-chip span{color:var(--muted);font-variant-numeric:tabular-nums}.uc-chip.on{border-color:#92a5b5;background:#233541}</style>`;
 
 function history(c) {
   const seasons = c.seasons.length ? table(['Season', 'World champion', 'Your CP', 'Rank', 'Events', 'Wins', 'Worlds', ''], [...c.seasons].reverse().map(s => tr([s.year, who(s.champion),
@@ -558,7 +700,11 @@ export async function circuitClick(action) {
     case 'round': case 'event': await ctx.act(kind, {manual: ui.manual}); return true;
     case 'drop': if (confirm('Drop from the event? You keep your finish so far.')) await ctx.act('drop'); return true;
     case 'cal': ui.calendar[rest[0]] = rest[1]; ctx.render(true); return true;
-    case 'meta': ui.meta = {region: rest[0]}; ctx.render(true); return true;
+    case 'meta': ui.meta.region = rest[0]; ctx.render(true); return true;
+    case 'meta-year': ui.meta.year = Number(rest[0]) || null; ctx.render(true); return true;
+    case 'meta-table': ui.meta.table = !ui.meta.table; ctx.render(true); return true;
+    case 'meta-clear': ui.meta.hl = []; ui.meta.colors = {}; ui.meta.note = ''; ctx.render(true); return true;
+    case 'meta-hl': toggleHighlight(rest.join(':')); ctx.render(true); return true;
     case 'board': ui.rankings = {region: rest[0], offset: Number(rest[1]) || 0}; ctx.render(true); return true;
     case 'standings': ui.standingsOffset = Number(rest[0]) || 0; ctx.render(true); return true;
     case 'games-all': ui.detail.games = rest[0] === '1'; ctx.render(true); return true;

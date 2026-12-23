@@ -8,7 +8,7 @@ import {eventFormat} from '../src/circuit/formats.mjs';
 import {createTournament, runTournament, nextMatches, reportMatch, quickResolver} from '../src/circuit/tournament.mjs';
 import {payoutBands, cutLine, nextStageView} from '../src/circuit/career.mjs';
 import {eventRecord, finalRecords, recordRows, writeEventRecord, readEventRecord, playerEvents, liveEventRecord} from '../src/circuit/archive.mjs';
-import {usageStats, usageStages} from '../src/circuit/usage.mjs';
+import {usageStats, usageStages, speciesCounts, weeklyUsage} from '../src/circuit/usage.mjs';
 import {championsDex} from '../src/teams/champions-engine.mjs';
 
 const players = n => Array.from({length: n}, (_, i) => ({id: 'x' + i}));
@@ -102,6 +102,10 @@ test('event records keep every entrant\'s place, record, drop round and team', (
     const megaPool = [pool[0], pool[1], {sets: [{species: 'Charizard', item: 'Charizardite Y', ability: 'Blaze', moves: ['Heat Wave']}, {species: 'Pelipper', item: 'Focus Sash', moves: []}]}];
     const megas = usageStats(back, megaPool, championsDex, {megas: true});
     assert.deepEqual(megas.species.map(s => [s.name, s.count]), [['Charizard-Mega-Y', 100]]);
+    // Weekly usage counts teams per species, edits included; cosmetic formes count as their base species.
+    const counts = speciesCounts(back, [...pool.slice(0, 2), {sets: [{species: 'Maushold-Four'}, {species: 'Pelipper'}]}], championsDex, {teamSets: () => [{species: 'Pikachu'}]});
+    assert.equal(counts.teams, 300);
+    assert.deepEqual(Object.fromEntries(counts.counts), {Incineroar: 199, Rillaboom: 99, Pelipper: 101, Maushold: 100, Pikachu: 1});
     assert.equal(megas.teams, 299);
     // The event in progress: no Day 2 or cut before they start.
     const fresh = createTournament({id: ev.id, seed: 3, players: ev.players.map(id => ({id})), format: ev.format});
@@ -115,4 +119,13 @@ test('event records keep every entrant\'s place, record, drop round and team', (
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }
+});
+
+test('weekly usage pools each week\'s events and keeps the most used species', () => {
+  const ev = (week, teams, counts, regulation = 'M-A') => ({week, teams, regulation, counts: new Map(Object.entries(counts))});
+  const u = weeklyUsage([ev(3, 100, {A: 50, B: 10}), ev(1, 100, {A: 20, C: 40}), ev(3, 300, {A: 50, B: 90}), ev(5, 0, {}), ev(6, 200, {C: 100}, 'M-B')], {limit: 2});
+  assert.deepEqual(u.weeks, [{week: 1, teams: 100, events: 1, regulation: 'M-A'}, {week: 3, teams: 400, events: 2, regulation: 'M-A'}, {week: 6, teams: 200, events: 1, regulation: 'M-B'}]);
+  assert.deepEqual(u.species.map(x => [x.name, x.shares]), [['C', [0.4, 0, 0.5]], ['A', [0.2, 0.25, 0]]]);
+  assert.equal(u.species[0].peak, 0.5);
+  assert.equal(u.species[1].last, 0);
 });
