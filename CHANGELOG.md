@@ -1,5 +1,23 @@
 # Changelog
 
+### Team builder.4 (the circuit hook: fully simulated players edit their teams)
+- Last of the four steps towards AI players who build their own teams. As Long decided on 22 December, a player who plays a fully simulated match now brings their pool team edited for the field they expect: up to two swaps from the duel library by the team builder, with its role penalty of 50 Elo for each support role lost. Quick-resolved matches still use the pool pick, and quick resolve does not see edits. `circuitEngine({editTeams})` turns edits on (the default); `npm run circuit:season -- --edits 0` plays without them.
+- Team Building sets how well a player reads the meta. The builder scores edits against 8 teams the player expects to meet (`scoutField` in `src/circuit/team-edits.mjs`). Each one is a team someone at the event really brings with a chance that rises from 0 at rating 1 to 1 at rating 20; otherwise it is a random pool team. The field team reader from Team builder.3 (`readField`) is gone: events hardly ever have two players with the same team (813 different teams among 1,010 entrants at one Regional), so there were no team weights to misread.
+- Each player has their own taste in builds: a fixed bonus per library build, drawn from their id with a spread of 40 Elo, which picks among the swaps that really gain. Without it, every edit reached for the same few attackers. Over a season's 312 edited teams (a hybrid season with instant fake battles, seed 2027), with the taste spread set to:
+
+  | Taste spread | Archaludon in edited teams | Dragonite | Basculegion | Different builds swapped in | Different species | Predicted gain a team |
+  |---|---|---|---|---|---|---|
+  | Before edits | 4% | 6% | 71% | | | |
+  | 0 | 69% | 60% | 20% | 81 | 20 | +95 Elo |
+  | 20 | 47% | 53% | 34% | 198 | 33 | +70 Elo |
+  | 40 (chosen) | 33% | 43% | 43% | 237 | 36 | +53 Elo |
+  | 80 | 28% | 36% | 46% | 257 | 42 | +43 Elo |
+
+  Garchomp (90% to 99%), Kingambit (79% to 84%) and Sneasler (about 80%) were already on most top-cut teams before any edit. In the engine test edited teams won about 0.4 of their predicted gain.
+- Speed: the builder's swap search now updates the duel grid's sums for the one slot that changes instead of scoring every candidate team in full. It picks the same swaps as the full search (checked on 60 teams and in the tests) and takes 36 ms an edit instead of 434 ms. A hybrid season with real battles (seed 7, 4 workers, Intel Xeon 2.10 GHz) took 531 s with edits (312 teams edited in 16.5 s, 665 games) and 506 s without them (694 games), so edits added about 5%. A 1,024-player Regional the human enters edits about 350 teams, which takes about 11 s.
+- Event records keep each edited player's swaps (`edits`, by player id). Usage pages, open team sheets, replays' team texts and player profiles show the edited team, and profiles mark it "(edited)". Records made before this have no edits and read as before.
+- Tests: scouting, taste, the edits themselves (legal, gaining, the same for the same player and event), only fully simulated players being edited, and the incremental search matching the full one. Full suite 652/652.
+
 ### Team builder.3 (the Team Building attribute)
 - Step 3 of 4 towards AI players who build their own teams. Circuit players now have a Team Building rating (1 to 20), as Long decided on 22 December: it decides how good the teams they bring are and never changes how they battle (it is not in the battler profile). Player profiles show it beside the battling attributes; the human has none, since they build their own team.
 - It is drawn like a battling attribute: log-normal on the same median and spread, from the player's talent with its own loading of 0.9 (`players.teamBuilding.loading`) and its own draw, which drifts between seasons like the others. The draw comes from a random stream of its own, so every other draw is unchanged: the same seed gives the same players as before, and careers saved before this get the same ratings when they load. Its correlation with a player's battling strength is 0.82.
