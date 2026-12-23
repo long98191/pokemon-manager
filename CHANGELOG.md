@@ -1,5 +1,11 @@
 # Changelog
 
+### Circuit UI.13 (meta board by Pokémon)
+- The Meta page's board has one row per Pokémon instead of one per build: Share is the share of teams that bring it (the sum of its builds'), Change compares that with four weeks before, Form is the results of all its builds together, and Top moves, Top item and Top ability are its most used ones across its builds (moves still same-type attacks first, Protect last).
+- Click a Pokémon to open it, as on an event's Usage tab: its moves, items and abilities with their share of its use, and its top five builds.
+- The boards themselves still count builds, which AI players copy and plan against; only the page groups them (`speciesTop` and `speciesForm` in `src/circuit/meta-board.mjs`). Each week's history now also keeps the top 40 Pokémon's shares; for weeks saved before this, Change adds up the 12 top builds kept then.
+- Tests: `test/circuit-ui.test.mjs` checks one row per Pokémon, its top moves and its builds.
+
 ### Tests.1 (faster tests, a suite per kind of change)
 - Long asked (23 Dec) whether every update needs the full test suite. Pull requests that touch only the circuit, the pages, the server script or documents now run the circuit and page tests; battle, AI, shared code, data, packages and anything unclear run everything, as do pushes to `develop` and `main` (`scripts/test-suite.mjs`, `npm run test:circuit`, `npm run test:changed`). The circuit suite finds its tests by their imports; the old hand-kept list had missed five files.
 - The full suite had grown from 2 to over 8 minutes on GitHub. Almost all of it was the circuit career tests: they gave every regulation M-A's team pool, so Pokémon missing from the newer regulations' duel libraries had their duels worked out from scratch. They now use each regulation's own pool, as the game does, and run as three files side by side. No check was removed.

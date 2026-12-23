@@ -36,7 +36,7 @@ import {createSeason, openEvent, closeEvent, register, humanEnters, seasonSummar
 import {nextMatches, reportMatch} from './tournament.mjs';
 import {circuitEngine} from './simulate.mjs';
 import {editedSets} from './team-edits.mjs';
-import {boardTop, buildParts, buildForm, GLOBAL, attachRead} from './meta-board.mjs';
+import {boardTop, buildParts, speciesTop, speciesForm, GLOBAL, attachRead} from './meta-board.mjs';
 import {teamText} from '../teams/team-pool.mjs';
 import {loadCircuitTeams} from './teams.mjs';
 import {replayArchive, eventReplays} from './replays.mjs';
@@ -753,16 +753,39 @@ export class CircuitController {
     if (!board) throw Error('Unknown meta board: ' + region);
     const dex = championsEngine(meta.formatId).dex;
     // Compared with four weeks before, within the board's current regulation.
+    // Weeks saved before the board kept Pokémon shares count their top
+    // builds only.
     const since = board.history.slice(board.from || 0);
     const before = since.filter(h => h.week <= board.week - 4).at(-1) || since[0];
-    const was = new Map(before.top);
-    const rows = boardTop(board, 30).map((x, i) => {
-      const b = buildParts(x.key), sp = dex.species.get(b.species);
-      const moves = orderMoves(b.moves.map(m => { const x = dex.moves.get(m); return x?.exists ? x : {name: m, type: null, category: 'Status'}; }), sp?.types || []);
-      return {rank: i + 1, species: sp?.name || b.species, types: sp?.types || [], item: dex.items.get(b.item)?.name || b.item,
-        ability: dex.abilities.get(b.ability)?.name || b.ability, moves: moves.map(m => m.name),
-        moveTypes: moves.map(m => m.type || null),
-        share: x.share, before: was.has(x.key) ? was.get(x.key) : null, form: board.n ? Math.exp(buildForm(board, x.key)) - 1 : null};
+    const was = new Map(before.species || []);
+    if (!before.species) for (const [key, share] of before.top) { const sp = buildParts(key).species; was.set(sp, (was.get(sp) || 0) + share); }
+    const name = (table, id) => table.get(id)?.name || id;
+    // One row per Pokémon: its builds' moves, items and abilities by weight
+    // (shares of the Pokémon's use), its four most used moves, its builds.
+    const rows = speciesTop(board, 30).map((e, i) => {
+      const sp = dex.species.get(e.species), types = sp?.types || [];
+      const tally = () => new Map();
+      const add = (m, k, w) => m.set(k, (m.get(k) || 0) + w);
+      const moves = tally(), items = tally(), abilities = tally();
+      const builds = e.keys.map(key => ({b: buildParts(key), w: board.w[key]}));
+      for (const {b, w} of builds) {
+        for (const m of b.moves) add(moves, m, w);
+        add(items, b.item, w);
+        add(abilities, b.ability, w);
+      }
+      const ranked = (m, table) => [...m].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([id, w]) => ({name: name(table, id), share: w / e.weight}));
+      const moveInfo = n => { const x = dex.moves.get(n); return x?.exists ? x : {name: n, type: null, category: 'Status'}; };
+      const moveList = ranked(moves, dex.moves).map(m => ({...m, type: moveInfo(m.name).type || null}));
+      const top4 = orderMoves(moveList.slice(0, 4).map(m => moveInfo(m.name)), types);
+      const itemList = ranked(items, dex.items), abilityList = ranked(abilities, dex.abilities);
+      return {rank: i + 1, species: sp?.name || e.species, types, item: itemList[0]?.name || '', ability: abilityList[0]?.name || '',
+        moves: top4.map(m => m.name), moveTypes: top4.map(m => m.type || null),
+        share: e.share, before: was.has(e.species) ? was.get(e.species) : null, form: board.n ? Math.exp(speciesForm(board, e)) - 1 : null,
+        detail: {moves: moveList, items: itemList, abilities: abilityList,
+          builds: builds.slice(0, 5).map(({b, w}) => {
+            const ms = orderMoves(b.moves.map(moveInfo), types);
+            return {item: name(dex.items, b.item), ability: name(dex.abilities, b.ability), moves: ms.map(m => m.name), moveTypes: ms.map(m => m.type || null), share: w / e.weight};
+          }), buildCount: builds.length}};
     });
     const regions = [...Object.keys(this.config.regions).map(code => ({code, name: this.config.regions[code].name})), {code: GLOBAL, name: 'Global'}];
     return {region, regions, week: board.week, date: weekDate(s.season.year, board.week), beforeWeek: before.week,
