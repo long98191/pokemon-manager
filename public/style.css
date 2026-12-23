@@ -145,7 +145,7 @@ tr.highlight td{border-bottom:2px solid var(--warn)}.team-line{font-size:12px;co
 .recap-fill i:last-child{border-radius:0 4px 4px 0}
 .recap-bar.dealt .recap-fill i{background:var(--dealt)}.recap-bar.received .recap-fill i{background:var(--received)}
 .recap-row:hover .recap-fill i,.recap-row.on .recap-fill i{background:var(--c)}
-.recap-detail{display:none;grid-column:1/-1;margin-top:6px;font-size:12px;gap:4px;flex-direction:column}
-.recap-row:hover .recap-detail,.recap-row.on .recap-detail{display:flex}
-.recap-detail .tiny{margin-right:6px}
-.recap-key{display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap}.recap-key i{width:9px;height:9px;border-radius:2px;display:inline-block}.recap-key b{font-weight:600}
+.recap-detail{display:none;grid-column:1/-1;margin-top:6px;font-size:12px;grid-template-columns:max-content minmax(0,1fr) max-content;column-gap:12px;row-gap:3px;align-items:center}
+.recap-row:hover .recap-detail,.recap-row.on .recap-detail{display:grid}
+.recap-detail>b{font-weight:600;text-align:right}.recap-stats{grid-column:2/-1}
+.recap-key{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.recap-key i{width:9px;height:9px;border-radius:2px;display:inline-block;flex:none}

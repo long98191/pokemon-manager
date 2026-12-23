@@ -584,7 +584,8 @@ function recapCard(r, names, key) {
     return `<div class="recap-bar ${cls}"><span class="recap-track"><span class="recap-fill" style="width:${w.toFixed(1)}%">${segs}</span></span><b>${fmt(total)}</b></div>`;
   };
   const sorted = o => Object.entries(o).sort((a, b) => b[1] - a[1]);
-  const list = (title, parts) => parts.length ? `<div><span class="tiny">${E(title)}</span>${parts.map(([id, v]) => `<span class="recap-key"><i style="background:${swatch(id)}"></i>${E(label(id))} <b>${fmt(v)}</b></span>`).join('')}</div>` : '';
+  // One row per Pokémon in a shared grid, so every list's names line up in one column.
+  const list = (title, parts) => parts.map(([id, v], i) => `<span class="tiny">${i ? '' : E(title)}</span><span class="recap-key"><i style="background:${swatch(id)}"></i>${E(label(id))}</span><b>${fmt(v)}</b>`).join('');
   const stats = o => sorted(o).map(([k, v]) => `${STAT_SHORT[k] || k} ${tab === 'drops' ? '−' : '+'}${v}`).join(', ');
   let max = 0;
   for (const m of rc.mons) max = Math.max(max, tab === 'damage' ? Math.max(m.dealt, m.received) : tab === 'boosts' ? m.boosts : m.drops);
@@ -601,7 +602,7 @@ function recapCard(r, names, key) {
         const to = tab === 'boosts' ? m.boostsTo : m.dropsTo, total = tab === 'boosts' ? m.boosts : m.drops;
         bars = barOf(total, sorted(to), max, tab);
         detail = total ? list(tab === 'boosts' ? 'Given to' : 'Taken from', sorted(to).map(([id, v]) => [id === m.id ? 'self' : id, v]))
-          + `<div class="muted">${stats(tab === 'boosts' ? m.boostStats : m.dropStats)}</div>` : '';
+          + `<span class="tiny">Stats</span><span class="muted recap-stats">${stats(tab === 'boosts' ? m.boostStats : m.dropStats)}</span>` : '';
       }
       return `<button class="recap-row${on ? ' on' : ''}" data-double="rp:recap-sel:${E(m.id)}" aria-pressed="${on}"><span class="recap-name">${E(m.species)}</span><span class="recap-bars">${bars}</span>
         ${detail ? `<span class="recap-detail">${detail}</span>` : ''}</button>`;
