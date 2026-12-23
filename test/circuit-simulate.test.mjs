@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, readdirSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {DEFAULT_CIRCUIT as C} from '../src/circuit/config.mjs';
+import {DEFAULT_CIRCUIT as C, eventFormatId} from '../src/circuit/config.mjs';
 import {generateWorld} from '../src/circuit/world.mjs';
 import {createSeason, openEvent, closeEvent, runSeason, teamEdges, eventTeamQuality, pickTeamQuality, teamTieBreak} from '../src/circuit/season.mjs';
 import {createTournament, runTournament} from '../src/circuit/tournament.mjs';
@@ -14,6 +14,7 @@ import {teamPicker, loadTeamRatings, loadCircuitTeams, teamRating} from '../src/
 import {playTournament, simulationRule, simulateMatch, circuitEngine, playSeason} from '../src/circuit/simulate.mjs';
 import {replayArchive, readReplays} from '../src/circuit/replays.mjs';
 import {hash} from '../src/util.mjs';
+import {REGULATIONS, regulationFormat} from '../src/teams/formats.mjs';
 
 const world = generateWorld(C, {seed: 3});
 const ratings = loadTeamRatings();
@@ -61,10 +62,11 @@ test('pool ratings cover the pool; pickTeamQuality is quick resolve\'s team qual
   for (const id of ev.players.slice(0, 50)) assert.ok(Math.abs(pickTeamQuality(noEdges, ev, id, none, 40) * sd / 40 - eventTeamQuality(noEdges, ev, id, none)) < 1e-9);
 });
 
-test('stronger players bring better teams: true quality has quick resolve\'s spread and skill link', () => {
-  const s = createSeason(world, C, {seed: 5});
-  const ev = openEvent(s, world, C);
-  const edges = teamEdges(world, C), pick = teamPicker(titles, {ratings});
+for (const regulation of REGULATIONS) test(`stronger players bring better teams in ${regulation}: true quality has quick resolve\'s spread and skill link`, () => {
+  const formatId = regulationFormat(regulation), ratings = loadTeamRatings(formatId), teams = loadCircuitTeams(formatId);
+  assert.equal(ratings.format ?? regulationFormat('M-A'), formatId);
+  assert.equal(ratings.pool.teams, teams.length, 'rate the pool again after rebuilding it');
+  const edges = teamEdges(world, C), pick = teamPicker(teams, {ratings});
   const mean = xs => xs.reduce((a, b) => a + b) / xs.length;
   const cov = (xs, ys) => { const mx = mean(xs), my = mean(ys); return mean(xs.map((x, i) => (x - mx) * (ys[i] - my))); };
   const skill = [], rated = [], used = new Set();
@@ -83,9 +85,10 @@ test('stronger players bring better teams: true quality has quick resolve\'s spr
   assert.ok(Math.abs(link - r) < 0.05, `true-quality skill link ${link.toFixed(3)} against ${r}`);
   assert.ok(used.size > 1000, `${used.size} different teams`);
   // The engine picks the same way, and a player keeps one team for the event.
-  const engine = circuitEngine({world, config: C, teams: titles, ratings, battle: fakeBattle()});
+  const engine = circuitEngine({world, config: C, teams: loadCircuitTeams, battle: fakeBattle()});
+  const ev = {id: 'e', seed: 11, regulation, players: world.players.slice(0, 9).map(p => p.id)};
   const id = ev.players[0];
-  assert.equal(engine.teamOf(ev, id), pick(pickTeamQuality(edges, ev, id, C, pick.ratingSd), teamTieBreak(ev, id)));
+  assert.equal(engine.teamOf(ev, id).title, pick(pickTeamQuality(edges, ev, id, C, pick.ratingSd), teamTieBreak(ev, id)).title);
   assert.equal(engine.teamOf(ev, id), engine.teamOf(ev, id));
 });
 
@@ -197,17 +200,18 @@ test('a hybrid season simulates the top cuts and keeps their replays', async () 
   }
 });
 
-test('a real circuit match: pool teams, battler profiles, best-of-1', async () => {
+for (const week of [0, 40]) test(`a real circuit match in ${week ? 'M-D' : 'M-A'}: pool teams, battler profiles, best-of-1`, async () => {
   const {showdownBattle} = await import('../src/showdown.mjs');
-  const engine = circuitEngine({world, config: C, teams: loadCircuitTeams(), battle: showdownBattle, fidelity: 'full'});
+  const engine = circuitEngine({world, config: C, teams: loadCircuitTeams, battle: showdownBattle, fidelity: 'full'});
   const s = createSeason(world, C, {seed: 2});
+  s.next = s.calendar.findIndex(e => e.week >= week);
   const ev = openEvent(s, world, C);
   const [a, b] = ev.players;
   assert.ok(engine.teamOf(ev, a).text.includes('Ability:'));
   const byId = new Map(world.players.map(p => [p.id, p]));
   const side = id => ({id, name: id, team: engine.teamOf(ev, id).text, battlerProfile: {battling: byId.get(id).battling, personality: byId.get(id).personality}});
   const games = [];
-  const result = await simulateMatch({id: 'real', a, b, bestOf: 1, seed: 9}, {battle: showdownBattle, side, sheetMode: ev.format.sheets, onGame: g => games.push(g)});
+  const result = await simulateMatch({id: 'real', a, b, bestOf: 1, seed: 9}, {battle: showdownBattle, side, formatId: eventFormatId(ev), sheetMode: ev.format.sheets, onGame: g => games.push(g)});
   assert.equal(games.length, 1);
   assert.ok([a, b, null].includes(result.winner) && result.full);
   assert.ok(games[0].log.some(l => l.startsWith('|turn|')) && games[0].turns > 0);
