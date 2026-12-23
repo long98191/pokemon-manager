@@ -406,8 +406,9 @@ const eventTeamSd = config => STRENGTH_MODEL.teamSd * Math.sqrt(1 - teamBuilding
 // Quick resolve for one event: strength is playerStrengths(world, config).
 // The rest of each player's team quality is drawn once for the event, from its
 // seed.
-export function eventResolver(strength, ev, config) {
-  return strengthResolver(id => strength.get(id), {event: ev.seed, teamSd: eventTeamSd(config)});
+// fit: each player's meta fit in the event (Elo, circuitEngine's metaFit), if any.
+export function eventResolver(strength, ev, config, fit = null) {
+  return strengthResolver(fit ? id => strength.get(id) + (fit.get(id) || 0) : id => strength.get(id), {event: ev.seed, teamSd: eventTeamSd(config)});
 }
 
 // The whole quality (Elo) of the team a player brings to an event, as quick
