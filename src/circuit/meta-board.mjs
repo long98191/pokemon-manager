@@ -18,8 +18,11 @@
 // in the calendar has closed or been cancelled, and contributions are applied
 // in calendar order: the boards come out the same however events overlap.
 //
-// Nothing reads the boards yet except the Meta page: copying, forecasting and
-// the quick-resolve meta fit are the plan's later steps.
+// Each board also counts entries (`n`, decaying the same way), so a build's
+// form is its weight per entry against the board's: copying (Evolving
+// meta.2) leans picks towards builds in form, and as weaker players copy a
+// build its form falls back, which keeps any build from taking over.
+// Forecasting and the quick-resolve meta fit are the plan's later steps.
 import {buildKey} from '../teams/duel-library.mjs';
 import {eventFormatId} from './config.mjs';
 
@@ -32,6 +35,14 @@ export const BOARD_SIZE = 200;
 export const SEED_ENTRANTS = 500;
 // Top builds kept per week in a board's history, for the Meta page.
 export const HISTORY_SIZE = 12;
+// The pool's starting entries weigh this much each: about what an entrant
+// earns on average (1.1 at Regionals and Internationals, 1.2 at Locals and
+// Worlds in a 2027 season), so the seed is in
+// average form.
+export const SEED_FORM = 1.15;
+// Form is shrunk towards average by this many entries of average form, so a
+// build seen on a few teams is not read as in great form.
+export const FORM_PRIOR = 30;
 export const GLOBAL = 'global';
 
 const round = x => Math.round(x * 1000) / 1000;
@@ -48,26 +59,28 @@ export function createMeta(poolTeams, regions, formatId, week = 0) {
   for (const t of poolTeams) for (const s of t.sets) { const k = buildKey(s, formatId); counts.set(k, (counts.get(k) || 0) + 1); }
   const scale = SEED_ENTRANTS / Math.max(1, poolTeams.length);
   const sorted = [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-  const seed = Object.fromEntries(sorted.slice(0, BOARD_SIZE).map(([k, n]) => [k, round(n * scale)]));
-  const rest = round(sorted.slice(BOARD_SIZE).reduce((a, [, n]) => a + n * scale, 0));
+  const kept = sorted.slice(0, BOARD_SIZE), tail = sorted.slice(BOARD_SIZE).reduce((a, [, n]) => a + n * scale, 0);
+  const n = Object.fromEntries(kept.map(([k, c]) => [k, round(c * scale)]));
+  const w = Object.fromEntries(kept.map(([k, c]) => [k, round(c * scale * SEED_FORM)]));
   const boards = {};
-  for (const code of [...regions, GLOBAL]) boards[code] = {week, from: 0, w: {...seed}, rest, history: []};
+  for (const code of [...regions, GLOBAL]) boards[code] = {week, from: 0, w: {...w}, n: {...n}, rest: round(tail * SEED_FORM), restN: round(tail), history: []};
   for (const b of Object.values(boards)) snapshot(b);
-  return {version: META_VERSION, formatId: formatId ?? null, through: -1, pending: {}, boards};
+  return {version: META_VERSION, formatId: formatId ?? null, through: -1, pending: {}, boards, reads: []};
 }
 
-// An event's contribution: build key -> weight, from its finished tournament
-// t and each entrant's sets (setsOf(id) -> sets, or null when unknown).
+// An event's contribution: {w: build key -> weight, n: build key -> entries},
+// from its finished tournament t and each entrant's sets (setsOf(id) -> sets,
+// or null when unknown).
 export function eventContribution(t, ev, setsOf, formatId) {
   const day2 = new Set(Object.values(t.swiss?.rows || {}).filter(r => r.day2).map(r => r.id));
   const cut = new Set((t.bracket?.seeds || []).filter(Boolean));
   const won = t.bracket?.champion ?? null;
-  const out = {};
+  const out = {w: {}, n: {}};
   for (const id of ev.players) {
     const sets = setsOf(id);
     if (!sets?.length) continue;
     const w = RESULT_WEIGHTS.entered + (day2.has(id) ? RESULT_WEIGHTS.day2 : 0) + (cut.has(id) ? RESULT_WEIGHTS.cut : 0) + (won === id ? RESULT_WEIGHTS.won : 0);
-    for (const s of sets) { const k = buildKey(s, formatId); out[k] = (out[k] || 0) + w; }
+    for (const s of sets) { const k = buildKey(s, formatId); out.w[k] = (out.w[k] || 0) + w; out.n[k] = (out.n[k] || 0) + 1; }
   }
   return out;
 }
@@ -79,7 +92,8 @@ export function eventContribution(t, ev, setsOf, formatId) {
 // regulation starts every board again from its pool, keeping the history
 // (`from` is where the board's current regulation starts in it).
 export function closeMeta(meta, calendar, index, contribution, done, restart = null) {
-  if (contribution && Object.keys(contribution).length) meta.pending[index] = contribution;
+  if (contribution && Object.keys(contribution.w ?? contribution).length) meta.pending[index] = contribution;
+  keepRead(meta, calendar);
   while (meta.through + 1 < calendar.length && done(meta.through + 1)) {
     const i = ++meta.through, c = meta.pending[i];
     const formatId = eventFormatId(calendar[i]);
@@ -93,24 +107,113 @@ export function closeMeta(meta, calendar, index, contribution, done, restart = n
       meta.boards = fresh.boards;
       meta.formatId = formatId;
     }
-    if (!c) continue;
-    delete meta.pending[i];
-    const ev = calendar[i], board = meta.boards[boardOf(ev)];
-    if (board) addToBoard(board, ev.week, c);
+    if (c) {
+      delete meta.pending[i];
+      const ev = calendar[i], board = meta.boards[boardOf(ev)];
+      if (board) addToBoard(board, ev.week, c);
+    }
+    keepRead(meta, calendar);
   }
 }
 
+// ---- Reading the boards (copying, Evolving meta.2) ----
+//
+// Players choose their team a week before an event, from the results known
+// by then: an event in week w reads the boards as they stood after every
+// event before week w - 1 (READ_LAG weeks) and none after. Events close in
+// any order, so the boards are kept at each week boundary they pass
+// (`reads`) and openEvent hands each event its read; openEvent opens an
+// event only once every event it reads has closed.
+export const READ_LAG = 1;
+// Builds whose form is within this of average are left out of a read, to
+// keep reads small in the save (a grinder's pick moves by at most 27% for a
+// build left out).
+const READ_MIN = 0.03;
+
+// A build's form on a board: the log of its weight per entry over the
+// board's, shrunk towards 0 by FORM_PRIOR entries. 0 for builds not on it.
+export function buildForm(board, key) {
+  const n = board.n?.[key];
+  if (!n) return 0;
+  const W = Object.values(board.w).reduce((a, b) => a + b, 0) + (board.rest || 0);
+  const N = Object.values(board.n).reduce((a, b) => a + b, 0) + (board.restN || 0);
+  const avg = W / N;
+  return Math.log((board.w[key] + FORM_PRIOR * avg) / (n + FORM_PRIOR) / avg);
+}
+
+// When the boards hold every event up to a week boundary (the next event to
+// apply is in a later week), keeps what they say: each board's builds out of
+// average form, with their form (buildForm).
+function keepRead(meta, calendar) {
+  if (!Object.values(meta.boards).every(b => b.n)) return; // boards saved before Evolving meta.2 are not read
+  meta.reads ??= [];
+  const j = meta.through, next = calendar[j + 1];
+  const after = j >= 0 ? calendar[j].week : -1, until = next ? next.week : null;
+  if (until !== null && until <= after) return;
+  if (meta.reads.some(r => r.through === j)) return;
+  const hot = {};
+  for (const [code, b] of Object.entries(meta.boards)) {
+    const d = {};
+    for (const k of Object.keys(b.w)) { const x = Math.round(buildForm(b, k) * 100) / 100; if (Math.abs(x) >= READ_MIN) d[k] = x; }
+    hot[code] = d;
+  }
+  meta.reads.push({through: j, after, until, formatId: meta.formatId, hot});
+}
+
+// The read for an event in week `week` of regulation formatId, or null when
+// the boards hold another regulation or that week is not settled yet:
+// {through, formatId, hot: {board: {build key: form}}} (through names the
+// read for readOf).
+export const readOf = (meta, through) => (meta?.reads || []).find(r => r.through === through) ?? null;
+
+export function metaRead(meta, calendar, week, formatId) {
+  if (!meta) return null;
+  keepRead(meta, calendar);
+  const at = week - READ_LAG;
+  const r = (meta.reads || []).find(x => x.after < at && (x.until === null || at <= x.until));
+  return r && r.formatId === formatId ? r : null;
+}
+
+// Drops the reads no event can still need: week is the earliest week of an
+// open event or one still to open (null once the season is over).
+export function pruneReads(meta, week) {
+  if (!meta?.reads) return;
+  meta.reads = week === null ? [] : meta.reads.filter(r => r.until === null || r.until >= week - READ_LAG);
+}
+
+// Hands an open event its read (ev.meta, kept out of saves: the save keeps
+// ev.read, which names it among meta.reads).
+export function attachRead(meta, ev) {
+  const r = ev.read != null ? readOf(meta, ev.read) : null;
+  if (r) Object.defineProperty(ev, 'meta', {value: r, enumerable: false, configurable: true, writable: true});
+  return ev;
+}
+
+// Whether an event in week `week` may open: every event it reads has closed.
+// open: the open events.
+export const readSettled = (open, week) => open.every(o => o.week >= week - READ_LAG);
+
 function addToBoard(board, week, contribution) {
+  // Contributions saved before Evolving meta.2 are weights alone.
+  const cw = contribution.w ?? contribution, cn = contribution.w ? contribution.n : null;
+  if (board.n && !cn) { delete board.n; delete board.restN; }
   if (week > board.week) {
     const f = 0.5 ** ((week - board.week) / HALF_LIFE);
     for (const k of Object.keys(board.w)) board.w[k] *= f;
     board.rest *= f;
+    if (board.n) { for (const k of Object.keys(board.n)) board.n[k] *= f; board.restN *= f; }
     board.week = week;
   }
-  for (const [k, v] of Object.entries(contribution)) board.w[k] = (board.w[k] || 0) + v;
+  for (const [k, v] of Object.entries(cw)) board.w[k] = (board.w[k] || 0) + v;
+  if (board.n) for (const [k, v] of Object.entries(cn)) board.n[k] = (board.n[k] || 0) + v;
   const sorted = Object.entries(board.w).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-  board.w = Object.fromEntries(sorted.slice(0, BOARD_SIZE).map(([k, v]) => [k, round(v)]));
-  board.rest = round(board.rest + sorted.slice(BOARD_SIZE).reduce((a, [, v]) => a + v, 0));
+  const kept = sorted.slice(0, BOARD_SIZE), dropped = sorted.slice(BOARD_SIZE);
+  board.w = Object.fromEntries(kept.map(([k, v]) => [k, round(v)]));
+  board.rest = round(board.rest + dropped.reduce((a, [, v]) => a + v, 0));
+  if (board.n) {
+    board.restN = round(board.restN + dropped.reduce((a, [k]) => a + (board.n[k] || 0), 0));
+    board.n = Object.fromEntries(kept.map(([k]) => [k, round(board.n[k] || 0)]));
+  }
   snapshot(board);
 }
 

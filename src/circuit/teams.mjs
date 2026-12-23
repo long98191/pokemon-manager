@@ -74,7 +74,28 @@ export function teamPicker(teams, {ratings = loadTeamRatings(), teamSd = STRENGT
   const end = Math.floor(ranked.length * END_SHARE);
   const share = (list, u) => list[Math.min(list.length - 1, Math.floor(u * list.length))].t;
   const worst = ranked.slice(0, end), best = ranked.slice(ranked.length - end);
-  const pick = (target, u = 0) => {
+  // With lean = {window, weight(team)}, the pick is drawn among the teams
+  // within `window` of the target (the end share past the pool's ends), each
+  // with chance in proportion to weight(team) (copying, Evolving meta.2).
+  const leaning = (target, u, {window, weight}) => {
+    let list;
+    if (end > 1 && target >= best[0].elo) list = best;
+    else if (end > 1 && target <= worst.at(-1).elo) list = worst;
+    else {
+      let lo = 0, hi = ranked.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (ranked[mid].elo < target - window) lo = mid + 1; else hi = mid; }
+      let to = lo;
+      while (to < ranked.length && ranked[to].elo <= target + window) to++;
+      if (to === lo) return null;
+      list = ranked.slice(lo, to);
+    }
+    const w = list.map(x => weight(x.t)), total = w.reduce((a, b) => a + b, 0);
+    let acc = u * total;
+    for (let i = 0; i < list.length; i++) if ((acc -= w[i]) < 0) return list[i].t;
+    return list.at(-1).t;
+  };
+  const pick = (target, u = 0, lean = null) => {
+    if (lean) { const t = leaning(target, u, lean); if (t) return t; }
     if (end > 1 && target >= best[0].elo) return share(best, u);
     if (end > 1 && target <= worst.at(-1).elo) return share(worst, u);
     let lo = 0, hi = groups.length - 1;

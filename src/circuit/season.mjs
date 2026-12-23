@@ -44,9 +44,9 @@
 // - Regional winners and International top 4 get direct invites, on top of
 //   their region's CP spots unless directInvitesCountAgainstZone is set.
 import {rng, hash} from '../util.mjs';
-import {championshipPoints, countedPoints, regulationAt, eventRegulation} from './config.mjs';
+import {championshipPoints, countedPoints, regulationAt, eventRegulation, eventFormatId} from './config.mjs';
 import {eventFormat} from './formats.mjs';
-import {closeMeta} from './meta-board.mjs';
+import {closeMeta, metaRead, pruneReads, readSettled, attachRead} from './meta-board.mjs';
 import {teamBuildingLevel} from './world.mjs';
 import {ladderQualifiers} from './ladder.mjs';
 import {createTournament, runTournament, tournamentPlacements} from './tournament.mjs';
@@ -136,12 +136,14 @@ export function createSeason(world, config, {seed} = {}) {
 // others are open, and returns null when that event must wait for the open
 // ones to close (Japan Championships, Worlds) or the season has no events
 // left to open.
-export function openEvent(season, world, config, {ahead = false} = {}) {
+export function openEvent(season, world, config, {ahead = false, restart = null} = {}) {
   if (!ahead && season.open.length) return season.open[0];
   const residence = residences(world);
   while (season.next < season.calendar.length) {
     const ev = season.calendar[season.next];
     if (FROM_RESULTS.has(ev.kind) && season.open.length) return null;
+    // With meta boards, an event opens once every event it reads has closed.
+    if (season.meta && ahead && !readSettled(season.open, ev.week)) return null;
     let players = ev.kind === 'worlds' ? openWorlds(season, world, config) : entrants(season, world, config, ev);
     if (FROM_RESULTS.has(ev.kind)) players = players.filter(id => season.entries[id]?.[ev.id] !== false);
     // Registration order is the last Swiss tiebreak, so it is drawn at random
@@ -159,11 +161,17 @@ export function openEvent(season, world, config, {ahead = false} = {}) {
     }
     const open = {id: ev.id, index: ev.index, name: ev.name, kind: ev.kind, region: ev.region, week: ev.week, date: ev.date,
       regulation: eventRegulation(ev), seed: hash(season.seed, 'event', ev.id), players, format: eventFormat(config, ev.kind, players.length)};
+    // The meta boards as players saw them when choosing teams (meta-board.mjs);
+    // cancelled events are applied first (restart: as for closeEvent).
+    if (season.meta) closeMeta(season.meta, season.calendar, ev.index, null, i => !!season.results[i], restart);
+    const read = season.meta ? metaRead(season.meta, season.calendar, ev.week, eventFormatId(ev)) : null;
+    if (read) attachRead(season.meta, Object.assign(open, {read: read.through}));
     season.open.push(open);
     season.next++;
+    if (season.meta) pruneReads(season.meta, Math.min(...season.open.map(o => o.week), season.calendar[season.next]?.week ?? Infinity));
     return open;
   }
-  if (!season.open.length) season.complete = true;
+  if (!season.open.length) { season.complete = true; pruneReads(season.meta, null); }
   return null;
 }
 

@@ -303,10 +303,12 @@ function meta(c) {
   if (v.error) return card('Meta', `<p class="red">${E(v.error)}</p>`);
   const move = r => r.before == null ? '<span class="green">new</span>' : r.share - r.before >= 0.005 ? `<span class="green">+${pct(r.share - r.before)}</span>`
     : r.before - r.share >= 0.005 ? `<span class="red">−${pct(r.before - r.share)}</span>` : '<span class="muted">–</span>';
-  const rows = v.rows.map(r => tr([r.rank, `<strong>${E(r.species)}</strong> ${r.types.map(typeTag).join('')}`, E(r.item), E(r.ability), `<span class="tiny">${r.moves.map(E).join(' / ')}</span>`, pct(r.share), move(r)]));
-  const note = `<p class="tb-hint">Builds weighted by results (entering, Day 2, top cut, titles), older results fading by half every 4 weeks. Share is per team. Regulation ${E(v.regulation)}: the board started again from its pool when the regulation began. Updated ${E(day(v.date))} after ${v.events} events; change since week ${v.beforeWeek}.</p>`;
+  const form = r => r.form == null ? '<span class="muted">–</span>' : r.form >= 0.005 ? `<span class="green">+${pct(r.form)}</span>`
+    : r.form <= -0.005 ? `<span class="red">−${pct(-r.form)}</span>` : '<span class="muted">0%</span>';
+  const rows = v.rows.map(r => tr([r.rank, `<strong>${E(r.species)}</strong> ${r.types.map(typeTag).join('')}`, E(r.item), E(r.ability), `<span class="tiny">${r.moves.map(E).join(' / ')}</span>`, pct(r.share), move(r), form(r)]));
+  const note = `<p class="tb-hint">Builds weighted by results (entering, Day 2, top cut, titles), older results fading by half every 4 weeks. Share is per team. Form is results per team against the board's average: players copy builds in form. Regulation ${E(v.regulation)}: the board started again from its pool when the regulation began. Updated ${E(day(v.date))} after ${v.events} events; change since week ${v.beforeWeek}.</p>`;
   return card(`Meta · ${E(v.regions.find(r => r.code === region)?.name || region)}`, tabs + '<div class="spacer"></div>' + note
-    + table(['#', 'Pokémon', 'Item', 'Ability', 'Moves', 'Share', 'Change'], rows));
+    + table(['#', 'Pokémon', 'Item', 'Ability', 'Moves', 'Share', 'Change', 'Form'], rows));
 }
 
 function history(c) {
