@@ -24,7 +24,7 @@
 import {DEVELOPMENT_FORMAT} from '../teams/formats.mjs';
 import {initLibrary, libraryAction} from '../teams/library.mjs';
 import {DEFAULT_CIRCUIT} from './config.mjs';
-import {HUMAN_ID, advanceWorld, displayName, flag, battlerProfile} from './world.mjs';
+import {HUMAN_ID, advanceWorld, displayName, flag, battlerProfile, BUILDING_ATTRIBUTES} from './world.mjs';
 import {PRIMARY_DOUBLES_POLICY} from '../ai/doubles-policies.mjs';
 import {createSeason, openEvent, closeEvent, register, humanEnters, seasonSummary} from './season.mjs';
 import {nextMatches, reportMatch} from './tournament.mjs';
@@ -473,6 +473,7 @@ export class CircuitController {
     return {id, ...this.person(id), human: !!p.human, retired: retired ? p.retired : null, residence: p.residence,
       regionName: region?.name || p.residence, nationality: p.nationality, joined: p.joined ?? null, tier: p.tier || null,
       battling: p.battling ? BATTLING_ATTRIBUTES.map(k => ({key: k, value: p.battling[k]})) : null,
+      building: p.building ? BUILDING_ATTRIBUTES.map(k => ({key: k, value: p.building[k]})) : null,
       personality: p.personality ? PERSONALITY_ATTRIBUTES.map(k => ({key: k, value: p.personality[k]})) : null,
       seasons,
       favourites: {events: counted,

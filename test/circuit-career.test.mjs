@@ -310,7 +310,7 @@ test('a saved career picks up where it stopped, mid-event and mid-advance', asyn
 
 test('dropping, quick fidelity and the Japan path', async () => {
   const ctrl = controller({fidelity: 'quick'});
-  ctrl.action('new', {name: 'Aki', residence: 'JP', seed: 6});
+  ctrl.action('new', {name: 'Aki', residence: 'JP', seed: 13});
   const view = ctrl.view().career;
   assert.equal(view.leaderboard, null);
   assert.equal(view.qualification.path, 'japan');
@@ -353,4 +353,8 @@ test('team library and save checks for the circuit career', () => {
   assert.throws(() => checkCareer({...s, version: 1}), /incompatible/);
   assert.throws(() => checkCareer({...s, circuit: 99}), /another circuit config/);
   assert.throws(() => new CircuitController({load: () => ({version: 1, mode: 'showdown', trainers: []})}), /incompatible/);
+  // A save made before Team Building gets the same ratings on load.
+  const old = structuredClone(s);
+  for (const p of old.world.players) { delete p.building; delete p.buildAptitude; }
+  assert.deepEqual(checkCareer(old).world, s.world);
 });
