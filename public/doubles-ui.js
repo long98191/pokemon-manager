@@ -21,6 +21,7 @@
 // Skip jumps to the end; the speed choice is kept in the browser.
 import {formatCommentary} from './battle-commentary.js';
 import {startState, playbackSteps, newLines, lastTurnLines} from './turn-playback.js';
+import {gameRecap} from './game-recap.js';
 
 const E = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
@@ -547,8 +548,72 @@ export function renderReplay(r, close, {startAtEnd = false, reportable = !!ui?.r
   return `${controls}<div class="battle-layout section"><div><section class="card scene ${fieldTint(f.timers)}">${fieldBar(f.timers)}${side('p2')}${side('p1')}</section></div>
     <aside class="battle-information"><section class="card"><div class="row between"><h2>${replay.all ? 'Whole game' : E(heading)}</h2>${btn(replay.all ? 'This turn' : 'Whole game', 'rp:all', false, 'small')}</div>
     ${replay.all ? commentary(r.log, {names}, false) : f.turn === 0 && !f.end ? `<p class="muted">${r.sheets ? 'Both players see each other\'s open team sheets below.' : 'The players pick their four.'} Step forward to see the leads.</p>`
-      : (f.end ? endSummary(r) : '') + commentary(events, {names}, false)}</section>${close ? `<div class="section">${close}</div>` : ''}</aside></div>
+      : (f.end ? endSummary(r) : '') + commentary(events, {names}, false)}</section>${f.end ? recapCard(r, names, key) : ''}${close ? `<div class="section">${close}</div>` : ''}</aside></div>
     ${r.sheets ? `<section class="card section"><h2>Open team sheets</h2><div class="grid">${['p1', 'p2'].map(s => sheetList(names[s], r.sheets[r[s]])).join('')}</div></section>` : ''}`;
+}
+
+// ---- Game recap (the last frame of a replay) ----
+
+// Damage dealt and received, boosts given to its own side and drops given to
+// opponents, per Pokémon (game-recap.mjs). Hovering or selecting a row splits
+// its bars by the Pokémon on the other end.
+const recapState = {tab: 'damage', sel: null, key: null};
+// Breakdown colours by Pokémon, kept clear of the Dealt and Received bars' blue and orange.
+const RECAP_SERIES = ['#00a888', '#d28e05', '#e24d8b', '#9887ef'];
+const RECAP_SELF = '#b7c4cc', RECAP_REST = '#6f7f8c';
+const RECAP_TABS = [['damage', 'Damage'], ['boosts', 'Boosts to allies'], ['drops', 'Drops to foes']];
+const STAT_SHORT = {atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe', accuracy: 'Acc', evasion: 'Eva'};
+
+function recapCard(r, names, key) {
+  if (recapState.key !== key) Object.assign(recapState, {key, sel: null});
+  const rc = gameRecap(r.log);
+  const by = new Map(rc.mons.map(m => [m.id, m]));
+  const mine = r.perspective || 'p1';
+  const order = [mine, mine === 'p1' ? 'p2' : 'p1'];
+  // Each side's Pokémon keep one colour in every breakdown, in the order they appeared.
+  const color = new Map();
+  for (const s of order) rc.mons.filter(m => m.side === s).forEach((m, i) => color.set(m.id, RECAP_SERIES[i % RECAP_SERIES.length]));
+  const label = id => id === 'self' ? 'Itself' : id === 'other' ? 'Weather, status, hazards' : by.get(id)?.species || id;
+  const swatch = id => color.get(id) || (id === 'self' ? RECAP_SELF : RECAP_REST);
+  const tab = recapState.tab;
+  const fmt = v => Math.round(v) + (tab === 'damage' ? '%' : '');
+  // parts: [[id, value]] largest first; the bar splits into them when open.
+  const barOf = (total, parts, max, cls) => {
+    const w = max ? 100 * total / max : 0;
+    const segs = parts.filter(([, v]) => v > 0).map(([id, v]) => `<i style="flex:${v};--c:${swatch(id)}" title="${E(label(id))}: ${fmt(v)}"></i>`).join('');
+    return `<div class="recap-bar ${cls}"><span class="recap-track"><span class="recap-fill" style="width:${w.toFixed(1)}%">${segs}</span></span><b>${fmt(total)}</b></div>`;
+  };
+  const sorted = o => Object.entries(o).sort((a, b) => b[1] - a[1]);
+  const list = (title, parts) => parts.length ? `<div><span class="tiny">${E(title)}</span>${parts.map(([id, v]) => `<span class="recap-key"><i style="background:${swatch(id)}"></i>${E(label(id))} <b>${fmt(v)}</b></span>`).join('')}</div>` : '';
+  const stats = o => sorted(o).map(([k, v]) => `${STAT_SHORT[k] || k} ${tab === 'drops' ? '−' : '+'}${v}`).join(', ');
+  let max = 0;
+  for (const m of rc.mons) max = Math.max(max, tab === 'damage' ? Math.max(m.dealt, m.received) : tab === 'boosts' ? m.boosts : m.drops);
+  const rows = order.map(s => {
+    const ms = rc.mons.filter(m => m.side === s);
+    if (!ms.length) return '';
+    return `<div class="recap-side">${E(names[s])}</div>` + ms.map(m => {
+      const on = recapState.sel === m.id;
+      let bars, detail;
+      if (tab === 'damage') {
+        bars = barOf(m.dealt, sorted(m.dealtTo), max, 'dealt') + barOf(m.received, sorted(m.receivedFrom), max, 'received');
+        detail = list('Dealt to', sorted(m.dealtTo)) + list('Received from', sorted(m.receivedFrom));
+      } else {
+        const to = tab === 'boosts' ? m.boostsTo : m.dropsTo, total = tab === 'boosts' ? m.boosts : m.drops;
+        bars = barOf(total, sorted(to), max, tab);
+        detail = total ? list(tab === 'boosts' ? 'Given to' : 'Taken from', sorted(to).map(([id, v]) => [id === m.id ? 'self' : id, v]))
+          + `<div class="muted">${stats(tab === 'boosts' ? m.boostStats : m.dropStats)}</div>` : '';
+      }
+      return `<button class="recap-row${on ? ' on' : ''}" data-double="rp:recap-sel:${E(m.id)}" aria-pressed="${on}"><span class="recap-name">${E(m.species)}</span><span class="recap-bars">${bars}</span>
+        ${detail ? `<span class="recap-detail">${detail}</span>` : ''}</button>`;
+    }).join('');
+  }).join('');
+  const legend = tab === 'damage' ? `<div class="recap-legend"><span><i class="dealt"></i>Dealt</span><span><i class="received"></i>Received</span></div>` : '';
+  const note = {damage: 'HP taken off, in % of the target\'s max HP: 100% is one full HP bar. Hover or select a Pokémon to split its bars by who took or dealt the damage.',
+    boosts: 'Stat stages raised on itself or its partner (moves, abilities, items). Hover or select for who got them.',
+    drops: 'Stat stages lowered on opponents (moves and abilities such as Intimidate). Hover or select for who lost them.'}[tab];
+  return `<section class="card section recap"><div class="row between"><h2>Game recap</h2></div>
+    <div class="row recap-tabs" role="tablist">${RECAP_TABS.map(([k, t]) => btn(t, 'rp:recap-tab:' + k, false, k === tab ? 'small primary' : 'small')).join('')}</div>
+    <p class="tb-hint">${note}</p>${legend}<div class="recap-chart">${rows}</div></section>`;
 }
 
 // A replay Pokémon with what its player's open team sheet shows filled in
@@ -588,6 +653,8 @@ function stopReplay() {
 function replayAction(a, ctx, el) {
   const frames = ctx.replay?.()?.frames || [];
   const last = Math.max(0, frames.length - 1);
+  if (a.startsWith('rp:recap-tab:')) { recapState.tab = a.slice(13); recapState.sel = null; ctx.render(); return true; }
+  if (a.startsWith('rp:recap-sel:')) { const id = a.slice(13); recapState.sel = recapState.sel === id ? null : id; ctx.render(); return true; }
   switch (a) {
     case 'rp:first': replay.frame = 0; break;
     case 'rp:prev': replay.frame = Math.max(0, replay.frame - 1); break;

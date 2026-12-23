@@ -127,3 +127,25 @@ tr.highlight td{border-bottom:2px solid var(--warn)}.team-line{font-size:12px;co
 .inbox-row.unread strong{color:var(--text);font-weight:750}.inbox-row i{font-style:normal;font-weight:800;font-size:13px;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;background:#2a3b47;color:#cfe3f3}.inbox-row i.event{background:#5b37a0;color:#fff}.inbox-row i.regulation{background:#3a2f1c;color:var(--warn)}.inbox-row i.registration{background:#1f4a3a;color:#8ff0c4}.inbox-row.due i{background:var(--warn);color:#33240a}
 .inbox-message h2{font-size:21px;margin:2px 0 12px}.inbox-message .tablewrap{margin-top:12px}
 @media(max-width:900px){.inbox{grid-template-columns:1fr}.inbox-list .inbox-rows{max-height:280px;min-height:0}.tl-bar{justify-content:flex-start}}
+/* Game recap on a replay's last frame (recapCard in doubles-ui.js): one row per Pokémon, horizontal bars that split by the Pokémon on the other end when hovered or selected. */
+.recap{--dealt:#338ced;--received:#e76624;--single:#338ced}
+.recap-tabs{gap:6px;margin:8px 0 4px}
+.recap-legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:2px 0 6px}.recap-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.recap-legend i.dealt{background:var(--dealt)}.recap-legend i.received{background:var(--received)}
+.recap-side{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-weight:650;margin:10px 0 2px;padding-bottom:3px;border-bottom:1px solid var(--line)}
+.recap-row{display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:8px;align-items:center;width:100%;text-align:left;background:transparent;border:0;border-radius:6px;padding:5px 6px;color:var(--text);font:inherit;cursor:pointer}
+.recap-row:hover,.recap-row.on,.recap-row:hover:not(:disabled){background:#1f303c;color:var(--text);border:0}
+.recap-name{font-size:12px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recap-bars{display:flex;flex-direction:column;gap:3px;min-width:0}
+.recap-bar{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:6px;align-items:center}
+.recap-bar b{font-size:11px;font-weight:600;color:var(--muted);text-align:right}
+.recap-track{display:block;height:9px}
+.recap-fill{display:flex;gap:0;height:100%;min-width:0}.recap-row:hover .recap-fill,.recap-row.on .recap-fill{gap:2px}
+.recap-fill i{display:block;height:100%;min-width:2px;background:var(--single)}
+.recap-fill i:last-child{border-radius:0 4px 4px 0}
+.recap-bar.dealt .recap-fill i{background:var(--dealt)}.recap-bar.received .recap-fill i{background:var(--received)}
+.recap-row:hover .recap-fill i,.recap-row.on .recap-fill i{background:var(--c)}
+.recap-detail{display:none;grid-column:1/-1;margin-top:6px;font-size:12px;gap:4px;flex-direction:column}
+.recap-row:hover .recap-detail,.recap-row.on .recap-detail{display:flex}
+.recap-detail .tiny{margin-right:6px}
+.recap-key{display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap}.recap-key i{width:9px;height:9px;border-radius:2px;display:inline-block}.recap-key b{font-weight:600}
