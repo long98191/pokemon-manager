@@ -1,5 +1,9 @@
 # Changelog
 
+### Start-up install check
+- Bug (Long, 23 Dec): after pulling the regulation changes without running `npm install`, the circuit career sat on "Preparing" for 15+ minutes at the change to Regulation M-B, which needs the new `@pkmn/sim-champions-latest` package. `npm start` now checks `node_modules` against `package.json` first (every dependency present, exact pins at their version) and stops with "Run npm install" and the list of problems (`src/check-install.mjs`).
+- Test: `test/check-install.test.mjs`.
+
 ### Evolving meta.1 (the meta board and Meta page)
 - Step 1 of the evolving meta plan ("Evolving meta: build plan", decided by Long on 23 December). The circuit now remembers which Pokémon builds (species, item, ability and moves) have been winning, on a board for each region and a global one fed by Internationals and Worlds; Japan keeps its own. Nothing reads the boards yet except the new Meta page, so no result changes: copying, forecasting and the quick-resolve meta fit are the next three steps.
 - When an event closes, each entrant's six builds add weight for their result: 1 for entering, 1 more for Day 2, 2 for the top cut and 4 for the title (`RESULT_WEIGHTS` in `src/circuit/meta-board.mjs`). Edited teams count as edited and the human's team counts like anyone's. Older weight halves every 4 weeks, and each season's boards start from the pool's own usage. Each board keeps its 200 heaviest builds; the weight of the rest is kept as one number, so a build's share is its share of teams.
