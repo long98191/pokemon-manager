@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {loadTeamRatings, loadCircuitTeams} from '../src/circuit/teams.mjs';
 import {CircuitController} from '../src/circuit/controller.mjs';
 import {weeklyUsage} from '../src/circuit/usage.mjs';
-import {installCircuitUI, renderCircuit, circuitClick, TABS} from '../public/circuit-ui.js';
+import {installCircuitUI, renderCircuit, circuitClick, TABS, abbreviateMove} from '../public/circuit-ui.js';
 
 const ratings = loadTeamRatings();
 const titles = loadCircuitTeams().map(t => ({title: t.title, sets: t.sets, text: 'team ' + t.title}));
@@ -64,6 +64,10 @@ test('circuit pages render every tab of a career', async () => {
   await circuitClick('c:meta:global');
   meta = await page();
   assert.match(meta, /Meta · Global/);
+  // Moves are tags in their type's colour, long names shortened.
+  assert.match(meta, /class="move-tag" title="Protect \(Normal\)"/);
+  assert.deepEqual(['Protect', 'Kowtow Cleave', 'Wordddd1 Wordddd2 Wordddd3', 'Supercalifragilistic'].map(m => abbreviateMove(m)),
+    ['Protect', 'K. Cleave', 'W. W. Wordd…', 'Supercalifr…']);
   assert.equal((meta.match(/<tr class=""><td>/g) || []).length, 30);
   // Usage by week: a line per Pokémon, the latest week's top three highlighted, the rest toggled by name.
   meta = await page();

@@ -746,6 +746,7 @@ export class CircuitController {
       const b = buildParts(x.key), sp = dex.species.get(b.species);
       return {rank: i + 1, species: sp?.name || b.species, types: sp?.types || [], item: dex.items.get(b.item)?.name || b.item,
         ability: dex.abilities.get(b.ability)?.name || b.ability, moves: b.moves.map(m => dex.moves.get(m)?.name || m),
+        moveTypes: b.moves.map(m => dex.moves.get(m)?.type || null),
         share: x.share, before: was.has(x.key) ? was.get(x.key) : null, form: board.n ? Math.exp(buildForm(board, x.key)) - 1 : null};
     });
     const regions = [...Object.keys(this.config.regions).map(code => ({code, name: this.config.regions[code].name})), {code: GLOBAL, name: 'Global'}];
