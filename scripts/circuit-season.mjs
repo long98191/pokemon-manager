@@ -3,7 +3,7 @@
 // qualified and how, and the big events' winners.
 //
 //   npm run circuit:season -- [--seed 1] [--year 2027] [--seasons 1] [--out seasons.json]
-//     [--simulate quick|hybrid|full] [--workers auto] [--concurrency 8] [--replays dir]
+//     [--simulate quick|hybrid|full] [--workers auto] [--concurrency 8] [--replays dir] [--edits 1]
 //
 // --seed seeds the world; season n is seeded from it too. Between seasons the
 // world turns over (retirements, newcomers, skill drift).
@@ -11,7 +11,8 @@
 // top cuts with real battles on --workers battle workers, as for events the
 // human skips; full plays every match (very slow). --concurrency events are
 // kept in flight so the workers stay busy, and --replays writes every
-// simulated game to <dir>/<season year>/<event id>.jsonl.gz.
+// simulated game to <dir>/<season year>/<event id>.jsonl.gz. --edits 0 plays
+// pool teams unedited (Team builder.4 edits fully simulated players' teams).
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {hash} from '../src/util.mjs';
@@ -24,7 +25,7 @@ import {attributeStrength} from '../src/circuit/strength.mjs';
 import {parseWorkers} from './parallel-games.mjs';
 
 function parseArgs(argv) {
-  const opts = {seed: 1, year: 2027, seasons: 1, out: null, simulate: 'quick', workers: 'auto', concurrency: 8, replays: null};
+  const opts = {seed: 1, year: 2027, seasons: 1, out: null, simulate: 'quick', workers: 'auto', concurrency: 8, replays: null, edits: 1};
   const text = new Set(['out', 'simulate', 'workers', 'replays']);
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].replace(/^--/, '');
@@ -63,7 +64,7 @@ for (let n = 0; n < opts.seasons; n++) {
   if (!pool) season = runSeason(world, config, {seed});
   else {
     const archive = opts.replays ? replayArchive(join(opts.replays, String(world.year))) : null;
-    engine = circuitEngine({world, config, teams, battle: pool.battle, fidelity: opts.simulate, onGame: archive ? g => archive.add(g) : undefined});
+    engine = circuitEngine({world, config, teams, battle: pool.battle, fidelity: opts.simulate, editTeams: !!opts.edits, onGame: archive ? g => archive.add(g) : undefined});
     season = await playSeason(world, config, {seed, playEvent: engine.playEvent, concurrency: opts.concurrency,
       onClose: archive ? ev => { const f = archive.flush(ev.id); if (f.file) { replayFiles++; replayBytes += f.bytes; } } : undefined});
   }
@@ -82,6 +83,7 @@ for (let n = 0; n < opts.seasons; n++) {
     const st = engine.stats;
     console.log(`Simulated (${opts.simulate}, ${pool.workers} workers, ${opts.concurrency} events in flight): ${st.fullMatches} matches, ${st.games} games`
       + ` (${(seconds / Math.max(1, st.games)).toFixed(2)} s a game wall), ${st.quickMatches} quick resolves, ${st.errors.length} failed matches quick-resolved instead.`);
+    console.log(`Team edits: ${st.edits} teams in ${(st.editMs / 1000).toFixed(1)} s.`);
     for (const e of st.errors.slice(0, 5)) console.log(`  failed: ${e.event} ${e.match}: ${e.error}`);
     if (opts.replays) console.log(`Replays: ${replayFiles} event files, ${(replayBytes / 1024).toFixed(0)} KB gzipped, in ${join(opts.replays, String(season.year))}`);
   }

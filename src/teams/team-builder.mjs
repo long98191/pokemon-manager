@@ -21,33 +21,12 @@ import {loadDuelLibrary, buildKey} from './duel-library.mjs';
 import {duelCache, teamWeather, twoAnswers, battleAbility} from './duel.mjs';
 import {loadTeamMatchupModel} from './team-matchup.mjs';
 import {loadTeamRatings} from '../circuit/teams.mjs';
-import {rng, hash} from '../util.mjs';
 
 export const TEAM_BUILDER_REVISION = 'team-builder-1';
 // Elo per support role lost. In the engine test (Team builder.2 in
 // CHANGELOG.md) 50 kept nearly every role and won as much as no penalty.
 export const DEFAULT_ROLE_PENALTY = 50;
 const id = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-
-// Team Building (Team builder.3) sets how well a builder reads the field.
-// Each team's weight is seen with a log-normal error of SD fieldNoise(rating),
-// FIELD_NOISE at rating 1 falling to 0 at 20, and the weights the builder
-// sees are blended towards an even field by the same share (a low rater does
-// not know which teams are popular). How strong this should be is for the
-// circuit hook to measure in games; nothing uses it yet.
-export const FIELD_NOISE = 1;
-export const fieldNoise = rating => FIELD_NOISE * (20 - Math.max(1, Math.min(20, rating))) / 19;
-
-// The field weights a builder with this Team Building rating expects, from
-// the true weights (any scale); the same seed gives the same reading.
-export function readField(weights, rating, seed) {
-  const sd = fieldNoise(rating), share = sd / FIELD_NOISE, r = rng(hash(seed, 'read-field'));
-  const total = weights.reduce((a, b) => a + b, 0) || 1;
-  const normal = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
-  const seen = weights.map(w => ((1 - share) * w / total + share / weights.length) * Math.exp(sd * normal() - sd * sd / 2));
-  const sum = seen.reduce((a, b) => a + b, 0) || 1;
-  return seen.map(w => w / sum);
-}
 
 // Support roles, by move or ability. A team keeps a role while any of its
 // Pokémon fills it.
@@ -135,20 +114,16 @@ export function createTeamBuilder({formatId = DEVELOPMENT_FORMAT, library = load
   }
   // Up to `swaps` greedy swaps from the library's `candidates` most used
   // builds, each the best legal one, stopping when none gains `minGain`.
-  function edit(sets, fieldTeams, {swaps = 2, rolePenalty = DEFAULT_ROLE_PENALTY, candidates = library.size, minGain = 0, validate = true} = {}) {
+  // fast (default) scores a swap by updating the duel grid's two-answers
+  // sums for the one slot that changes; it picks the same swaps as scoring
+  // every candidate team in full (fast: false), up to rounding.
+  function edit(sets, fieldTeams, {swaps = 2, rolePenalty = DEFAULT_ROLE_PENALTY, candidates = library.size, minGain = 0, validate = true, fast = true, taste = null} = {}) {
     const roles = rolesOf(sets), stones = Math.max(2, sets.filter(legal.stone).length);
     let current = sets, best = score(current, fieldTeams, {roles, rolePenalty});
     const start = best, steps = [];
     for (let k = 0; k < swaps; k++) {
-      let pick = null;
-      for (let pos = 0; pos < current.length; pos++) for (let c = 0; c < candidates; c++) {
-        const set = library.builds[c].set;
-        if (info(current[pos]).i === c) continue;
-        const next = current.map((s, i) => (i === pos ? set : s));
-        if (!legal.ok(next, stones)) continue;
-        const s = score(next, fieldTeams, {roles, rolePenalty});
-        if (s.elo > (pick?.score.elo ?? best.elo + minGain)) pick = {pos, c, next, score: s};
-      }
+      const pick = fast ? bestSwapFast(current, best, fieldTeams, {roles, rolePenalty, candidates, minGain, stones, taste})
+        : bestSwap(current, best, fieldTeams, {roles, rolePenalty, candidates, minGain, stones, taste});
       if (!pick) break;
       if (validate) {
         try { showdownValidate(teamText(pick.next), formatId); } catch { break; }
@@ -158,6 +133,97 @@ export function createTeamBuilder({formatId = DEVELOPMENT_FORMAT, library = load
       best = pick.score;
     }
     return {sets: current, steps, before: start, after: best, roles: [...roles]};
+  }
+
+  function bestSwap(current, best, fieldTeams, {roles, rolePenalty, candidates, minGain, stones, taste}) {
+    let pick = null;
+    for (let pos = 0; pos < current.length; pos++) for (let c = 0; c < candidates; c++) {
+      const set = library.builds[c].set;
+      if (info(current[pos]).i === c) continue;
+      const next = current.map((s, i) => (i === pos ? set : s));
+      if (!legal.ok(next, stones)) continue;
+      const s = score(next, fieldTeams, {roles, rolePenalty}), elo = s.elo + (taste?.[c] ?? 0);
+      if (s.elo > best.elo + minGain && elo > (pick?.elo ?? -Infinity)) pick = {pos, c, next, score: s, elo};
+    }
+    return pick;
+  }
+
+  // The same search, with each swap scored in O(field size × 6): for slot pos
+  // the two best answers to each field Pokémon among the other five and the
+  // other five's own terms are kept, and a candidate adds only its own row.
+  // A swap that changes the team's weather uses those sums at the new weather.
+  function bestSwapFast(current, best, fieldTeams, {roles, rolePenalty, candidates, minGain, stones, taste}) {
+    const m = current.length;
+    for (const f of fieldTeams) {
+      f.weather ??= weatherOf(f.sets);
+      f.index ??= f.sets.map(b => info(b).i);
+    }
+    const rowTerm = row => { let p = 0, q = 0; for (const v of row) { const u = 1 - v; if (u > p) { q = p; p = u; } else if (u > q) q = u; } return (p + q) / 2; };
+    // The kept sums for every field team when the team's weather is x.
+    const byWeather = new Map();
+    const sums = x => {
+      let fs = byWeather.get(x);
+      if (fs) return fs;
+      fs = fieldTeams.map(f => {
+        const y = f.weather, w = x && y ? (x === y ? x : '') : x || y, n = f.sets.length;
+        const grid = current.map(a => f.sets.map(b => value(a, b, w)));
+        const rows = grid.map(rowTerm), rowSum = rows.reduce((t, v) => t + v, 0);
+        const without = current.map((_, pos) => f.sets.map((_, j) => {
+          let p = 0, q = 0;
+          for (let i = 0; i < m; i++) if (i !== pos) { const v = grid[i][j]; if (v > p) { q = p; p = v; } else if (v > q) q = v; }
+          return [p, q];
+        }));
+        return {f, w, n, rows, rowSum, without};
+      });
+      byWeather.set(x, fs);
+      return fs;
+    };
+    const weathers = current.map(t => info(t).weather);
+    const nums = current.map(legal.num), items = current.map(t => id(t.item)), isStone = current.map(legal.stone);
+    const stoneCount = isStone.filter(Boolean).length;
+    const others = current.map((_, pos) => ({
+      elo: current.reduce((n, t, i) => n + (i === pos ? 0 : info(t).elo), 0),
+      roles: new Set(current.flatMap((t, i) => (i === pos ? [] : info(t).roles)))}));
+    let pick = null;
+    for (let c = 0; c < candidates; c++) {
+      const set = library.builds[c].set, ci = info(set);
+      const cNum = legal.num(set), cItem = id(set.item), cStone = legal.stone(set);
+      const vals = new Map();
+      for (let pos = 0; pos < m; pos++) {
+        if (info(current[pos]).i === c) continue;
+        let ok = stoneCount - (isStone[pos] ? 1 : 0) + (cStone ? 1 : 0) <= stones;
+        for (let i = 0; ok && i < m; i++) if (i !== pos && (nums[i] === cNum || items[i] === cItem)) ok = false;
+        if (!ok) continue;
+        // The new team's weather: its first Pokémon with one, in slot order.
+        let x = '';
+        for (let i = 0; i < m && !x; i++) x = i === pos ? ci.weather : weathers[i];
+        const fs = sums(x);
+        let v = vals.get(x);
+        if (!v) {
+          v = fs.map(F => F.f.index.map((j, k) => (j >= 0 ? library.value(c, j, F.w) : value(set, F.f.sets[k], F.w))));
+          v.terms = v.map(rowTerm);
+          vals.set(x, v);
+        }
+        let vs = 0;
+        for (let k = 0; k < fs.length; k++) {
+          const F = fs[k], vk = v[k], w = F.without[pos];
+          let mine = 0;
+          for (let j = 0; j < F.n; j++) {
+            const [p, q] = w[j], u = vk[j];
+            mine += u > p ? (u + p) / 2 : u > q ? (p + u) / 2 : (p + q) / 2;
+          }
+          vs += F.f.weight * (mine / F.n - (F.rowSum - F.rows[pos] + v.terms[k]) / m) * eloPerTwo;
+        }
+        const has = others[pos].roles;
+        let lost = 0;
+        for (const r of roles) if (!has.has(r) && !ci.roles.includes(r)) lost++;
+        const real = others[pos].elo + ci.elo + vs - rolePenalty * lost, elo = real + (taste?.[c] ?? 0);
+        if (real > best.elo + minGain && elo > (pick?.elo ?? -Infinity)) pick = {pos, c, elo};
+      }
+    }
+    if (!pick) return null;
+    const next = current.map((t, i) => (i === pick.pos ? library.builds[pick.c].set : t));
+    return {pos: pick.pos, c: pick.c, next, score: score(next, fieldTeams, {roles, rolePenalty})};
   }
   return {formatId, library, field, score, rank, edit, value, roles: rolesOf, exactDuels: () => exact.size()};
 }

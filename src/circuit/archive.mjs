@@ -52,10 +52,19 @@ export function finalRecords(t) {
   return rec;
 }
 
+// Edited teams (Team builder.4): edits(id) gives the [slot, set] swaps a
+// player made to their pool team, or null; records keep them by id under
+// `edits` (missing in records made before edits).
+const editsOf = (ids, edits) => {
+  const out = {};
+  for (const id of ids) { const e = edits(id); if (e?.length) out[id] = e; }
+  return Object.keys(out).length ? out : null;
+};
+
 // The record of finished tournament t of open event ev. team(id) gives the
 // pool index of the team a player brought (-1 for the human's own, null if
 // unknown); humanTeam: the human's {title, text} if they played.
-export function eventRecord(t, ev, {team = () => null, poolSize = null, humanTeam = null} = {}) {
+export function eventRecord(t, ev, {team = () => null, edits = () => null, poolSize = null, humanTeam = null} = {}) {
   const rec = finalRecords(t);
   const players = tournamentPlacements(t).map(({id, place}) => {
     const r = rec.get(id);
@@ -64,7 +73,7 @@ export function eventRecord(t, ev, {team = () => null, poolSize = null, humanTea
   const bracket = t.bracket && {type: t.bracket.type, size: t.bracket.size, matches: t.bracket.matches.filter(m => m.a !== null && !m.skipped && m.result)
     .map(m => ({label: matchLabel(t, m), bracket: m.bracket, round: m.round, a: m.a, b: m.b, winner: m.winner, games: m.result.games ?? null}))};
   return {version: RECORD_VERSION, event: ev.id, kind: ev.kind, field: ev.players.length, format: ev.format, pool: poolSize,
-    columns: PLAYER_COLUMNS, players, bracket: bracket || null, humanTeam};
+    columns: PLAYER_COLUMNS, players, bracket: bracket || null, humanTeam, edits: editsOf(ev.players, edits)};
 }
 
 const eventFile = (dir, eventId) => join(dir, `${eventId}.field.json.gz`);
@@ -74,22 +83,22 @@ export const readEventRecord = (dir, eventId) => readGz(eventFile(dir, eventId))
 // The event in progress as a usage record (usage.mjs): every entrant and
 // their team, who made Day 2 and who is in the top cut so far. live.day2 and
 // live.cut say whether those stages have started.
-export function liveEventRecord(t, ev, {team = () => null, poolSize = null, humanTeam = null} = {}) {
+export function liveEventRecord(t, ev, {team = () => null, edits = () => null, poolSize = null, humanTeam = null} = {}) {
   const swiss = t.swiss, rows = swiss?.rows || {};
   const day2Started = !!swiss?.plan.day2 && (swiss.phase === 'day2' || !!t.bracket);
   const cutIds = new Set((t.bracket?.seeds || []).filter(Boolean));
   const players = ev.players.map(id => [id, null, null, null, null, team(id) ?? null, null, null,
     swiss?.plan.day2 ? (day2Started ? !!rows[id]?.day2 : null) : null, cutIds.has(id)]);
   return {version: RECORD_VERSION, event: ev.id, kind: ev.kind, field: ev.players.length, format: ev.format, pool: poolSize,
-    columns: [...PLAYER_COLUMNS, 'cut'], players, bracket: null, humanTeam, live: {day2: day2Started, cut: cutIds.size > 0}};
+    columns: [...PLAYER_COLUMNS, 'cut'], players, bracket: null, humanTeam, edits: editsOf(ev.players, edits), live: {day2: day2Started, cut: cutIds.size > 0}};
 }
 
 // Rows of an event record as objects.
 export const recordRows = record => record.players.map(row => Object.fromEntries(record.columns.map((k, i) => [k, row[i]])));
 
-// player id -> [{event, kind, field, place, w, l, d, team, pool}] over every
-// event record in a season's directory (events closed before records were
-// kept are missing). The human's own team adds teamTitle and teamText.
+// player id -> [{event, kind, field, place, w, l, d, team, pool, edits}] over
+// every event record in a season's directory (events closed before records
+// were kept are missing). The human's own team adds teamTitle and teamText.
 export function playerEvents(dir) {
   const out = new Map();
   if (!existsSync(dir)) return out;
@@ -100,7 +109,7 @@ export function playerEvents(dir) {
     for (const row of r.players) {
       const [id, place, w, l, d, team] = row;
       if (!out.has(id)) out.set(id, []);
-      out.get(id).push({event: r.event, kind: r.kind, field: r.field, place, w, l, d, team, pool: r.pool,
+      out.get(id).push({event: r.event, kind: r.kind, field: r.field, place, w, l, d, team, pool: r.pool, edits: r.edits?.[id] ?? null,
         ...(team === -1 ? {teamTitle: r.humanTeam?.title ?? null, teamText: r.humanTeam?.text ?? ''} : {})});
     }
   }

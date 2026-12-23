@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createTeamBuilder, setRoles, teamRoles, readField, fieldNoise, FIELD_NOISE} from '../src/teams/team-builder.mjs';
+import {createTeamBuilder, setRoles, teamRoles} from '../src/teams/team-builder.mjs';
 import {loadTeamPool, battleSpecies, teamText} from '../src/teams/team-pool.mjs';
 import {showdownValidate} from '../src/teams/validator.mjs';
 import {championsDex} from '../src/teams/champions-engine.mjs';
@@ -53,19 +53,14 @@ test('a regulation without a library is refused', () => {
   assert.throws(() => createTeamBuilder({library: null}), /No duel library/);
 });
 
-test('readField: better builders read the field closer to the truth', () => {
-  const truth = [50, 20, 10, 5, 5, 5, 3, 2], total = truth.reduce((a, b) => a + b);
-  assert.equal(fieldNoise(20), 0);
-  assert.equal(fieldNoise(1), FIELD_NOISE);
-  assert.deepEqual(readField(truth, 20, 1).map(x => +x.toFixed(12)), truth.map(w => +(w / total).toFixed(12)));
-  assert.deepEqual(readField(truth, 8, 5), readField(truth, 8, 5));
-  // Mean absolute error over many readings shrinks as the rating grows.
-  const error = rating => {
-    let e = 0;
-    for (let seed = 0; seed < 300; seed++) readField(truth, rating, seed).forEach((w, i) => { e += Math.abs(w - truth[i] / total); });
-    return e / 300;
-  };
-  const errs = [1, 6, 12, 16, 20].map(error);
-  for (let i = 1; i < errs.length; i++) assert.ok(errs[i] < errs[i - 1], errs.join(' '));
-  for (const seed of [1, 2, 3]) assert.ok(Math.abs(readField(truth, 3, seed).reduce((a, b) => a + b) - 1) < 1e-12);
+test('edit: the incremental swap search picks what scoring every candidate team picks', () => {
+  const b = builder;
+  const field = b.field(pool.slice(0, 6).map(t => t.sets));
+  const taste = Float64Array.from({length: b.library.size}, (_, i) => 40 * Math.sin(i * 12.9898));
+  for (const k of [200, 201, 202, 203]) for (const opts of [{}, {taste}, {rolePenalty: 0}]) {
+    const slow = b.edit(pool[k].sets, field, {...opts, fast: false, candidates: 300}), fast = b.edit(pool[k].sets, field, {...opts, candidates: 300});
+    assert.deepEqual(fast.sets, slow.sets);
+    assert.ok(Math.abs(fast.after.elo - slow.after.elo) < 1e-9);
+    assert.ok(fast.after.elo >= fast.before.elo, 'taste never takes a swap that loses');
+  }
 });
