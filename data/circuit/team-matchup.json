@@ -1,0 +1,56 @@
+{
+ "revision": "team-matchup-1",
+ "duelRevision": "duel-1",
+ "format": "gen9championsvgc2026regma",
+ "benchmark": {
+  "revision": "team-pool-games-1",
+  "seed": 2027,
+  "blocks": 2500
+ },
+ "teamPairs": 3995,
+ "note": "Elo per game for one SD of two-answers (duel grid), beside the species ratings",
+ "games": {
+  "pool": 5000,
+  "calibration": 6000
+ },
+ "priors": {
+  "sharedSd": 25,
+  "ownSd": 15
+ },
+ "crossValidatedLogLoss": {
+  "coinFlip": 0.69315,
+  "sideOnly": {
+   "all": 0.68177,
+   "pool": 0.69313,
+   "calibration": 0.67231
+  },
+  "species": {
+   "all": 0.65608,
+   "pool": 0.66553,
+   "calibration": 0.64821
+  },
+  "duelOnly": {
+   "all": 0.65754,
+   "pool": 0.66812,
+   "calibration": 0.64873
+  },
+  "speciesAndDuel": {
+   "all": 0.64695,
+   "pool": 0.6559,
+   "calibration": 0.6395
+  }
+ },
+ "sideAdvantageElo": 3.8,
+ "trainerScale": 0.936,
+ "perGameScale": 1.063,
+ "two": {
+  "sd": 0.12422,
+  "coef": 0.4128,
+  "se": 0.0288,
+  "eloPerSd": 76.2,
+  "eloPerSdCi95": [
+   65.8,
+   86.7
+  ]
+ }
+}
