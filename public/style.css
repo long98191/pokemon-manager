@@ -150,3 +150,5 @@ tr.highlight td{border-bottom:2px solid var(--warn)}.team-line{font-size:12px;co
 .recap-detail>b{font-weight:600;text-align:right}.recap-stats{grid-column:2/-1}
 .recap-key{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.recap-key i{width:9px;height:9px;border-radius:2px;display:inline-block;flex:none}
 .recap-sep{grid-column:1/-1;border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
+.recap-head{font-size:11px;color:var(--muted);text-transform:none;letter-spacing:0;font-weight:500}
+.recap-key{font-size:13.5px}
