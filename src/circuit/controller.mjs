@@ -60,6 +60,20 @@ const HEADLINE = new Set(['regional', 'international', 'japanChampionship', 'wor
 // A pool team's Showdown text, with its edits (team-edits.mjs) if it has any.
 const poolText = (team, edits) => (!team ? null : edits?.length ? teamText(editedSets(team.sets, edits)) : team.text ?? null);
 
+// A build's moves as the Meta page lists them: same-type attacks (STAB)
+// first, then other attacks, then status moves, and Protect and its kin
+// last; otherwise in the order given.
+const PROTECTS = new Set(['protect', 'detect', 'spikyshield', 'kingsshield', 'banefulbunker', 'obstruct', 'silktrap', 'burningbulwark']);
+export function orderMoves(moves, types) {
+  const rank = m => {
+    const id = String(m.id || m.name).toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (PROTECTS.has(id)) return 3;
+    if (m.category === 'Status') return 2;
+    return types.includes(m.type) ? 0 : 1;
+  };
+  return moves.map((m, i) => [rank(m), i, m]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+}
+
 export class CircuitController {
   constructor({battle, battlePool = null, validate = () => {}, load = () => null, save = () => {}, replayDir = null,
     config = DEFAULT_CIRCUIT, loadTeams = loadCircuitTeams, ratings, startingTeam = () => '',
@@ -744,9 +758,10 @@ export class CircuitController {
     const was = new Map(before.top);
     const rows = boardTop(board, 30).map((x, i) => {
       const b = buildParts(x.key), sp = dex.species.get(b.species);
+      const moves = orderMoves(b.moves.map(m => { const x = dex.moves.get(m); return x?.exists ? x : {name: m, type: null, category: 'Status'}; }), sp?.types || []);
       return {rank: i + 1, species: sp?.name || b.species, types: sp?.types || [], item: dex.items.get(b.item)?.name || b.item,
-        ability: dex.abilities.get(b.ability)?.name || b.ability, moves: b.moves.map(m => dex.moves.get(m)?.name || m),
-        moveTypes: b.moves.map(m => dex.moves.get(m)?.type || null),
+        ability: dex.abilities.get(b.ability)?.name || b.ability, moves: moves.map(m => m.name),
+        moveTypes: moves.map(m => m.type || null),
         share: x.share, before: was.has(x.key) ? was.get(x.key) : null, form: board.n ? Math.exp(buildForm(board, x.key)) - 1 : null};
     });
     const regions = [...Object.keys(this.config.regions).map(code => ({code, name: this.config.regions[code].name})), {code: GLOBAL, name: 'Global'}];

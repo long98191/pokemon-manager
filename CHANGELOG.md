@@ -1,8 +1,8 @@
 # Changelog
 
-### Circuit UI.12 (compact meta board)
+### Circuit UI.12 (compact meta board, move tags)
 - Long asked (23 Dec) to make the Meta page's board smaller and scrollable: its 30 builds now sit in a box about ten rows high that scrolls, with the column headers kept in view and tighter rows.
-- Moves are tags in their type's colour, all the same size (the full name and type on hover). A name too long for its tag keeps its last word and shortens the words before to initials ("Kowtow Cleave" becomes "K. Cleave"), then is cut with an ellipsis (`abbreviateMove` in `public/circuit-ui.js`). The board's rows carry `moveTypes`.
+- Moves are tags in their type's colour, all the same size (the full name and type on hover). A name too long for its tag keeps its last word and shortens the words before to initials ("Kowtow Cleave" becomes "K. Cleave"), then is cut with an ellipsis (`abbreviateMove` in `public/circuit-ui.js`). Each build lists same-type attacks (STAB) first, then other attacks, then status moves, with Protect and its kin always last (`orderMoves` in the controller). The board's rows carry `moveTypes`.
 
 ### Circuit UI.11 (usage by week)
 - Long asked (23 Dec) for a way to see how each Pokémon's usage changes week by week. The Meta page has a new **Usage by week** chart for the selected region ("All regions" on the Global tab): weeks on the x axis, the share of teams that brought each Pokémon on the y axis, from the final standings of that week's finished events, Locals to Worlds. The 40 Pokémon most used in any week each get a line. Regulation changes are marked.
