@@ -7,6 +7,7 @@
 // Shares are of the teams counted. A team the record cannot match (an older
 // pool) is left out and counted in `unknown`.
 import {recordRows} from './archive.mjs';
+import {editedSets} from './team-edits.mjs';
 
 const tally = (map, key) => { if (key) map.set(key, (map.get(key) || 0) + 1); };
 const top = (map, n, total) => [...map].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, n)
@@ -41,7 +42,7 @@ export function usageStats(record, poolTeams, dex, {scope = 'all', megas = false
   let teams = 0, unknown = 0;
   for (const r of counted) {
     const sets = r.team === -1 ? teamSets(record.humanTeam?.text || '')
-      : samePool && r.team != null ? poolTeams[r.team]?.sets : null;
+      : samePool && r.team != null ? editedSets(poolTeams[r.team]?.sets, record.edits?.[r.id]) : null;
     if (!sets?.length) { unknown++; continue; }
     teams++;
     for (const set of sets) {

@@ -26,6 +26,8 @@ import {createSeason, openEvent, closeEvent, playerStrengths, teamEdges, eventRe
 import {battlerProfile, displayName} from './world.mjs';
 import {loadTeamRatings, teamPicker} from './teams.mjs';
 import {eventFormatId} from './config.mjs';
+import {teamEditor} from './team-edits.mjs';
+import {createTeamBuilder} from '../teams/team-builder.mjs';
 import {DEVELOPMENT_FORMAT} from '../teams/formats.mjs';
 import {PRIMARY_DOUBLES_POLICY} from '../ai/doubles-policies.mjs';
 
@@ -86,13 +88,20 @@ export async function simulateMatch(m, {battle, side, formatId = DEVELOPMENT_FOR
 //   and index of its match and both players' team titles.
 // - ownTeam(ev, id): a player's own team for the event ({title, text}), or
 //   null to pick a pool team (the human's registered team, say).
+// - editTeams (default true): a player who plays a fully simulated match
+//   brings their pool team edited for the field they expect, read through
+//   their Team Building (team-edits.mjs); teamOf(ev, id) stays the pool pick
+//   and editOf(ev, id) gives the edit if the player has played. builder: a
+//   team builder to use, or builder(formatId) (default: createTeamBuilder for
+//   each event's regulation).
 // - battleOf(m, ev): the battle function for one match, or null for `battle`
 //   (the human's manual matches are played on this thread).
 // playEvent(ev) returns the finished tournament; stats counts what was
 // simulated, and errors lists matches whose battles failed and were
 // quick-resolved instead. To play an event a wave at a time (the human's
 // event, with saves in between), use tournament(ev) and eventPlan(ev, t).
-export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid', followed = [], onGame, ratings, ownTeam, battleOf}) {
+export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid', followed = [], onGame, ratings, ownTeam, battleOf,
+  editTeams = true, builder}) {
   if (!FIDELITIES.includes(fidelity)) throw Error('Unknown fidelity: ' + fidelity);
   const strength = playerStrengths(world, config), edges = teamEdges(world, config);
   const byId = new Map(world.players.map(p => [p.id, p]));
@@ -104,13 +113,53 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
     return pickers.get(formatId);
   };
   const share = config.simulation?.featuredShare ?? 0;
-  const stats = {events: 0, quickMatches: 0, fullMatches: 0, games: 0, errors: []};
+  const stats = {events: 0, quickMatches: 0, fullMatches: 0, games: 0, edits: 0, editMs: 0, errors: []};
 
-  const teamOf = (ev, id) => {
-    const own = ownTeam?.(ev, id);
-    if (own) return own;
+  const poolPick = (ev, id) => {
     const pick = pickerOf(ev);
     return pick(pickTeamQuality(edges, ev, id, config, pick.ratingSd), teamTieBreak(ev, id));
+  };
+  const teamOf = (ev, id) => ownTeam?.(ev, id) || poolPick(ev, id);
+  // Edits, per event: the pool teams its players bring (what a good reader
+  // of the meta expects) and each edited player's team. Each regulation has
+  // its own editor: its pool, duel library and ratings.
+  const editors = new Map();
+  const editorOf = ev => {
+    const formatId = eventFormatId(ev);
+    if (!editors.has(formatId)) {
+      editors.set(formatId, teamEditor({poolTeams: pickerOf(ev).teams,
+        builder: of(builder, formatId) ?? createTeamBuilder({formatId, ratings: of(ratings ?? loadTeamRatings, formatId)})}));
+    }
+    return editors.get(formatId);
+  };
+  const events = new Map();
+  const eventEdits = ev => {
+    let e = events.get(ev.id);
+    if (!e) {
+      e = {field: null, teams: new Map()};
+      events.set(ev.id, e);
+      // Older events' edits are dropped once enough events have come after.
+      if (events.size > 64) events.delete(events.keys().next().value);
+    }
+    return e;
+  };
+  const editOf = (ev, id) => events.get(ev.id)?.teams.get(id) ?? null;
+  const playTeam = (ev, id) => {
+    const own = ownTeam?.(ev, id);
+    if (own) return own;
+    const p = byId.get(id), rating = p?.building?.teamBuilding;
+    if (!editTeams || p?.human || !rating) return poolPick(ev, id);
+    const e = eventEdits(ev);
+    let t = e.teams.get(id);
+    if (!t) {
+      const t0 = performance.now();
+      e.field ??= ev.players.filter(x => !byId.get(x)?.human).map(x => poolPick(ev, x));
+      t = editorOf(ev)(ev, id, poolPick(ev, id), rating, e.field);
+      e.teams.set(id, t);
+      stats.edits++;
+      stats.editMs += performance.now() - t0;
+    }
+    return t;
   };
   const tournament = ev => createTournament({id: ev.id, seed: ev.seed, players: ev.players.map(id => ({id})), format: ev.format,
     keep: followed.filter(id => ev.players.includes(id))});
@@ -130,7 +179,7 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
     }
     const full = simulationRule(t, ev, {rule, followed, featured});
     const chosen = new Map();
-    const team = id => chosen.get(id) || chosen.set(id, teamOf(ev, id)).get(id);
+    const team = id => chosen.get(id) || chosen.set(id, playTeam(ev, id)).get(id);
     const side = id => {
       const p = byId.get(id);
       return {id, name: displayName(p), team: team(id).text, battlerProfile: battlerProfile(p)};
@@ -155,7 +204,7 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
     stats.events++;
     return t;
   }
-  return {playEvent, tournament, eventPlan, stats, strength, teamOf};
+  return {playEvent, tournament, eventPlan, stats, strength, teamOf, editOf};
 }
 
 // Plays a whole season with playEvent(ev) -> Promise of the finished

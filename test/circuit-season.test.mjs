@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DEFAULT_CIRCUIT, championshipPoints, countedPoints, validateCircuit} from '../src/circuit/config.mjs';
 import {generateWorld} from '../src/circuit/world.mjs';
 import {createTournament, runTournament} from '../src/circuit/tournament.mjs';
-import {seasonCalendar, createSeason, openEvent, closeEvent, runSeason, leaderboard, worldsField, seasonSummary,
+import {teamEdges, seasonCalendar, createSeason, openEvent, closeEvent, runSeason, leaderboard, worldsField, seasonSummary,
   playerStrengths, eventResolver, weekDate, MIN_FIELD} from '../src/circuit/season.mjs';
 import {attributeStrength, strengthResolver, PROVISIONAL_STRENGTH, STRENGTH_MODEL} from '../src/circuit/strength.mjs';
 import {BATTLING_ATTRIBUTES} from '../src/ai/battler-profile.mjs';
@@ -191,17 +191,28 @@ test('strength rises with every attribute and decides who wins more', () => {
   assert.deepEqual(resolve({a: 'a', b: 'b', bestOf: 3, seed: 7}), resolve({a: 'a', b: 'b', bestOf: 3, seed: 7}));
 });
 
-test('stronger players bring better teams in quick resolve', () => {
-  const plain = playerStrengths(world), tied = playerStrengths(world, C);
+test('better builders bring better teams in quick resolve', () => {
+  const plain = playerStrengths(world), tied = playerStrengths(world, C), edges = teamEdges(world, C);
   for (const p of world.players.slice(0, 50)) assert.equal(plain.get(p.id), attributeStrength(p.battling));
-  const sd = m => { const xs = [...m.values()], mu = xs.reduce((a, b) => a + b) / xs.length; return Math.sqrt(xs.reduce((a, b) => a + (b - mu) ** 2, 0) / xs.length); };
-  // The team edge is r team-quality SDs per pool SD of skill, so the spread grows by r · teamSd.
-  const r = C.quickResolve.teamSkillCorrelation;
+  for (const p of world.players) assert.ok(Math.abs(tied.get(p.id) - plain.get(p.id) - edges.get(p.id)) < 1e-9);
+  const mean = xs => xs.reduce((a, b) => a + b) / xs.length;
+  const sd = xs => { const mu = mean(xs); return Math.sqrt(mean(xs.map(x => (x - mu) ** 2))); };
+  // The team edge is r team-quality SDs per pool SD of log Team Building.
+  const r = C.quickResolve.teamBuildingCorrelation;
   assert.ok(r > 0 && STRENGTH_MODEL.teamSd > 0);
-  assert.ok(Math.abs(sd(tied) - sd(plain) - r * STRENGTH_MODEL.teamSd) < 1e-6);
-  const [weak, strong] = [...world.players].sort((a, b) => plain.get(a.id) - plain.get(b.id)).filter((_, i, xs) => i === 0 || i === xs.length - 1);
-  assert.ok(tied.get(strong.id) - tied.get(weak.id) > plain.get(strong.id) - plain.get(weak.id));
+  assert.ok(Math.abs(sd([...edges.values()]) - r * STRENGTH_MODEL.teamSd) < 1e-6);
+  const [weak, strong] = [...world.players].sort((a, b) => a.building.teamBuilding - b.building.teamBuilding).filter((_, i, xs) => i === 0 || i === xs.length - 1);
+  assert.ok(edges.get(strong.id) > 0 && edges.get(weak.id) < 0);
+  // Players with the same battling attributes but better Team Building bring better teams.
+  const twin = structuredClone(world);
+  const [a, b] = twin.players;
+  Object.assign(b, {talent: a.talent, residence: a.residence, battling: {...a.battling}});
+  a.buildAptitude = 2;
+  b.buildAptitude = -2;
+  const e2 = teamEdges(twin, C);
+  assert.ok(playerStrengths(twin, C).get(twin.players[0].id) > playerStrengths(twin, C).get(twin.players[1].id));
+  assert.ok(e2.get(twin.players[0].id) > e2.get(twin.players[1].id));
   const bad = structuredClone(C);
-  bad.quickResolve.teamSkillCorrelation = 1.5;
+  bad.quickResolve.teamBuildingCorrelation = 1.5;
   assert.throws(() => validateCircuit(bad), /correlation/);
 });

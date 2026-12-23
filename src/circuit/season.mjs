@@ -46,6 +46,7 @@
 import {rng, hash} from '../util.mjs';
 import {championshipPoints, countedPoints, regulationAt, eventRegulation} from './config.mjs';
 import {eventFormat} from './formats.mjs';
+import {teamBuildingLevel} from './world.mjs';
 import {ladderQualifiers} from './ladder.mjs';
 import {createTournament, runTournament, tournamentPlacements} from './tournament.mjs';
 import {attributeStrength, strengthResolver, teamQuality, STRENGTH_MODEL} from './strength.mjs';
@@ -361,15 +362,17 @@ function shuffle(xs, r) {
   return xs;
 }
 
-// The part of each player's team quality that follows skill (Elo). With the
-// config's team skill correlation r, a player whose attribute strength is z
-// standard deviations above the pool's mean brings teams r·z team-quality SDs
-// better on average (none without a config).
+// The part of each player's team quality that follows their Team Building
+// rating (Elo). With the config's team building correlation r, a player whose
+// Team Building level (teamBuildingLevel in world.mjs: the log of the rating
+// before rounding, so about normal) is z standard deviations above the pool's
+// mean brings teams r·z team-quality SDs better on average (none without a
+// config).
 // The human brings their own team, so their edge is 0 and they are left out of
 // the pool's mean and spread.
 export function teamEdges(world, config) {
-  const skill = new Map(world.players.filter(p => !p.human).map(p => [p.id, attributeStrength(p.battling)]));
-  const r = teamSkillCorrelation(config);
+  const r = teamBuildingCorrelation(config);
+  const skill = r ? new Map(world.players.filter(p => !p.human).map(p => [p.id, teamBuildingLevel(p, config)])) : new Map();
   if (!r || !STRENGTH_MODEL.teamSd || !skill.size) return new Map(world.players.map(p => [p.id, 0]));
   const xs = [...skill.values()];
   const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -384,9 +387,9 @@ export function playerStrengths(world, config) {
   return new Map(world.players.map(p => [p.id, attributeStrength(p.battling) + edges.get(p.id)]));
 }
 
-const teamSkillCorrelation = config => config?.quickResolve?.teamSkillCorrelation ?? 0;
+const teamBuildingCorrelation = config => config?.quickResolve?.teamBuildingCorrelation ?? 0;
 // SD of the part of team quality drawn afresh each event.
-const eventTeamSd = config => STRENGTH_MODEL.teamSd * Math.sqrt(1 - teamSkillCorrelation(config) ** 2);
+const eventTeamSd = config => STRENGTH_MODEL.teamSd * Math.sqrt(1 - teamBuildingCorrelation(config) ** 2);
 
 // Quick resolve for one event: strength is playerStrengths(world, config).
 // The rest of each player's team quality is drawn once for the event, from its
@@ -405,13 +408,13 @@ export function eventTeamQuality(edges, ev, id, config) {
 // The team rating a fully simulated match picks a player's team by
 // (teamPicker in teams.mjs). Team ratings are estimates: a team's true quality
 // spreads around its rating by the ratings' posterior SD v. So targets have SD
-// s = √(teamSd² - v²) (the picker's ratingSd) and follow skill at r·teamSd/s
+// s = √(teamSd² - v²) (the picker's ratingSd) and follow Team Building at r·teamSd/s
 // (at most 1), which gives the picked teams' true quality quick resolve's SD
-// teamSd and skill link r. It uses the same skill and event draw as
+// teamSd and Team Building link r. It uses the same rating and event draw as
 // eventTeamQuality, so the two agree on who brings the better team; with exact
 // ratings (s = teamSd) it is eventTeamQuality.
 export function pickTeamQuality(edges, ev, id, config, ratingSd = STRENGTH_MODEL.teamSd) {
-  const sd = STRENGTH_MODEL.teamSd, r = teamSkillCorrelation(config), s = Math.min(sd, ratingSd);
+  const sd = STRENGTH_MODEL.teamSd, r = teamBuildingCorrelation(config), s = Math.min(sd, ratingSd);
   if (!(s > 0)) return 0;
   const sharp = Math.min(1, r * sd / s), z = r ? edges.get(id) / (r * sd) : 0;
   return s * (sharp * z + Math.sqrt(1 - sharp * sharp) * teamQuality(ev.seed, id, 1));

@@ -30,11 +30,13 @@
 import {DEVELOPMENT_FORMAT, getFormat} from '../teams/formats.mjs';
 import {initLibrary, libraryAction} from '../teams/library.mjs';
 import {DEFAULT_CIRCUIT, eventRegulation, eventFormatId} from './config.mjs';
-import {HUMAN_ID, advanceWorld, displayName, flag, battlerProfile} from './world.mjs';
+import {HUMAN_ID, advanceWorld, displayName, flag, battlerProfile, BUILDING_ATTRIBUTES} from './world.mjs';
 import {PRIMARY_DOUBLES_POLICY} from '../ai/doubles-policies.mjs';
 import {createSeason, openEvent, closeEvent, register, humanEnters, seasonSummary} from './season.mjs';
 import {nextMatches, reportMatch} from './tournament.mjs';
 import {circuitEngine} from './simulate.mjs';
+import {editedSets} from './team-edits.mjs';
+import {teamText} from '../teams/team-pool.mjs';
 import {loadCircuitTeams} from './teams.mjs';
 import {replayArchive, eventReplays} from './replays.mjs';
 import {eventFormat} from './formats.mjs';
@@ -54,6 +56,8 @@ import {battleRecipe, decisionState, scorePlans, buildReport} from '../report/ba
 
 // Events whose winners make the news.
 const HEADLINE = new Set(['regional', 'international', 'japanChampionship', 'worlds']);
+// A pool team's Showdown text, with its edits (team-edits.mjs) if it has any.
+const poolText = (team, edits) => (!team ? null : edits?.length ? teamText(editedSets(team.sets, edits)) : team.text ?? null);
 
 export class CircuitController {
   constructor({battle, battlePool = null, validate = () => {}, load = () => null, save = () => {}, replayDir = null,
@@ -203,14 +207,14 @@ export class CircuitController {
     if (this.state.active?.event === eventId) {
       const ev = this.state.season.open.find(e => e.id === eventId);
       const teams = this.poolTeams(ev);
-      const {team, humanTeam} = this.teamFields(ev);
-      return {sheets: ev?.format?.sheets || 'open', text: id => { const i = team(id); return i === -1 ? humanTeam?.text ?? null : i != null ? teams?.[i]?.text ?? null : null; }};
+      const {team, edits, humanTeam} = this.teamFields(ev);
+      return {sheets: ev?.format?.sheets || 'open', text: id => { const i = team(id); return i === -1 ? humanTeam?.text ?? null : i != null ? poolText(teams?.[i], edits(id)) : null; }};
     }
     const record = readEventRecord(this.seasonDir(year), eventId);
     const teams = this.poolTeams(record);
     const rows = new Map(record ? recordRows(record).map(r => [r.id, r]) : []);
     const samePool = record?.pool == null || record.pool === teams?.length;
-    return {sheets: record?.format?.sheets || 'open', text: id => { const r = rows.get(id); return r?.team === -1 ? record.humanTeam?.text ?? null : samePool && r?.team != null ? teams?.[r.team]?.text ?? null : null; }};
+    return {sheets: record?.format?.sheets || 'open', text: id => { const r = rows.get(id); return r?.team === -1 ? record.humanTeam?.text ?? null : samePool && r?.team != null ? poolText(teams?.[r.team], record.edits?.[id]) : null; }};
   }
 
   // The open team sheets of players at an event (species, item, ability,
@@ -223,8 +227,8 @@ export class CircuitController {
       if (ev?.format?.sheets !== 'open') return null;
       at = ev;
       const teams = this.poolTeams(ev);
-      const {team, humanTeam} = this.teamFields(ev);
-      setsOf = id => { const i = team(id); return i === -1 ? this.teamSets(humanTeam?.text, ev) : i != null ? teams?.[i]?.sets : null; };
+      const {team, edits, humanTeam} = this.teamFields(ev);
+      setsOf = id => { const i = team(id); return i === -1 ? this.teamSets(humanTeam?.text, ev) : i != null ? editedSets(teams?.[i]?.sets, edits(id)) : null; };
     } else {
       const record = this.replayDir ? readEventRecord(this.seasonDir(year), eventId) : null;
       if (record?.format?.sheets !== 'open') return null;
@@ -232,7 +236,7 @@ export class CircuitController {
       const teams = this.poolTeams(record);
       const rows = new Map(recordRows(record).map(r => [r.id, r]));
       const samePool = record.pool == null || record.pool === teams?.length;
-      setsOf = id => { const r = rows.get(id); return r?.team === -1 ? this.teamSets(record.humanTeam?.text, record) : samePool && r?.team != null ? teams?.[r.team]?.sets : null; };
+      setsOf = id => { const r = rows.get(id); return r?.team === -1 ? this.teamSets(record.humanTeam?.text, record) : samePool && r?.team != null ? editedSets(teams?.[r.team]?.sets, record.edits?.[id]) : null; };
     }
     const dex = this.dex(at);
     const sheet = sets => sets?.length ? sets.map(x => ({species: dex.species.get(x.species)?.name || x.species, types: dex.species.get(x.species)?.types || [],
@@ -443,7 +447,8 @@ export class CircuitController {
       if (e.team === -1) return {own: true, title: e.teamTitle || 'Own team', species: this.teamSpecies(e.teamText, e)};
       const teams = e.team == null ? null : this.poolTeams(e);
       if (!teams || e.team == null || (e.pool != null && e.pool !== teams.length)) return null;
-      return {title: teams[e.team].title, index: e.team, species: teams[e.team].sets.map(x => x.species)};
+      const edited = !!e.edits?.length;
+      return {title: teams[e.team].title + (edited ? ' (edited)' : ''), index: e.team, edited, species: editedSets(teams[e.team].sets, e.edits).map(x => x.species)};
     };
     const seasonView = year => {
       const data = this.seasonData(year);
@@ -490,6 +495,7 @@ export class CircuitController {
     return {id, ...this.person(id), human: !!p.human, retired: retired ? p.retired : null, residence: p.residence,
       regionName: region?.name || p.residence, nationality: p.nationality, joined: p.joined ?? null, tier: p.tier || null,
       battling: p.battling ? BATTLING_ATTRIBUTES.map(k => ({key: k, value: p.battling[k]})) : null,
+      building: p.building ? BUILDING_ATTRIBUTES.map(k => ({key: k, value: p.building[k]})) : null,
       personality: p.personality ? PERSONALITY_ATTRIBUTES.map(k => ({key: k, value: p.personality[k]})) : null,
       seasons,
       favourites: {events: counted,
@@ -688,7 +694,8 @@ export class CircuitController {
     const index = teams && indexes.get(teams);
     const mine = this.state.active?.event === ev.id ? this.state.active.team : null;
     const team = id => (id === HUMAN_ID && mine ? -1 : index ? index.get(engine.teamOf(ev, id)) ?? null : null);
-    return {team, poolSize: teams?.length ?? null, humanTeam: mine && {title: mine.name, text: mine.text}};
+    const edits = id => (id === HUMAN_ID && mine ? null : engine?.editOf(ev, id)?.edits ?? null);
+    return {team, edits, poolSize: teams?.length ?? null, humanTeam: mine && {title: mine.name, text: mine.text}};
   }
 
   seasonOver() {

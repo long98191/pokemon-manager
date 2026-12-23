@@ -17,7 +17,7 @@ import {championsEngine} from '../teams/champions-engine.mjs';
 import {catalog} from '../teams/catalog.mjs';
 import {initLibrary} from '../teams/library.mjs';
 import {DEFAULT_CIRCUIT, championshipPoints, eventRegulation, regulationAt} from './config.mjs';
-import {generateWorld, addHuman, displayName, flag, HUMAN_ID} from './world.mjs';
+import {generateWorld, addHuman, addTeamBuilding, displayName, flag, HUMAN_ID} from './world.mjs';
 import {createSeason, entryStatus, leaderboard, worldsField, BLOCK_REASONS} from './season.mjs';
 import {tournamentPlacements} from './tournament.mjs';
 import {swissStandings} from './swiss.mjs';
@@ -49,10 +49,12 @@ export function newCircuitCareer({name, residence, nationality, seed, team = '',
   return state;
 }
 
-// Throws unless state is a circuit career this engine can play.
+// Throws unless state is a circuit career this engine can play. Players in
+// saves made before Team Building get their rating here (addTeamBuilding).
 export function checkCareer(state, config = DEFAULT_CIRCUIT) {
   if (state?.kind !== CAREER_KIND || state.version !== CAREER_VERSION) throw Error('Save is incompatible with this engine.');
   if (state.circuit !== config.version) throw Error('Save was made with another circuit config version.');
+  addTeamBuilding(state.world, config);
   return state;
 }
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULT_CIRCUIT, validateCircuit} from '../src/circuit/config.mjs';
-import {NAMES, generateWorld, advanceWorld, worldSummary, skillRating, battlerProfile, displayName, flag} from '../src/circuit/world.mjs';
+import {NAMES, generateWorld, advanceWorld, addHuman, addTeamBuilding, worldSummary, skillRating, battlerProfile, displayName, flag} from '../src/circuit/world.mjs';
 import {BATTLING_ATTRIBUTES, PERSONALITY_ATTRIBUTES, normalizeBattlerProfile} from '../src/ai/battler-profile.mjs';
 
 const C = DEFAULT_CIRCUIT;
@@ -89,6 +89,31 @@ test('stored ratings are the rounding of the stored talent and aptitude', () => 
   assert.equal(skillRating(C.players.skill, 0, 0, 0), 6);
   assert.equal(skillRating(C.players.skill, 0, 9, 0), 20);
   assert.equal(skillRating(C.players.skill, 0, -9, 0), 1);
+});
+
+test('Team Building: drawn from talent with its own draw and stream, never in battle', () => {
+  const tb = {...C.players.skill, loading: C.players.teamBuilding.loading};
+  for (const p of world.players.slice(0, 2000)) {
+    assert.equal(p.building.teamBuilding, skillRating(tb, C.regions[p.residence].skillShift, p.talent, p.buildAptitude));
+    assert.equal(JSON.stringify(battlerProfile(p)).includes('teamBuilding'), false);
+  }
+  const talent = world.players.map(p => p.talent), v = world.players.map(p => Math.log(p.building.teamBuilding));
+  const r = corr(talent, v);
+  assert.ok(r > 0.8 && r < 0.95, `Team Building tracks talent at ${r}`);
+  // Saves made before the attribute get the same rating, and every other draw is unchanged.
+  const old = structuredClone(world);
+  for (const p of old.players) { delete p.building; delete p.buildAptitude; }
+  assert.deepEqual(addTeamBuilding(old, C), world);
+  // It drifts between seasons like the battling draws; the human has none.
+  const a = generateWorld(C, {seed: 9});
+  addHuman(a, C, {name: 'Ash', residence: 'NA'});
+  const first = new Map(a.players.map(p => [p.id, p.buildAptitude]));
+  advanceWorld(a, C);
+  const kept = a.players.filter(p => !p.human && first.has(p.id));
+  const rr = corr(kept.map(p => first.get(p.id)), kept.map(p => p.buildAptitude));
+  assert.ok(rr > 0.9 && rr < 0.99, `Team Building carry ${rr}`);
+  assert.ok(a.players.filter(p => !p.human).every(p => p.building.teamBuilding === skillRating(tb, C.regions[p.residence].skillShift, p.talent, p.buildAptitude)));
+  assert.equal(a.players.find(p => p.human).building, undefined);
 });
 
 test('stronger players are likelier to grind', () => {

@@ -13,10 +13,63 @@
   | M-C | about 4,220 s, in two runs | 0.6935 | 0.6757 | 61 Elo |
   | M-D | 4,105 s | 0.6929 | 0.6841 | 44 Elo |
 
-- Team picking: M-D teams are closer in strength, so at first the best 8.6% of players all brought its single top-rated team. Targets past a pool's ends now share its best or worst 1% of teams; the most common team is 0.5% of picks in M-D. Picked teams' true quality SD (target 72) and skill link (target 0.80): M-A 72.3 and 0.80, M-B 70.3 and 0.80, M-C 70.8 and 0.80, M-D 62.4 and 0.77. In M-D stronger players' team edge is therefore a little smaller in simulated matches than in quick results.
+- Team picking: M-D teams are closer in strength, so at first the top 8.6% of players all brought its single top-rated team. Targets past a pool's ends now share its best or worst 1% of teams; the most common team is 0.5% of picks in M-D. Picked teams' true quality SD (target 72) and Team Building link (target 0.80): M-A 71.9 and 0.80, M-B 69.6 and 0.79, M-C 70.6 and 0.79, M-D 62.3 and 0.76. In M-D better builders' edge is therefore a little smaller in simulated matches than in quick results.
 - Fix: the M-C and M-D team builder listed the new Mega Evolutions (Garchomp-Mega-Z, Absol-Mega-Z, Lucario-Mega-Z) as Pokémon to pick.
-- Checked with real battles: a Regional's top cut in each regulation, and a career crossing into M-D and playing a Local there (131 games in 80 s on 4 workers), without failed battles.
-- Tests: schedule, stops, each event's pool, older saves and team picking in every regulation (`test/circuit-career.test.mjs`, `test/circuit-simulate.test.mjs`).
+- Team edits (Team builder.4) use the event's own regulation: its team pool, duel library, ratings and legality. `circuitEngine` takes `builder` as a function of the format id too.
+- Checked with real battles and edited teams: a Regional's top cut in each regulation, and a career crossing into M-D and playing a Local there (118 games in 82 s on 4 workers of a 4-core cloud container), without failed battles.
+- Tests: schedule, stops, each event's pool, older saves, team picking in every regulation and team edits in M-D (`test/circuit-career.test.mjs`, `test/circuit-simulate.test.mjs`, `test/circuit-team-edits.test.mjs`). Full suite 660/660.
+
+### Team builder.4 (the circuit hook: fully simulated players edit their teams)
+- Last of the four steps towards AI players who build their own teams. As Long decided on 22 December, a player who plays a fully simulated match now brings their pool team edited for the field they expect: up to two swaps from the duel library by the team builder, with its role penalty of 50 Elo for each support role lost. Quick-resolved matches still use the pool pick, and quick resolve does not see edits. `circuitEngine({editTeams})` turns edits on (the default); `npm run circuit:season -- --edits 0` plays without them.
+- Team Building sets how well a player reads the meta. The builder scores edits against 8 teams the player expects to meet (`scoutField` in `src/circuit/team-edits.mjs`). Each one is a team someone at the event really brings with a chance that rises from 0 at rating 1 to 1 at rating 20; otherwise it is a random pool team. The field team reader from Team builder.3 (`readField`) is gone: events hardly ever have two players with the same team (813 different teams among 1,010 entrants at one Regional), so there were no team weights to misread.
+- Each player has their own taste in builds: a fixed bonus per library build, drawn from their id with a spread of 40 Elo, which picks among the swaps that really gain. Without it, every edit reached for the same few attackers. Over a season's 312 edited teams (a hybrid season with instant fake battles, seed 2027), with the taste spread set to:
+
+  | Taste spread | Archaludon in edited teams | Dragonite | Basculegion | Different builds swapped in | Different species | Predicted gain a team |
+  |---|---|---|---|---|---|---|
+  | Before edits | 4% | 6% | 71% | | | |
+  | 0 | 69% | 60% | 20% | 81 | 20 | +95 Elo |
+  | 20 | 47% | 53% | 34% | 198 | 33 | +70 Elo |
+  | 40 (chosen) | 33% | 43% | 43% | 237 | 36 | +53 Elo |
+  | 80 | 28% | 36% | 46% | 257 | 42 | +43 Elo |
+
+  Garchomp (90% to 99%), Kingambit (79% to 84%) and Sneasler (about 80%) were already on most top-cut teams before any edit. In the engine test edited teams won about 0.4 of their predicted gain.
+- Speed: the builder's swap search now updates the duel grid's sums for the one slot that changes instead of scoring every candidate team in full. It picks the same swaps as the full search (checked on 60 teams and in the tests) and takes 36 ms an edit instead of 434 ms. A hybrid season with real battles (seed 7, 4 workers, Intel Xeon 2.10 GHz) took 531 s with edits (312 teams edited in 16.5 s, 665 games) and 506 s without them (694 games), so edits added about 5%. A 1,024-player Regional the human enters edits about 350 teams, which takes about 11 s.
+- Event records keep each edited player's swaps (`edits`, by player id). Usage pages, open team sheets, replays' team texts and player profiles show the edited team, and profiles mark it "(edited)". Records made before this have no edits and read as before.
+- Tests: scouting, taste, the edits themselves (legal, gaining, the same for the same player and event), only fully simulated players being edited, and the incremental search matching the full one. Full suite 652/652.
+
+### Team builder.3 (the Team Building attribute)
+- Step 3 of 4 towards AI players who build their own teams. Circuit players now have a Team Building rating (1 to 20), as Long decided on 22 December: it decides how good the teams they bring are and never changes how they battle (it is not in the battler profile). Player profiles show it beside the battling attributes; the human has none, since they build their own team.
+- It is drawn like a battling attribute: log-normal on the same median and spread, from the player's talent with its own loading of 0.9 (`players.teamBuilding.loading`) and its own draw, which drifts between seasons like the others. The draw comes from a random stream of its own, so every other draw is unchanged: the same seed gives the same players as before, and careers saved before this get the same ratings when they load. Its correlation with a player's battling strength is 0.82.
+- Team quality in quick resolve, and the pool team a fully simulated player is handed, now follow Team Building instead of battling strength, at `quickResolve.teamBuildingCorrelation` 0.8 (the old `teamSkillCorrelation`, also 0.8). Team quality uses the rating before rounding, so players with the same rating still bring different teams. The picker meets its targets: picked teams' true quality SD 71.8 and 71.6 (quick resolve's 72) and Team Building link 0.798 on two worlds (68,000 picks each); the link to battling strength falls from 0.80 to 0.66, and players still bring a different team almost every event (3.99 different teams in 4 events).
+- Regional targets, 240 NA Regionals of 1,000 players on 24 worlds, top 1% of players by battling strength (targets 55-70% / 15-20% / about a third):
+
+  | | Day 2 | Top 8 | Title |
+  |---|---|---|---|
+  | Before (battling strength, link 0.8) | 61.0% | 18.3% | 40.0% |
+  | Team Building, loading 0.9, link 0.8 (chosen) | 59.7% | 18.3% | 39.2% |
+  | Team Building, loading 0.8, link 0.8 | 55.3% | 16.3% | 40.9% |
+  | Team Building, loading 0.9, link 0.85 | 61.4% | 19.6% | 43.0% |
+
+  A link above about 0.85 would leave the picker no room for the event's own draw (its targets are already 0.91 of the way to the rating), so players would bring the same team to every event. On these 240 events the title rate is above the design's third both before and after; the first 80, the set measured in Circuit.8, gave 35.0% and 33.8%.
+- `readField(weights, rating, seed)` in the builder is how a builder with a given rating sees the field: each team's weight is read with an error that shrinks from rating 1 to none at 20, blended towards an even field. Nothing uses it yet; the circuit hook (step 4) will hand the builder each player's reading of the field and size the error in games.
+- Tests: Team Building's draw, drift and old saves (`circuit-world`, `circuit-career`), better builders bring better teams with the same battling attributes (`circuit-season`), the picker's Team Building link (`circuit-simulate`), `readField` (`auto-team-builder`). The Japan path test in `circuit-career` now uses seed 13, where the stand-in qualifies again. Full suite 648/648.
+
+### Team builder.2 (the builder: pool ranking and edits with a support role penalty)
+- Step 2 of 4 towards AI players who build their own teams. `createTeamBuilder` (`src/teams/team-builder.mjs`) scores a team against a weighted field in Elo a game (its species rating plus its mean duel matchup against the field's teams), ranks pool teams against a field, and edits a team with up to two greedy swaps from the duel library, kept legal (one Pokémon per Pokédex number, one of each item, no more than two Mega Stones unless the team already had more, the validator's check).
+- Support roles (`SUPPORT_ROLES`): Fake Out, speed control, Trick Room, redirection, Intimidate, Wide and Quick Guard, screens, disruption (Taunt, Encore, sleep, Will-O-Wisp, Parting Shot, Snarl and the like), Helping Hand and a weather setter. Long chose on 22 December to charge an edit for each role the team loses rather than forbid it. The default, `DEFAULT_ROLE_PENALTY`, is 50 Elo a role.
+- Duel libraries: past the 1,000 most used builds, every other pool species now gets its own most used build (16% of M-A pool teams had a species outside the library), so a pool set always has a stand-in: its build, else its species' most used build. 1,086 to 1,117 builds per regulation, 633 to 817 s each on 4 workers, 1.1 to 1.2 MB of layers. Ranking all 4,723 M-A pool teams against 8 teams takes 0.6 s, and an edit 0.4 s, on one worker.
+- Engine test, `npm run benchmark:team-builder` (the 8 most seen M-A pool teams as the field; 30 other pool teams played as they are and edited with each penalty; both sides of every field team, the same trainers at every battling attribute 12 and the same seeds for every version; 1,376 games after shared games, 1,203 s on 4 workers of a 4-core cloud container, Intel Xeon 2.10 GHz, no failed games):
+
+  | | Win rate against the field | Change (95% interval) | Predicted change | Support roles lost a team |
+  |---|---|---|---|---|
+  | As in the pool | 45.4% | | | |
+  | Edited, no penalty | 57.5% | +12.1 (+7.1 to +17.1) | +222 Elo | 1.53 |
+  | Penalty 25 | 56.0% | +10.6 (+5.4 to +15.8) | +212 Elo | 0.73 |
+  | Penalty 50 | 58.8% | +13.3 (+7.7 to +19.0) | +194 Elo | 0.23 |
+
+- The penalty costs nothing measurable here: at 50 the edits keep nearly every role and win as much as without one. The games gave about 85 to 95 Elo where the builder predicted about 200 (the selection inflates the duel gains), so a later step that turns a builder's score into a result should shrink it by about 0.4.
+- What the edits do against this field: Mega Dragonite (Draco Meteor, Hurricane, Thunder) is swapped in 24 times out of 60 swaps, then Choice Scarf Garchomp, Choice Scarf or White Herb Archaludon and Roseli Berry Garchomp. With the penalty the swaps take out Rotom-Wash, Meganium, Gengar, Aerodactyl and Kangaskhan rather than Farigiraf, Incineroar and Whimsicott. Every team reaching for the same Pokémon is what the Team Building attribute and a field that changes through a season should spread out.
+- Tests: `test/auto-team-builder.test.mjs` (roles, stand-ins, ranking, legal edits that keep roles under a high penalty); the duel library test checks that every pool species has a build. `npm test`: 646 of 646 passed.
 
 ### Team builder.1 (duels between Pokémon and the build library)
 - The first build step of AI players who build their own teams. Long decided on 22 December: fully simulated players bring pool teams with edits, quick-resolved players pick from the pool, teams built from scratch wait until support is scored, and building skill becomes a new Team Building attribute that never affects battling. Before this step, an engine test of the prototype said go: on 1,440 games, pool teams given two edits towards a better duel score against a fixed field of 8 pool teams won 56.5% against it, against 47.7% unedited (+8.7 points, 95% interval +2.1 to +15.2), and 32.5% with the two worst edits. The edits gained about 0.64 of what the model predicted, and most of them swapped a support Pokémon for an attacker: the duels leave support out. Design and test: the "Automatic team builder: feasibility" doc.

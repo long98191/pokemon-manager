@@ -60,7 +60,10 @@ test('event records keep every entrant\'s place, record, drop round and team', (
     // Every match counted once for each side.
     const all = [...rec.values()];
     assert.equal(all.reduce((s, r) => s + r.w, 0) - t.swiss.log.filter(([, , b]) => b === null).length, all.reduce((s, r) => s + r.l, 0));
-    const record = eventRecord(t, ev, {team: id => (id === 'x1' ? -1 : Number(id.slice(1)) % 3), poolSize: 3, humanTeam: {title: 'Mine', text: 'Pikachu'}});
+    // x3 brings pool team 0 with its second Pokémon swapped for a Pelipper.
+    const swap = [[1, {species: 'Pelipper', item: 'Damp Rock', ability: 'Drizzle', nature: 'Modest', moves: ['Hurricane']}]];
+    const record = eventRecord(t, ev, {team: id => (id === 'x1' ? -1 : Number(id.slice(1)) % 3), edits: id => (id === 'x3' ? swap : null),
+      poolSize: 3, humanTeam: {title: 'Mine', text: 'Pikachu'}});
     writeEventRecord(dir, record);
     const back = readEventRecord(dir, ev.id);
     const rows = recordRows(back);
@@ -74,13 +77,15 @@ test('event records keep every entrant\'s place, record, drop round and team', (
     assert.equal(back.bracket.matches.length, 7);
     const index = playerEvents(dir);
     assert.deepEqual(index.get('x1')[0], {event: ev.id, kind: 'regional', field: 300, place: rows.find(r => r.id === 'x1').place,
-      w: rec.get('x1').w, l: rec.get('x1').l, d: 0, team: -1, pool: 3, regulation: 'M-A', teamTitle: 'Mine', teamText: 'Pikachu'});
+      w: rec.get('x1').w, l: rec.get('x1').l, d: 0, team: -1, pool: 3, regulation: 'M-A', edits: null, teamTitle: 'Mine', teamText: 'Pikachu'});
+    assert.deepEqual(back.edits, {x3: swap});
+    assert.deepEqual(index.get('x3')[0].edits, swap);
     // Usage over the three pool teams and the human's own.
     const pool = [[['Incineroar', 'Fake Out'], ['Rillaboom', 'Fake Out']], [['Incineroar', 'Knock Off']], [['Pelipper', 'Hurricane']]]
       .map(sets => ({sets: sets.map(([species, move]) => ({species, item: 'Sitrus Berry', ability: 'X', nature: 'Adamant', moves: [move]}))}));
     const u = usageStats(back, pool, championsDex, {teamSets: () => [{species: 'Pikachu', moves: ['Thunderbolt']}]});
     assert.equal(u.teams, 300);
-    assert.deepEqual(u.species.map(s => [s.name, s.count]), [['Incineroar', 199], ['Pelipper', 100], ['Rillaboom', 100], ['Pikachu', 1]]);
+    assert.deepEqual(u.species.map(s => [s.name, s.count]), [['Incineroar', 199], ['Pelipper', 101], ['Rillaboom', 99], ['Pikachu', 1]]);
     assert.equal(u.species[0].moves[0].name, 'Fake Out');
     assert.deepEqual(u.species[0].types, ['Fire', 'Dark']);
     const cut = usageStats(back, pool, championsDex, {scope: 'cut'});
