@@ -35,6 +35,8 @@ export const BOARD_SIZE = 200;
 export const SEED_ENTRANTS = 500;
 // Top builds kept per week in a board's history, for the Meta page.
 export const HISTORY_SIZE = 12;
+// Top Pokémon kept per week in a board's history, for the Meta page's change.
+export const SPECIES_HISTORY_SIZE = 40;
 // The pool's starting entries weigh this much each: about what an entrant
 // earns on average (1.1 at Regionals and Internationals, 1.2 at Locals and
 // Worlds in a 2027 season), so the seed is in
@@ -232,10 +234,40 @@ export function boardTop(board, n = BOARD_SIZE) {
     .map(([key, weight]) => ({key, weight, share: Math.min(1, 6 * weight / total)}));
 }
 
+// The board's builds grouped by Pokémon, most weight first: {species (the
+// build key's), weight, n, keys (its builds, most weight first), share (of
+// teams, as boardTop's)}. A team holds one build of a Pokémon, so a
+// Pokémon's share is the sum of its builds'.
+export function speciesTop(board, n = Infinity) {
+  const total = Object.values(board.w).reduce((a, b) => a + b, 0) + (board.rest || 0) || 1;
+  const by = new Map();
+  for (const [key, weight] of Object.entries(board.w).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))) {
+    const species = JSON.parse(key)[0];
+    if (!by.has(species)) by.set(species, {species, weight: 0, n: 0, keys: []});
+    const e = by.get(species);
+    e.weight += weight;
+    e.n += board.n?.[key] || 0;
+    e.keys.push(key);
+  }
+  return [...by.values()].sort((a, b) => b.weight - a.weight || (a.species < b.species ? -1 : 1)).slice(0, n)
+    .map(e => ({...e, share: Math.min(1, 6 * e.weight / total)}));
+}
+
+// A Pokémon's form over all its builds (as buildForm): e from speciesTop.
+export function speciesForm(board, e) {
+  if (!e.n) return 0;
+  const W = Object.values(board.w).reduce((a, b) => a + b, 0) + (board.rest || 0);
+  const N = Object.values(board.n).reduce((a, b) => a + b, 0) + (board.restN || 0);
+  const avg = W / N;
+  return Math.log((e.weight + FORM_PRIOR * avg) / (e.n + FORM_PRIOR) / avg);
+}
+
 function snapshot(board) {
   const top = boardTop(board, HISTORY_SIZE).map(x => [x.key, Math.round(x.share * 1000) / 1000]);
-  if (board.history.length > (board.from || 0) && board.history.at(-1).week === board.week) board.history[board.history.length - 1] = {week: board.week, top};
-  else board.history.push({week: board.week, top});
+  const species = speciesTop(board, SPECIES_HISTORY_SIZE).map(x => [x.species, Math.round(x.share * 1000) / 1000]);
+  const entry = {week: board.week, top, species};
+  if (board.history.length > (board.from || 0) && board.history.at(-1).week === board.week) board.history[board.history.length - 1] = entry;
+  else board.history.push(entry);
 }
 
 // A build key as {species, item, ability, moves}.

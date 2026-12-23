@@ -69,7 +69,12 @@ test('circuit pages render every tab of a career', async () => {
   assert.match(meta, /class="move-tag" title="Protect \(Normal\)"/);
   assert.deepEqual(['Protect', 'Kowtow Cleave', 'Wordddd1 Wordddd2 Wordddd3', 'Supercalifragilistic'].map(m => abbreviateMove(m)),
     ['Protect', 'K. Cleave', 'W. W. Wordd…', 'Supercalifr…']);
-  assert.equal((meta.match(/<tr class=""><td>/g) || []).length, 30);
+  // One row per Pokémon, clickable for its moves, items, abilities and builds.
+  assert.equal((meta.match(/<details class="meta-row">/g) || []).length, 30);
+  const board = metaCtrl.metaBoard('NA');
+  assert.equal(new Set(board.rows.map(r => r.species)).size, board.rows.length);
+  assert.ok(board.rows.every(r => r.moves.length <= 4 && r.detail.builds.length >= 1 && r.detail.moves.slice(0, 4).every(m => r.moves.includes(m.name))));
+  assert.ok(board.rows.some(r => r.detail.buildCount > 1));
   // Usage by week: a line per Pokémon, the latest week's top three highlighted, the rest toggled by name.
   meta = await page();
   assert.match(meta, /Usage by week · All regions · 2027/);

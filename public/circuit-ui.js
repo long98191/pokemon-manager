@@ -324,10 +324,20 @@ function meta(c) {
     : r.before - r.share >= 0.005 ? `<span class="red">−${pct(r.before - r.share)}</span>` : '<span class="muted">–</span>';
   const form = r => r.form == null ? '<span class="muted">–</span>' : r.form >= 0.005 ? `<span class="green">+${pct(r.form)}</span>`
     : r.form <= -0.005 ? `<span class="red">−${pct(-r.form)}</span>` : '<span class="muted">0%</span>';
-  const rows = v.rows.map(r => tr([r.rank, `<strong>${E(r.species)}</strong> ${r.types.map(typeTag).join('')}`, E(r.item), E(r.ability), `<span class="move-tags">${r.moves.map((m, i) => moveTag(m, r.moveTypes?.[i])).join('')}</span>`, pct(r.share), move(r), form(r)]));
-  const note = `<p class="tb-hint">Builds weighted by results (entering, Day 2, top cut, titles), older results fading by half every 4 weeks. Share is per team. Form is results per team against the board's average: players copy builds in form. Regulation ${E(v.regulation)}: the board started again from its pool when the regulation began. Updated ${E(day(v.date))} after ${v.events} events; change since week ${v.beforeWeek}.</p>`;
+  const list = items => items.map(x => `<div>${E(x.name)} <span class="muted">${pct(x.share)}</span></div>`).join('');
+  const tags = (moves, types) => `<span class="move-tags">${moves.map((m, i) => moveTag(m, types?.[i])).join('')}</span>`;
+  const rows = v.rows.map(r => {
+    const d = r.detail;
+    const builds = d ? d.builds.map(b => `<div class="meta-build">${tags(b.moves, b.moveTypes)}<span>${E(b.item)} · ${E(b.ability)}</span><span class="muted">${pct(b.share)}</span></div>`).join('') : '';
+    return `<details class="meta-row"><summary><span class="muted">${r.rank}</span><span><strong>${E(r.species)}</strong> ${r.types.map(typeTag).join('')}</span>
+      <span>${E(r.item)}</span><span>${E(r.ability)}</span>${tags(r.moves, r.moveTypes)}<span>${pct(r.share)}</span><span>${move(r)}</span><span>${form(r)}</span></summary>
+      ${d ? `<div class="usage-detail meta-detail"><div><div class="tiny">Moves</div>${list(d.moves)}</div><div><div class="tiny">Items</div>${list(d.items)}</div>
+      <div><div class="tiny">Abilities</div>${list(d.abilities)}</div>
+      <div class="meta-builds"><div class="tiny">${d.buildCount > d.builds.length ? `Top ${d.builds.length} of ${d.buildCount} builds` : d.buildCount === 1 ? 'Its build' : `Its ${d.buildCount} builds`}</div>${builds}</div></div>` : ''}</details>`;
+  }).join('');
+  const note = `<p class="tb-hint">Builds weighted by results (entering, Day 2, top cut, titles), older results fading by half every 4 weeks. Each row is a Pokémon over all its builds: share of teams that bring it, its most used moves, item and ability. Form is results per team against the board's average: players copy builds in form. Click a Pokémon for its moves, items, abilities and builds. Regulation ${E(v.regulation)}: the board started again from its pool when the regulation began. Updated ${E(day(v.date))} after ${v.events} events; change since week ${v.beforeWeek}.</p>`;
   return USAGE_STYLE + card(`Meta · ${E(v.regions.find(r => r.code === region)?.name || region)}`, tabs + '<div class="spacer"></div>' + note
-    + `<div class="meta-board">${table(['#', 'Pokémon', 'Item', 'Ability', 'Moves', 'Share', 'Change', 'Form'], rows)}</div>`)
+    + `<div class="meta-board"><div class="meta-scroll"><div class="meta-head"><span>#</span><span>Pokémon</span><span>Top item</span><span>Top ability</span><span>Top moves</span><span>Share</span><span>Change</span><span>Form</span></div>${rows}</div></div>`)
     + '<div class="section"></div>' + weeklyUsageCard(region);
 }
 
@@ -465,7 +475,7 @@ const USAGE_STYLE = `<style>.uc-wrap{position:relative;margin:10px 0}.uc-plot{wi
 .uc-tip{position:absolute;pointer-events:none;background:#101a22;border:1px solid #415464;border-radius:7px;padding:8px 10px;font-size:12px;min-width:170px;box-shadow:0 6px 20px #0008}
 .uc-tip strong,.uc-tip small{display:block}.uc-tip small{color:var(--muted);margin-bottom:4px}.uc-tip div{display:flex;align-items:center;gap:6px}.uc-tip b{margin-left:auto;padding-left:12px;font-variant-numeric:tabular-nums}
 .uc-tip i{width:9px;height:9px;border-radius:50%;display:inline-block}
-.meta-board .tablewrap{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}.meta-board table{font-size:12px}
+.meta-scroll{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px;font-size:12px}.meta-head,.meta-row>summary{display:grid;grid-template-columns:26px minmax(150px,1.2fr) minmax(90px,.8fr) minmax(90px,.8fr) 380px 52px 52px 52px;gap:8px;align-items:center;padding:6px 8px;min-width:900px}.meta-head{position:sticky;top:0;z-index:1;background:var(--panel);font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-weight:650;border-bottom:1px solid var(--line)}.meta-row{border-bottom:1px solid var(--line)}.meta-row>summary{cursor:pointer;list-style:none}.meta-row>summary::-webkit-details-marker{display:none}.meta-row>summary:hover,.meta-row[open]>summary{background:#1b2a35}.meta-detail{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,2.2fr);font-size:12px;padding-left:42px}.meta-build{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin:3px 0 6px}
 .meta-board th,.meta-board td{padding:6px 8px}.move-tags{display:inline-flex;gap:4px}.move-tag{display:inline-block;width:92px;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:600;line-height:16px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}.meta-board thead th{position:sticky;top:0;z-index:1;background:var(--panel)}
 .uc-layout{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:14px;align-items:stretch}.uc-main{min-width:0}
 .uc-side{position:relative;min-height:240px}.uc-list{position:absolute;inset:10px 0 0 0;overflow-y:auto;border:1px solid var(--line);border-radius:8px;background:#142029}
