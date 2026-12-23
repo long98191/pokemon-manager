@@ -14,6 +14,10 @@
 - Usage moves as before: 4-week drift of top-20 species 1.7 points in M-A and 3.4 in M-D in season 1 (1.6 and 3.6 without), 2.2 in season 2 (1.9). Region-week peaks stay at or below half (44%); in season 2 the most used regional build (Rillaboom @ Assault Vest, 46-49%) falls to 35-39% four weeks later with or without the fit. The Worlds peak swings between 49% and 75% with small changes (one event of 340 players), so step 4 neither causes nor cures it.
 - Time: a fake-battle season takes 16 s instead of 6 s (one thread); a hybrid season with real battles takes about 500 s on 4 workers, so about 2% more.
 
+### Start-up install check
+- Bug (Long, 23 Dec): after pulling the regulation changes without running `npm install`, the circuit career sat on "Preparing" for 15+ minutes at the change to Regulation M-B, which needs the new `@pkmn/sim-champions-latest` package. `npm start` now checks `node_modules` against `package.json` first (every dependency present, exact pins at their version) and stops with "Run npm install" and the list of problems (`src/check-install.mjs`).
+- Test: `test/check-install.test.mjs`.
+
 ### Evolving meta.3 (forecasting: edits read the meta board)
 - Step 3 of the evolving meta plan. A fully simulated player who edits their team now scouts the meta instead of the event's own field: each of the 8 teams they expect is, with chance (Team Building - 1) / 19, six builds drawn by share from their meta board (their region's blended 70/30 with the global one, Japan its own, as for copying), and otherwise a random pool team. The board is the event's read, a week before it, so edits include the builds winning lately, edited ones too, and a better builder plans against more of them. Before, a top builder read the event's actual field (the pool teams its players bring), which nobody could know. Without a read (a season's or regulation's first weeks, or no board) scouting is as before.
 - Reads keep each board's 40 heaviest builds with their shares (`READ_TOP`), about 23 KB more per read; a build's set is its first one in the regulation's pool. `circuitEngine({forecast: false})` scouts as before, for comparisons.
