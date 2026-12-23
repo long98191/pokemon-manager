@@ -1,5 +1,23 @@
 # Changelog
 
+### Regulations.4 (the career changes regulation)
+- Step 4 of 4. A circuit career follows the real regulation lengths from its first season's start, as Long decided on 22 December: Regulation M-A in season weeks 0-9, M-B 10-21, M-C 22-33 and M-D from week 34 through Worlds. Later seasons stay in M-D. The schedule is `regulations` in `DEFAULT_CIRCUIT`.
+- Every event is played in its own regulation: legal Pokémon, simulator, AI players' teams and ratings, usage, team sheets, replays and in-game reports.
+- Advancing stops when a new regulation begins. The Home page lists the Pokémon it adds (22 in M-B, 23 in M-C, 24 in M-D) and offers the team builder, which switches to the new regulation. Teams from an earlier regulation stay legal, so keeping yours is allowed. The calendar and event pages show each event's regulation, and the Damage Calc tab opens on the current one.
+- Saved careers join the schedule where they stand: events already opened stay M-A and the rest follow their week.
+- Team ratings for the three new pools (`benchmark:team-pool -- --format <format> --blocks 2500 --workers 4`, 5,000 games each, no failed games, on 4 workers of a 4-core cloud container), with the 22 December calibration games. Log loss is cross-validated on the pool games:
+
+  | | Game time | Log loss: side only | Log loss: ratings | True team quality SD |
+  |---|---|---|---|---|
+  | M-B | 4,886 s | 0.6934 | 0.6759 | 63 Elo |
+  | M-C | about 4,220 s, in two runs | 0.6935 | 0.6757 | 61 Elo |
+  | M-D | 4,105 s | 0.6929 | 0.6841 | 44 Elo |
+
+- Team picking: M-D teams are closer in strength, so at first the best 8.6% of players all brought its single top-rated team. Targets past a pool's ends now share its best or worst 1% of teams; the most common team is 0.5% of picks in M-D. Picked teams' true quality SD (target 72) and skill link (target 0.80): M-A 72.3 and 0.80, M-B 70.3 and 0.80, M-C 70.8 and 0.80, M-D 62.4 and 0.77. In M-D stronger players' team edge is therefore a little smaller in simulated matches than in quick results.
+- Fix: the M-C and M-D team builder listed the new Mega Evolutions (Garchomp-Mega-Z, Absol-Mega-Z, Lucario-Mega-Z) as Pokémon to pick.
+- Checked with real battles: a Regional's top cut in each regulation, and a career crossing into M-D and playing a Local there (131 games in 80 s on 4 workers), without failed battles.
+- Tests: schedule, stops, each event's pool, older saves and team picking in every regulation (`test/circuit-career.test.mjs`, `test/circuit-simulate.test.mjs`).
+
 ### Team builder.1 (duels between Pokémon and the build library)
 - The first build step of AI players who build their own teams. Long decided on 22 December: fully simulated players bring pool teams with edits, quick-resolved players pick from the pool, teams built from scratch wait until support is scored, and building skill becomes a new Team Building attribute that never affects battling. Before this step, an engine test of the prototype said go: on 1,440 games, pool teams given two edits towards a better duel score against a fixed field of 8 pool teams won 56.5% against it, against 47.7% unedited (+8.7 points, 95% interval +2.1 to +15.2), and 32.5% with the two worst edits. The edits gained about 0.64 of what the model predicted, and most of them swapped a support Pokémon for an attacker: the duels leave support out. Design and test: the "Automatic team builder: feasibility" doc.
 - Duels (`src/teams/duel.mjs`): `duel(a, b)` plays two full sets 1v1 for up to 6 turns on the Damage Calc tab's numbers (moves, items, abilities, spreads, Mega Evolution and the regulation's own corrections), each side using its best damaging move by expected damage, and scores (a's HP left - b's HP left + 1) / 2, so a duel and its reverse add up to 1. On top of the calculator: Intimidate, resist berries and Focus Sash used up, Sturdy, Unburden and Acrobatics, charge and recharge moves, and, new since the prototype, recoil, draining moves, Life Orb, Mind Blown and Steel Beam, Rough Skin, Iron Barbs and Rocky Helmet, sure stat changes (Draco Meteor, Close Combat, Icy Wind, Snarl, Flame Charge, with Contrary, Defiant, Competitive, Clear Body, Clear Amulet, Shield Dust, Covert Cloak, Sheer Force and White Herb), Multiscale and Shadow Shield only at full HP, and Eruption, Water Spout and Dragon Energy falling with HP. A Pokémon that can knock the other out picks the move that does it at the least cost to itself. Weather comes from setter abilities (a Mega's included); two different setters cancel out. `duelTrace` shows a duel turn by turn. 0.9 ms a duel on one worker.
