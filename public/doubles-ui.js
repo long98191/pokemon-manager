@@ -597,12 +597,13 @@ function recapCard(r, names, key) {
       let bars, detail;
       if (tab === 'damage') {
         bars = barOf(m.dealt, sorted(m.dealtTo), max, 'dealt') + barOf(m.received, sorted(m.receivedFrom), max, 'received');
-        detail = list('Dealt to', sorted(m.dealtTo)) + list('Received from', sorted(m.receivedFrom));
+        const dealt = list('Dealt to', sorted(m.dealtTo)), got = list('Received from', sorted(m.receivedFrom));
+        detail = dealt + (dealt && got ? '<hr class="recap-sep">' : '') + got;
       } else {
         const to = tab === 'boosts' ? m.boostsTo : m.dropsTo, total = tab === 'boosts' ? m.boosts : m.drops;
         bars = barOf(total, sorted(to), max, tab);
         detail = total ? list(tab === 'boosts' ? 'Given to' : 'Taken from', sorted(to).map(([id, v]) => [id === m.id ? 'self' : id, v]))
-          + `<span class="tiny">Stats</span><span class="muted recap-stats">${stats(tab === 'boosts' ? m.boostStats : m.dropStats)}</span>` : '';
+          + `<hr class="recap-sep"><span class="tiny">Stats</span><span class="muted recap-stats">${stats(tab === 'boosts' ? m.boostStats : m.dropStats)}</span>` : '';
       }
       return `<button class="recap-row${on ? ' on' : ''}" data-double="rp:recap-sel:${E(m.id)}" aria-pressed="${on}"><span class="recap-name">${E(m.species)}</span><span class="recap-bars">${bars}</span>
         ${detail ? `<span class="recap-detail">${detail}</span>` : ''}</button>`;
