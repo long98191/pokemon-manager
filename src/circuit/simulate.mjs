@@ -90,6 +90,8 @@ export async function simulateMatch(m, {battle, side, formatId = DEVELOPMENT_FOR
 //   and index of its match and both players' team titles.
 // - ownTeam(ev, id): a player's own team for the event ({title, text}), or
 //   null to pick a pool team (the human's registered team, say).
+// - forecast (default true): edits scout the event's meta board read
+//   (Evolving meta.3) instead of the event's own field.
 // - editTeams (default true): a player who plays a fully simulated match
 //   brings their pool team edited for the field they expect, read through
 //   their Team Building (team-edits.mjs); teamOf(ev, id) stays the pool pick
@@ -103,7 +105,7 @@ export async function simulateMatch(m, {battle, side, formatId = DEVELOPMENT_FOR
 // quick-resolved instead. To play an event a wave at a time (the human's
 // event, with saves in between), use tournament(ev) and eventPlan(ev, t).
 export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid', followed = [], onGame, ratings, ownTeam, battleOf,
-  editTeams = true, builder}) {
+  editTeams = true, builder, forecast = true}) {
   if (!FIDELITIES.includes(fidelity)) throw Error('Unknown fidelity: ' + fidelity);
   const strength = playerStrengths(world, config), edges = teamEdges(world, config);
   const byId = new Map(world.players.map(p => [p.id, p]));
@@ -151,6 +153,36 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
       return Math.exp(beta * h);
     }};
   };
+  // Forecasting (Evolving meta.3): the board a player scouts for their edit,
+  // their region's blended with the global one as for copying, as the sets
+  // of its builds (from the pool) and their shares.
+  const setsByKey = new Map(), scouts = new Map();
+  const setOf = (formatId, key) => {
+    let m = setsByKey.get(formatId);
+    if (!m) {
+      setsByKey.set(formatId, m = new Map());
+      for (const t of pickerFor(formatId).teams) for (const x of t.sets) { const k = buildKey(x, formatId); if (!m.has(k)) m.set(k, x); }
+    }
+    return m.get(key) ?? null;
+  };
+  const scoutBoard = (ev, p) => {
+    const top = forecast ? ev.meta?.top : null;
+    if (!top) return null;
+    const code = config.regions[p.residence] ? p.residence : null, key = ev.id + '|' + code;
+    if (scouts.has(key)) return scouts.get(key);
+    const g = copy?.globalBlend ?? 0, w = new Map(), formatId = eventFormatId(ev);
+    for (const [k, share] of (code && top[code]) || []) w.set(k, (w.get(k) || 0) + (1 - g) * share);
+    for (const [k, share] of top[GLOBAL] || []) w.set(k, (w.get(k) || 0) + g * share);
+    const sets = [], weights = [];
+    for (const [k, x] of [...w].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))) {
+      const set = setOf(formatId, k);
+      if (set) { sets.push(set); weights.push(x); }
+    }
+    const board = {sets, weights};
+    scouts.set(key, board);
+    if (scouts.size > 256) scouts.delete(scouts.keys().next().value);
+    return board;
+  };
   const poolPick = (ev, id) => {
     const pick = pickerOf(ev);
     return pick(pickTeamQuality(edges, ev, id, config, pick.ratingSd), teamTieBreak(ev, id), leanOf(ev, id));
@@ -190,7 +222,7 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
     if (!t) {
       const t0 = performance.now();
       e.field ??= ev.players.filter(x => !byId.get(x)?.human).map(x => poolPick(ev, x));
-      t = editorOf(ev)(ev, id, poolPick(ev, id), rating, e.field);
+      t = editorOf(ev)(ev, id, poolPick(ev, id), rating, e.field, scoutBoard(ev, p));
       e.teams.set(id, t);
       stats.edits++;
       stats.editMs += performance.now() - t0;
