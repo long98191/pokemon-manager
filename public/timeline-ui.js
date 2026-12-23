@@ -171,7 +171,7 @@ function describe(m, c, model) {
       if (!events.some(e => e.entry.state !== 'closed')) return {title: `Registration closed: ${names}`, line: mine?.mine ? `You finished ${ord(mine.mine.place)} at ${mine.name}.` : 'You did not enter.',
         body: `<p>Played on ${E(longDay(m.on))}.</p>${events.length ? events.map(e => eventRow(c, model, e)).join('') : m.events.map(x => `<div class="listitem">${E(x.name)}</div>`).join('')}`};
       return {title: `Registration open: ${names}`, line: mine ? `You registered for ${mine.name}.` : `On ${h.day(m.on)}. You are not registered.`,
-        body: `<p>These events take place on ${E(longDay(m.on))}, and registration closes when they begin. You can enter one event that weekend. If you do nothing, they go ahead without you.</p>
+        body: `<p>${events.length > 1 ? `These events take place on ${E(longDay(m.on))}, and you can enter one of them.` : `It takes place on ${E(longDay(m.on))}.`} Registration closes on the day. If you do nothing, time moves past ${events.length > 1 ? 'them' : 'it'} without you.</p>
           ${events.map(e => eventRow(c, model, e)).join('')}`};
     }
     case 'qualification': {
