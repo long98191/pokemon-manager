@@ -12,7 +12,7 @@
 const E = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 let ctx = null;
-const ui = {tab: 'Home', manual: true, starting: false, form: {name: '', residence: 'NA', nationality: ''},
+const ui = {meta: {region: null}, tab: 'Home', manual: true, starting: false, form: {name: '', residence: 'NA', nationality: ''},
   calendar: {scope: 'mine', kind: 'all'}, rankings: {region: null, offset: 0}, standingsOffset: 0,
   history: {event: null, all: false}, replay: null, revision: -1, cache: {}, loading: new Set(),
   // Tournaments: the season shown, which events and the event open there.
@@ -25,7 +25,7 @@ const ui = {tab: 'Home', manual: true, starting: false, form: {name: '', residen
   // Players: the profile shown, recently viewed players and the search box.
   players: {id: null, recent: [], query: ''}};
 
-export const TABS = ['Home', 'Calendar', 'Event', 'Tournaments', 'Players', 'Team', 'Damage Calc', 'Rankings', 'History'];
+export const TABS = ['Home', 'Calendar', 'Event', 'Tournaments', 'Players', 'Meta', 'Team', 'Damage Calc', 'Rankings', 'History'];
 const KINDS = {local: 'Local', regional: 'Regional', international: 'International', japanQualifier: 'Qualifier ladder',
   japanChampionship: 'Japan Championships', worlds: 'World Championships'};
 const PATHS = {cp: 'Championship Points', invite: 'Direct invite', japan: 'Japan Championships'};
@@ -103,7 +103,7 @@ export function renderCircuit(model, notices) {
   const page = battle ? ctx.battleView(battle) : ui.replay ? replayPage() : ({Home: home, Calendar: calendar,
     Event: event, Tournaments: tournaments, Players: players, Team: () => ctx.team() || card('Team', '<p>Loading the team builder…</p>'),
     'Damage Calc': () => ctx.calc?.() || card('Damage Calc', '<p>Loading the damage calculator…</p>'),
-    Rankings: rankings, History: history}[ui.tab])(c, model);
+    Rankings: rankings, History: history, Meta: meta}[ui.tab])(c, model);
   const busy = model.busy && !battle ? `<div class="notice">${E(model.progress || 'Working')}<div class="progress"><i></i></div></div>` : '';
   return `<div class="shell"><aside class="sidebar"><div class="brand"><div class="mark"></div><div>POKÉMON<br>MANAGER<div class="tiny">${E(c.human.regionName)} circuit</div></div></div>
     ${TABS.map(t => `<button class="${ui.tab === t ? 'active' : ''}" data-action="c:nav:${t}" ${battle ? 'disabled' : ''}>${E(t)}${t === 'Event' && c.active ? ' ●' : ''}</button>`).join('')}
@@ -278,6 +278,21 @@ function rankings(c) {
   const pager = `<div class="row">${button('Previous', `board:${region}:${Math.max(0, offset - 50)}`, 'small', offset === 0)}${button('Next', `board:${region}:${offset + 50}`, 'small', offset + 50 >= page.total)}<span class="tiny">${page.total} players with CP · top ${page.spots} qualify</span></div>`;
   return card(`Rankings · ${regions.find(r => r.code === region).name}`, tabs + '<div class="spacer"></div>' + table(['#', 'Player', 'CP', 'Best finish', 'Worlds'], rows) + mine + pager)
     + (c.qualification.path === 'japan' ? `<div class="section">${qualificationCard(c)}</div>` : '');
+}
+
+// The meta board: the builds winning lately in a region, and how they moved.
+function meta(c) {
+  const region = ui.meta.region || (c.human.residence || 'global');
+  const v = fetched('meta:' + region, 'meta?region=' + encodeURIComponent(region));
+  const tabs = v?.regions ? `<div class="row">${v.regions.map(r => button(r.name, 'meta:' + r.code, r.code === region ? 'small primary' : 'small')).join('')}</div>` : '';
+  if (!v) return card('Meta', '<p>Loading…</p>');
+  if (v.error) return card('Meta', `<p class="red">${E(v.error)}</p>`);
+  const move = r => r.before == null ? '<span class="green">new</span>' : r.share - r.before >= 0.005 ? `<span class="green">+${pct(r.share - r.before)}</span>`
+    : r.before - r.share >= 0.005 ? `<span class="red">−${pct(r.before - r.share)}</span>` : '<span class="muted">–</span>';
+  const rows = v.rows.map(r => tr([r.rank, `<strong>${E(r.species)}</strong> ${r.types.map(typeTag).join('')}`, E(r.item), E(r.ability), `<span class="tiny">${r.moves.map(E).join(' / ')}</span>`, pct(r.share), move(r)]));
+  const note = `<p class="tb-hint">Builds weighted by results (entering, Day 2, top cut, titles), older results fading by half every 4 weeks. Share is per team. Updated ${E(day(v.date))} after ${v.events} events; change since week ${v.beforeWeek}.</p>`;
+  return card(`Meta · ${E(v.regions.find(r => r.code === region)?.name || region)}`, tabs + '<div class="spacer"></div>' + note
+    + table(['#', 'Pokémon', 'Item', 'Ability', 'Moves', 'Share', 'Change'], rows));
 }
 
 function history(c) {
@@ -527,6 +542,7 @@ export async function circuitClick(action) {
     case 'round': case 'event': await ctx.act(kind, {manual: ui.manual}); return true;
     case 'drop': if (confirm('Drop from the event? You keep your finish so far.')) await ctx.act('drop'); return true;
     case 'cal': ui.calendar[rest[0]] = rest[1]; ctx.render(true); return true;
+    case 'meta': ui.meta = {region: rest[0]}; ctx.render(true); return true;
     case 'board': ui.rankings = {region: rest[0], offset: Number(rest[1]) || 0}; ctx.render(true); return true;
     case 'standings': ui.standingsOffset = Number(rest[0]) || 0; ctx.render(true); return true;
     case 'games-all': ui.detail.games = rest[0] === '1'; ctx.render(true); return true;

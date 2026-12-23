@@ -12,6 +12,10 @@ const titles = loadCircuitTeams().map(t => ({title: t.title, sets: t.sets, text:
 test('circuit pages render every tab of a career', async () => {
   const ctrl = new CircuitController({battle: async () => ({}), loadTeams: () => titles, ratings, startingTeam: () => 'team', fidelity: 'quick'});
   let model = ctrl.view();
+  // Quick fidelity loads no teams, so the Meta page reads a hybrid career's board.
+  const metaCtrl = new CircuitController({battle: async () => ({}), loadTeams: () => titles, ratings, startingTeam: () => 'team'});
+  metaCtrl.action('new', {name: 'Long', residence: 'NA', seed: 4});
+  await metaCtrl.idle();
   const sent = [];
   const act = async (type, payload) => { sent.push(type); ctrl.action(type, payload); await ctrl.idle(); model = ctrl.view(); };
   const get = async path => {
@@ -27,6 +31,7 @@ test('circuit pages render every tab of a career', async () => {
       case '/usage': return ctrl.usage(u.searchParams.get('event'), {scope: u.searchParams.get('scope'), megas: u.searchParams.get('megas') === '1'});
       case '/player': return ctrl.player(u.searchParams.get('id'));
       case '/players': return ctrl.searchPlayers(u.searchParams.get('q'));
+      case '/meta': return metaCtrl.metaBoard(u.searchParams.get('region'));
       default: throw Error('Unknown path ' + path);
     }
   };
@@ -42,6 +47,16 @@ test('circuit pages render every tab of a career', async () => {
     assert.match(html, new RegExp(`<h1>${tab}</h1>`));
     assert.doesNotMatch(html, /undefined|NaN|\[object Object\]/, tab);
   }
+  // The Meta page shows the home board, then the global one.
+  await circuitClick('c:nav:Meta');
+  let meta = await page();
+  assert.match(meta, /Meta · North America/);
+  assert.match(meta, /Sneasler/);
+  assert.match(meta, /data-action="c:meta:global"/);
+  await circuitClick('c:meta:global');
+  meta = await page();
+  assert.match(meta, /Meta · Global/);
+  assert.equal((meta.match(/<tr class=""><td>/g) || []).length, 30);
   // Register from the calendar and play the event.
   await circuitClick('c:nav:Calendar');
   assert.match(await page(), /data-action="c:enter:2027-NA-local-1:1"/);

@@ -46,6 +46,7 @@
 import {rng, hash} from '../util.mjs';
 import {championshipPoints, countedPoints} from './config.mjs';
 import {eventFormat} from './formats.mjs';
+import {closeMeta} from './meta-board.mjs';
 import {teamBuildingLevel} from './world.mjs';
 import {ladderQualifiers} from './ladder.mjs';
 import {createTournament, runTournament, tournamentPlacements} from './tournament.mjs';
@@ -281,7 +282,9 @@ export function humanEnters(season, world, config, id, ev) {
 
 // Records a finished event (the tournament made from an open event), in
 // any order.
-export function closeEvent(season, config, t) {
+// contribution: the event's meta board contribution (eventContribution in
+// meta-board.mjs), for seasons that keep a meta (season.meta).
+export function closeEvent(season, config, t, {contribution = null} = {}) {
   const at = season.open.findIndex(e => e.id === t.id);
   if (at < 0) throw Error('closeEvent needs the tournament of an open event');
   const open = season.open[at];
@@ -307,6 +310,7 @@ export function closeEvent(season, config, t) {
   if (open.kind === 'worlds') Object.assign(season.worlds, {champion: result.winner, top: result.top});
   season.results[open.index] = result;
   season.open.splice(at, 1);
+  if (season.meta) closeMeta(season.meta, season.calendar, open.index, contribution, i => !!season.results[i]);
   return result;
 }
 

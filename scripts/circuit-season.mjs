@@ -65,7 +65,7 @@ for (let n = 0; n < opts.seasons; n++) {
   else {
     const archive = opts.replays ? replayArchive(join(opts.replays, String(world.year))) : null;
     engine = circuitEngine({world, config, teams, battle: pool.battle, fidelity: opts.simulate, editTeams: !!opts.edits, onGame: archive ? g => archive.add(g) : undefined});
-    season = await playSeason(world, config, {seed, playEvent: engine.playEvent, concurrency: opts.concurrency,
+    season = await playSeason(world, config, {seed, playEvent: engine.playEvent, concurrency: opts.concurrency, meta: engine.newMeta, contribution: engine.metaContribution,
       onClose: archive ? ev => { const f = archive.flush(ev.id); if (f.file) { replayFiles++; replayBytes += f.bytes; } } : undefined});
   }
   const seconds = (performance.now() - started) / 1000;

@@ -42,7 +42,7 @@ To use another port, set `PORT` (for example `PORT=8080 npm start`; in PowerShel
 5. **Play the event.** On the Event page, keep **Play my matches** ticked to play your own battles: choose 4 of your 6 at team preview, then pick moves, targets and switches for both Pokémon each turn. Untick it to let a stand-in AI play for you. *Play round* plays one round, *Play to the end* the rest of the event, and *Drop* leaves a Swiss event early. Matches are best of 3 (best of 1 in Japan's qualifier and early Japan Championships rounds) with open team sheets, so you can inspect the opponent's moves, items and abilities.
 6. **Climb the rankings.** Placements earn Championship Points (CP). The top CP finishers in each region, regional and International winners, and the top of the Japan Championships qualify for Worlds. When the season ends, players retire, newcomers join, skills move on and the next season starts.
 
-Other pages: **Tournaments** (every event's standings, bracket, CP payouts, Pokémon usage and replays, including past seasons), **Players** (search any player and see their profile and results), **Rankings** (CP leaderboards by region) and **History** (all your games, with a replay viewer).
+Other pages: **Tournaments** (every event's standings, bracket, CP payouts, Pokémon usage and replays, including past seasons), **Players** (search any player and see their profile and results), **Meta** (the builds winning lately in each region and worldwide, and how they moved), **Rankings** (CP leaderboards by region) and **History** (all your games, with a replay viewer).
 
 ### How long things take
 
