@@ -128,7 +128,9 @@ export function seasonArchive(season, world, config) {
   }
   return {version: RECORD_VERSION, year: season.year,
     calendar: season.calendar.map(e => ({index: e.index, id: e.id, name: e.name, kind: e.kind, region: e.region, date: e.date, regulation: eventRegulation(e), online: !!e.online})),
-    results: season.results, finishes: season.finishes, invites: season.invites, japan: season.japan, worlds: season.worlds, leaderboards};
+    results: season.results, finishes: season.finishes, invites: season.invites, japan: season.japan, worlds: season.worlds, leaderboards,
+    // The meta boards' weekly top builds (meta-board.mjs), when the season kept them.
+    meta: season.meta ? Object.fromEntries(Object.entries(season.meta.boards).map(([code, b]) => [code, b.history])) : null};
 }
 
 const seasonFile = dir => join(dir, 'season.json.gz');

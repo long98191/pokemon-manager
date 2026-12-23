@@ -27,6 +27,7 @@ import {battlerProfile, displayName} from './world.mjs';
 import {loadTeamRatings, teamPicker} from './teams.mjs';
 import {eventFormatId} from './config.mjs';
 import {teamEditor} from './team-edits.mjs';
+import {createMeta, eventContribution} from './meta-board.mjs';
 import {createTeamBuilder} from '../teams/team-builder.mjs';
 import {DEVELOPMENT_FORMAT} from '../teams/formats.mjs';
 import {PRIMARY_DOUBLES_POLICY} from '../ai/doubles-policies.mjs';
@@ -107,8 +108,8 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
   const byId = new Map(world.players.map(p => [p.id, p]));
   const pickers = new Map();
   const of = (source, formatId) => (typeof source === 'function' ? source(formatId) : source);
-  const pickerOf = ev => {
-    const formatId = eventFormatId(ev);
+  const pickerOf = ev => pickerFor(eventFormatId(ev));
+  const pickerFor = formatId => {
     if (!pickers.has(formatId)) pickers.set(formatId, teamPicker(of(teams, formatId), {ratings: of(ratings ?? loadTeamRatings, formatId)}));
     return pickers.get(formatId);
   };
@@ -204,7 +205,19 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
     stats.events++;
     return t;
   }
-  return {playEvent, tournament, eventPlan, stats, strength, teamOf, editOf};
+  // The meta board (meta-board.mjs): a new season's meta, and an event's
+  // contribution from the teams its players brought. ownSets(id) gives the
+  // sets of a player's own team (the human's), else their pool pick is used
+  // with any edit. Null without teams (fidelity 'quick').
+  const newMeta = (formatId, week = 0) => (fidelity === 'quick' ? null
+    : createMeta(pickerFor(formatId).teams, Object.keys(config.regions), formatId, week));
+  const metaContribution = (ev, t, ownSets = () => null) => (fidelity === 'quick' ? null : eventContribution(t, ev, id => {
+    const own = ownSets(id);
+    if (own) return own;
+    if (ownTeam?.(ev, id)) return null;
+    return editOf(ev, id)?.sets ?? poolPick(ev, id).sets;
+  }, eventFormatId(ev)));
+  return {playEvent, tournament, eventPlan, stats, strength, teamOf, editOf, newMeta, metaContribution};
 }
 
 // Plays a whole season with playEvent(ev) -> Promise of the finished
@@ -212,9 +225,14 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
 // workers stay busy. Events open in calendar order and close as they finish;
 // the season comes out the same as playing them one at a time.
 // onClose(ev, t) runs after each event closes (to write its replays, say).
-export async function playSeason(world, config, {seed, playEvent, concurrency = 8, onClose}) {
+// meta(formatId, week): a regulation's fresh meta boards (engine.newMeta),
+// for the season's start and each regulation change, and contribution(ev, t)
+// each event's part of them (engine.metaContribution).
+export async function playSeason(world, config, {seed, playEvent, concurrency = 8, onClose, meta, contribution}) {
   if (!(Number.isInteger(concurrency) && concurrency >= 1)) throw Error('concurrency must be a whole number of at least 1');
   const season = createSeason(world, config, {seed});
+  const m = meta?.(eventFormatId(season.calendar[0]));
+  if (m) season.meta = m;
   const running = new Map();
   for (;;) {
     while (running.size < concurrency) {
@@ -225,7 +243,7 @@ export async function playSeason(world, config, {seed, playEvent, concurrency = 
     if (!running.size) break;
     const {ev, t} = await Promise.race(running.values());
     running.delete(ev.id);
-    closeEvent(season, config, t);
+    closeEvent(season, config, t, {contribution: season.meta ? contribution?.(ev, t) : null, restart: meta});
     await onClose?.(ev, t);
   }
   if (openEvent(season, world, config) !== null || !season.complete) throw Error('Season did not finish');

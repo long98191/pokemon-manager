@@ -27,15 +27,16 @@
 // for. Advancing stops when the next event is the first of a new regulation:
 // state.formatId moves on and state.regulationChange tells the human, who may
 // change team before advancing again.
-import {DEVELOPMENT_FORMAT, getFormat} from '../teams/formats.mjs';
+import {DEVELOPMENT_FORMAT, getFormat, REGULATIONS, regulationFormat} from '../teams/formats.mjs';
 import {initLibrary, libraryAction} from '../teams/library.mjs';
 import {DEFAULT_CIRCUIT, eventRegulation, eventFormatId} from './config.mjs';
 import {HUMAN_ID, advanceWorld, displayName, flag, battlerProfile, BUILDING_ATTRIBUTES} from './world.mjs';
 import {PRIMARY_DOUBLES_POLICY} from '../ai/doubles-policies.mjs';
-import {createSeason, openEvent, closeEvent, register, humanEnters, seasonSummary} from './season.mjs';
+import {createSeason, openEvent, closeEvent, register, humanEnters, seasonSummary, weekDate} from './season.mjs';
 import {nextMatches, reportMatch} from './tournament.mjs';
 import {circuitEngine} from './simulate.mjs';
 import {editedSets} from './team-edits.mjs';
+import {boardTop, buildParts, GLOBAL} from './meta-board.mjs';
 import {teamText} from '../teams/team-pool.mjs';
 import {loadCircuitTeams} from './teams.mjs';
 import {replayArchive, eventReplays} from './replays.mjs';
@@ -667,7 +668,10 @@ export class CircuitController {
 
   closeOne(ev, t) {
     const s = this.state;
-    const result = closeEvent(s.season, this.config, t);
+    const engine = this.ensureMeta();
+    const mine = s.active?.event === ev.id ? s.active.team : null;
+    const contribution = engine && s.season.meta ? engine.metaContribution(ev, t, id => (id === HUMAN_ID && mine ? this.teamSets(mine.text, ev) : null)) : null;
+    const result = closeEvent(s.season, this.config, t, {contribution, restart: engine?.newMeta});
     this.archive().flush(ev.id);
     this.recordEvent(ev, t);
     if (HEADLINE.has(ev.kind)) {
@@ -675,6 +679,42 @@ export class CircuitController {
       addNews(s, `${flag(w.nationality)} ${displayName(w)} wins ${ev.name} (${result.field} players).`);
     }
     return result;
+  }
+
+  // The season's meta board (meta-board.mjs), started from the pool when the
+  // season has none (a new season, or a save from before the board). Returns
+  // the engine, or null when teams are not loaded (fidelity 'quick').
+  ensureMeta() {
+    const s = this.state;
+    if (this.fidelity === 'quick') return null;
+    const engine = this.engine();
+    if (!s.season.meta) s.season.meta = engine.newMeta(eventFormatId(s.season.calendar[0]));
+    return engine;
+  }
+
+  // The meta board of a region (or 'global'): its top builds now, their share
+  // four weeks before, and when it was last updated.
+  metaBoard(region) {
+    const s = this.needState();
+    this.ensureMeta();
+    const meta = s.season.meta;
+    if (!meta) throw Error('The meta board needs the AI team pool (not loaded in quick fidelity)');
+    const board = meta.boards[region];
+    if (!board) throw Error('Unknown meta board: ' + region);
+    const dex = championsEngine(meta.formatId).dex;
+    // Compared with four weeks before, within the board's current regulation.
+    const since = board.history.slice(board.from || 0);
+    const before = since.filter(h => h.week <= board.week - 4).at(-1) || since[0];
+    const was = new Map(before.top);
+    const rows = boardTop(board, 30).map((x, i) => {
+      const b = buildParts(x.key), sp = dex.species.get(b.species);
+      return {rank: i + 1, species: sp?.name || b.species, types: sp?.types || [], item: dex.items.get(b.item)?.name || b.item,
+        ability: dex.abilities.get(b.ability)?.name || b.ability, moves: b.moves.map(m => dex.moves.get(m)?.name || m),
+        share: x.share, before: was.has(x.key) ? was.get(x.key) : null};
+    });
+    const regions = [...Object.keys(this.config.regions).map(code => ({code, name: this.config.regions[code].name})), {code: GLOBAL, name: 'Global'}];
+    return {region, regions, week: board.week, date: weekDate(s.season.year, board.week), beforeWeek: before.week,
+      events: meta.through + 1, regulation: REGULATIONS.find(r => regulationFormat(r) === meta.formatId) ?? null, rows};
   }
 
   // Keeps the final standings, records and teams of a closed event
@@ -712,12 +752,20 @@ export class CircuitController {
     const t = a.tournament;
     const engine = this.engine();
     const plan = engine.eventPlan(ev, t);
+    // Players who have played a fully simulated match bring their edited
+    // team; after a reload, work their edits out again (they depend only on
+    // the event and the player), so the event's records and the meta board
+    // see the same teams as an uninterrupted career.
+    for (const id of a.simulated || []) plan.team(id);
     let lastSave = Date.now();
     do {
       if (!a.wave) {
         const ms = nextMatches(t);
         if (!ms) { this.finishActive(ev, t); break; }
         a.wave = {n: a.waves, ids: ms.map(m => m.id), full: ms.filter(m => plan.full(m)).map(m => m.id)};
+        const simulated = new Set(a.simulated || []);
+        for (const m of ms) if (plan.full(m)) for (const id of [m.a, m.b]) if (id) simulated.add(id);
+        a.simulated = [...simulated];
         a.results = {};
         this.checkpoint();
       }
@@ -848,6 +896,7 @@ export class CircuitController {
     s.season = createSeason(s.world, config, {seed: seasonSeed(s.seed, s.world.year)});
     this.cache.engine = null;
     s.regulationChange = null;
+    this.ensureMeta();
     addNews(s, `The ${s.world.year} season begins: ${retired.length} players retired and ${joined.length} joined.`);
     this.checkpoint();
   }
