@@ -129,6 +129,9 @@ export const READ_LAG = 1;
 // keep reads small in the save (a grinder's pick moves by at most 27% for a
 // build left out).
 const READ_MIN = 0.03;
+// The builds a read keeps per board for forecasting (Evolving meta.3): the
+// heaviest, with their share of the board's weight.
+export const READ_TOP = 40;
 
 // A build's form on a board: the log of its weight per entry over the
 // board's, shrunk towards 0 by FORM_PRIOR entries. 0 for builds not on it.
@@ -151,19 +154,21 @@ function keepRead(meta, calendar) {
   const after = j >= 0 ? calendar[j].week : -1, until = next ? next.week : null;
   if (until !== null && until <= after) return;
   if (meta.reads.some(r => r.through === j)) return;
-  const hot = {};
+  const hot = {}, top = {};
   for (const [code, b] of Object.entries(meta.boards)) {
     const d = {};
     for (const k of Object.keys(b.w)) { const x = Math.round(buildForm(b, k) * 100) / 100; if (Math.abs(x) >= READ_MIN) d[k] = x; }
     hot[code] = d;
+    top[code] = boardTop(b, READ_TOP).map(x => [x.key, Math.round(x.share * 1000) / 1000]);
   }
-  meta.reads.push({through: j, after, until, formatId: meta.formatId, hot});
+  meta.reads.push({through: j, after, until, formatId: meta.formatId, hot, top});
 }
 
 // The read for an event in week `week` of regulation formatId, or null when
 // the boards hold another regulation or that week is not settled yet:
-// {through, formatId, hot: {board: {build key: form}}} (through names the
-// read for readOf).
+// {through, formatId, hot: {board: {build key: form}}, top: {board: [[build
+// key, share]]}} (through names the read for readOf; reads kept before
+// Evolving meta.3 have no top).
 export const readOf = (meta, through) => (meta?.reads || []).find(r => r.through === through) ?? null;
 
 export function metaRead(meta, calendar, week, formatId) {

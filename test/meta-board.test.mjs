@@ -177,6 +177,9 @@ test('a season keeps one board per region however many events run at once', asyn
     for (const id of ev.players.slice(0, 50)) if (engine.teamOf(ev, id) !== plain.teamOf(ev, id)) moved++;
   }
   assert.ok(read > 20 && moved > 50, `${read} events read the boards, ${moved} picks moved`);
+  // Reads carry each board's top builds for forecasting edits.
+  const anyRead = [...events.values()].find(ev => ev.meta);
+  assert.ok(Object.values(anyRead.meta.top).every(list => list.length > 6 && list.every(([k, share]) => typeof k === 'string' && share > 0)));
   // The season changed regulation, and the boards started again each time.
   assert.equal(meta.formatId, eventFormatId(one.calendar.at(-1)));
   assert.ok(Object.values(meta.boards).every(b => b.from > 0 && b.history[b.from].week >= 10));

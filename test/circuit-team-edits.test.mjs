@@ -31,6 +31,20 @@ test('scoutField: Team Building decides how much of the real field a player expe
   assert.deepEqual(scoutField({fieldTeams: field, poolTeams: rest, rating: 8, seed: 4}), scoutField({fieldTeams: field, poolTeams: rest, rating: 8, seed: 4}));
 });
 
+test('scoutField: with a meta board, the field a player reads is its builds, by share', () => {
+  const sets = pool.slice(0, 3).flatMap(t => t.sets); // 18 builds
+  const weights = sets.map((_, i) => (i === 0 ? 50 : 1));
+  const board = {sets, weights}, onBoard = new Set(sets), rest = pool.slice(20);
+  const seen = rating => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(seed => scoutField({fieldTeams: pool.slice(3, 10), poolTeams: rest, rating, seed, board}));
+  // A top builder reads only the board, a rating 1 builder only the pool.
+  assert.ok(seen(20).every(team => team.length === 6 && new Set(team).size === 6 && team.every(x => onBoard.has(x))));
+  assert.ok(seen(1).every(team => rest.some(t => t.sets === team)));
+  // Builds come by share: the heavy one is on nearly every scouted team.
+  const top = seen(20).filter(team => team.includes(sets[0])).length / seen(20).length;
+  assert.ok(top > 0.9, `${top}`);
+  assert.deepEqual(scoutField({fieldTeams: [], poolTeams: rest, rating: 12, seed: 3, board}), scoutField({fieldTeams: [], poolTeams: rest, rating: 12, seed: 3, board}));
+});
+
 test('playerTaste: fixed per player, spread TASTE_SD', () => {
   const a = playerTaste('w1', 2000), b = playerTaste('w1', 2000), c = playerTaste('w2', 2000);
   assert.deepEqual(a, b);

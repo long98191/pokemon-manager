@@ -1,5 +1,22 @@
 # Changelog
 
+### Evolving meta.3 (forecasting: edits read the meta board)
+- Step 3 of the evolving meta plan. A fully simulated player who edits their team now scouts the meta instead of the event's own field: each of the 8 teams they expect is, with chance (Team Building - 1) / 19, six builds drawn by share from their meta board (their region's blended 70/30 with the global one, Japan its own, as for copying), and otherwise a random pool team. The board is the event's read, a week before it, so edits include the builds winning lately, edited ones too, and a better builder plans against more of them. Before, a top builder read the event's actual field (the pool teams its players bring), which nobody could know. Without a read (a season's or regulation's first weeks, or no board) scouting is as before.
+- Reads keep each board's 40 heaviest builds with their shares (`READ_TOP`), about 23 KB more per read; a build's set is its first one in the regulation's pool. `circuitEngine({forecast: false})` scouts as before, for comparisons.
+- Edits answer the builds on the rise better. Measured as the edit's gain in matchup (Elo a game, the builder's duel score) against the player's board's six heaviest builds, over a fake-battle season's edits (seed 2027):
+
+  | | Team Building 1-8 | 9-14 | 15-20 | All |
+  |---|---|---|---|---|
+  | Season 1, scouting the event's field | +57.0 (14) | +53.6 (102) | +58.4 (156) | +56.6 (272) |
+  | Season 1, scouting the board | +69.3 | +58.7 | +62.5 | +61.4 |
+  | Season 2 (all M-D), scouting the event's field | +66.5 (13) | +67.5 (117) | +78.6 (182) | +73.9 (312) |
+  | Season 2, scouting the board | +76.2 | +73.7 | +85.9 | +80.9 |
+
+  Edits gain a lot against anything because the duels undervalue support (Team builder.2's engine test), so the change is the part to read: about 5 to 7 Elo a game more against the builds a player sees rising.
+- The field barely moves: edits are only the fully simulated players' teams (312 of about 37,000 entries in a season with fake battles), so usage drift (4-week change of top-20 species usage 1.6 points in M-A, 3.6 in M-D in season 1) and the most used build (41% of a region-week's teams, 53% at Worlds in season 1; 45% and 72% in season 2) stay where step 2 left them. The Worlds bunching in an all-M-D season is for step 4: only a meta fit in quick resolve lets counters win results across the whole field.
+- Edit time is unchanged (8.7 s for a season's 312 edits, against 10.0 s scouting the field).
+- Tests: scouting a board (only its builds at rating 20, only the pool at 1, by share, the same for the same seed), reads carrying top builds.
+
 ### Evolving meta.2 (copying builds in form)
 - Step 2 of the evolving meta plan. A player's pool team now leans towards builds in form on their meta board: among the pool teams within 10 Elo of their team quality target, a team's chance is multiplied by exp(8 × tier × form), form being the sum over its six builds of their form on the player's region's board blended 70/30 with the global one (Japan reads its own board). Grinders copy fully, regulars at 0.6 and casuals at 0.3 (`meta.copy` in the config). The quality target is unchanged, so who brings good teams is too, and quick resolve, which uses only team quality, gives the same results: the Regional targets hold by construction.
 - Form is a build's results per entry against its board's average (`buildForm`): boards now count entries as well as weight, both fading every 4 weeks, and form is shrunk towards average by 30 entries so a build seen once is not taken for a winner. Copying popularity instead (a build's share above its pool share) snowballed over a full M-D season: at strength 12 one build reached 69-77% of the regional boards and 89% of Worlds teams. Copying form corrects itself: as weaker players copy a build, its results per entry fall back.
