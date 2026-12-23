@@ -102,11 +102,11 @@ export const DEFAULT_CIRCUIT = deepFreeze({
   // the region's CP list passes down past them, as in the real 2026 rules.
   directInvitesCountAgainstZone: false,
   // Quick resolve (src/circuit/strength.mjs): the quality of the team a player
-  // brings to an event follows their skill with this correlation, so stronger
-  // players bring better teams (Long, 15 December). 0.8 met the design doc's
-  // targets (Circuit.4). The AI team pool should pick teams the same way;
-  // measure it again once it does.
-  quickResolve: {teamSkillCorrelation: 0.8},
+  // brings to an event follows their Team Building rating with this
+  // correlation (Team builder.3; before, their battling strength at 0.8), so
+  // better builders bring better teams. Fully simulated matches pick pool
+  // teams with the same link (pickTeamQuality in season.mjs).
+  quickResolve: {teamBuildingCorrelation: 0.8},
   // Hybrid events (src/circuit/simulate.mjs): in an event the human enters,
   // Day 1 matches with a featured player, the top share of the field by
   // strength, are fully simulated (Swiss doc: top 5%).
@@ -118,6 +118,9 @@ export const DEFAULT_CIRCUIT = deepFreeze({
     // 1-20, where z is the player's talent and e a draw per attribute. Any two
     // attributes correlate at loading² (0.64).
     skill: {median: 6, sigma: 0.5, loading: 0.8},
+    // Team Building (Team builder.3) is drawn the same way with its own
+    // loading on talent; it never affects battling.
+    teamBuilding: {loading: 0.9},
     // Personality is style, not strength: whole numbers drawn evenly from
     // min-max, independent of talent (the range the Kanto trainers used).
     personality: {min: 5, max: 16},
@@ -210,14 +213,15 @@ export function validateCircuit(c) {
   }
   if (!Number.isInteger(c.travelCap) || c.travelCap < 0) fail('travel cap must be a whole number');
   if (!(Number.isInteger(c.worlds?.week) && c.worlds.week >= 0 && c.worlds.week <= 51)) fail('Worlds needs a week (0-51)');
-  const r = c.quickResolve?.teamSkillCorrelation ?? 0;
-  if (!(r >= 0 && r <= 1)) fail('quick resolve team skill correlation must be in [0, 1]');
+  const r = c.quickResolve?.teamBuildingCorrelation ?? 0;
+  if (!(r >= 0 && r <= 1)) fail('quick resolve team building correlation must be in [0, 1]');
   const featured = c.simulation?.featuredShare ?? 0;
   if (!(featured >= 0 && featured <= 1)) fail('featured share must be in [0, 1]');
   const pl = c.players;
   if (pl) {
     const share = x => x >= 0 && x <= 1;
     if (!(pl.skill?.median >= 1 && pl.skill.median <= 20 && pl.skill.sigma > 0 && share(pl.skill.loading))) fail('player skill needs a median in 1-20, a positive sigma and a loading in [0, 1]');
+    if (pl.teamBuilding && !share(pl.teamBuilding.loading)) fail('Team Building needs a loading in [0, 1]');
     if (!(Number.isInteger(pl.personality?.min) && Number.isInteger(pl.personality.max) && pl.personality.min >= 1 && pl.personality.max <= 20 && pl.personality.min <= pl.personality.max)) fail('personality range must be whole numbers within 1-20');
     if (!share(pl.abroad) || !share(pl.femaleNames)) fail('abroad and femaleNames must be shares');
     for (const [tier, t] of Object.entries(pl.tiers || fail('players need tiers'))) {

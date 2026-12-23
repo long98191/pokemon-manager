@@ -4,7 +4,7 @@ import {mkdtempSync, readdirSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DEFAULT_CIRCUIT as C} from '../src/circuit/config.mjs';
-import {generateWorld} from '../src/circuit/world.mjs';
+import {generateWorld, teamBuildingLevel} from '../src/circuit/world.mjs';
 import {createSeason, openEvent, closeEvent, runSeason, teamEdges, eventTeamQuality, pickTeamQuality, teamTieBreak} from '../src/circuit/season.mjs';
 import {createTournament, runTournament} from '../src/circuit/tournament.mjs';
 import {eventFormat} from '../src/circuit/formats.mjs';
@@ -55,13 +55,13 @@ test('pool ratings cover the pool; pickTeamQuality is quick resolve\'s team qual
   const ev = openEvent(s, world, C);
   const edges = teamEdges(world, C), sd = STRENGTH_MODEL.teamSd;
   for (const id of ev.players.slice(0, 50)) assert.ok(Math.abs(pickTeamQuality(edges, ev, id, C, sd) - eventTeamQuality(edges, ev, id, C)) < 1e-9);
-  // Without a skill link, picks follow only the event's draw, scaled to the rating spread.
-  const none = {...C, quickResolve: {...C.quickResolve, teamSkillCorrelation: 0}};
+  // Without a Team Building link, picks follow only the event's draw, scaled to the rating spread.
+  const none = {...C, quickResolve: {...C.quickResolve, teamBuildingCorrelation: 0}};
   const noEdges = teamEdges(world, none);
   for (const id of ev.players.slice(0, 50)) assert.ok(Math.abs(pickTeamQuality(noEdges, ev, id, none, 40) * sd / 40 - eventTeamQuality(noEdges, ev, id, none)) < 1e-9);
 });
 
-test('stronger players bring better teams: true quality has quick resolve\'s spread and skill link', () => {
+test('better builders bring better teams: true quality has quick resolve\'s spread and Team Building link', () => {
   const s = createSeason(world, C, {seed: 5});
   const ev = openEvent(s, world, C);
   const edges = teamEdges(world, C), pick = teamPicker(titles, {ratings});
@@ -71,16 +71,16 @@ test('stronger players bring better teams: true quality has quick resolve\'s spr
   // Every player of the world, over a few events.
   for (const seed of [11, 12, 13]) for (const p of world.players) {
     const t = pick(pickTeamQuality(edges, {seed}, p.id, C, pick.ratingSd), teamTieBreak({seed}, p.id));
-    skill.push(attributeStrength(p.battling));
+    skill.push(teamBuildingLevel(p, C));
     rated.push(teamRating(t, ratings));
     used.add(t.title);
   }
   // A team's true quality is its rating plus an error of the posterior SD.
   const sdTrue = Math.sqrt(cov(rated, rated) + ratings.pool.posteriorSd ** 2);
   const link = cov(skill, rated) / Math.sqrt(cov(skill, skill)) / sdTrue;
-  const r = C.quickResolve.teamSkillCorrelation, sd = STRENGTH_MODEL.teamSd;
+  const r = C.quickResolve.teamBuildingCorrelation, sd = STRENGTH_MODEL.teamSd;
   assert.ok(Math.abs(sdTrue - sd) < 0.1 * sd, `true quality SD ${sdTrue.toFixed(1)} against ${sd}`);
-  assert.ok(Math.abs(link - r) < 0.05, `true-quality skill link ${link.toFixed(3)} against ${r}`);
+  assert.ok(Math.abs(link - r) < 0.05, `true-quality Team Building link ${link.toFixed(3)} against ${r}`);
   assert.ok(used.size > 1000, `${used.size} different teams`);
   // The engine picks the same way, and a player keeps one team for the event.
   const engine = circuitEngine({world, config: C, teams: titles, ratings, battle: fakeBattle()});

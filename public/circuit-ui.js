@@ -413,7 +413,8 @@ function tournaments(c) {
 
 const ATTRIBUTE_NAMES = {damageCalculation: 'Damage Calculation', battleKnowledge: 'Battle Knowledge', prediction: 'Prediction',
   teamSelection: 'Team Selection', tacticalCoordination: 'Tactical Coordination', aggression: 'Aggression', riskTolerance: 'Risk Tolerance',
-  predictionTendency: 'Prediction Tendency', switchingTendency: 'Switching Tendency', setupPreference: 'Setup Preference'};
+  predictionTendency: 'Prediction Tendency', switchingTendency: 'Switching Tendency', setupPreference: 'Setup Preference',
+  teamBuilding: 'Team Building'};
 const TIERS = {grinder: 'Grinder: plays most events', regular: 'Regular', casual: 'Casual', human: 'You'};
 
 function players(c) {
@@ -458,7 +459,7 @@ function profile(v, c) {
   const favs = fav.events ? `<div class="row wrap">${fav.species.map(x => `<span class="fav-mon">${E(x.name)} ${x.types.map(typeTag).join('')} <span class="muted">${x.events}×</span></span>`).join('')}</div>
     <h3 class="section">Teams</h3>${fav.teams.map(t => `<div class="listitem">${team(t.species)}<p>${t.own ? E(t.title) + ' · ' : ''}${t.events} event${t.events === 1 ? '' : 's'} · best ${ord(t.best)}</p></div>`).join('')}`
     : '<p>No teams recorded yet.</p>';
-  return `${head}<div class="grid section">${attrs('Battling attributes', v.battling, human)}${attrs('Personality', v.personality)}</div>
+  return `${head}<div class="grid section">${attrs('Battling attributes', v.battling, human)}${attrs('Personality', v.personality)}${v.human ? card('Team building', '<p>You build your own teams.</p>') : attrs('Team building', v.building, '<p class="tb-hint">Decides how good the teams they bring are. It never affects battling.</p>')}</div>
     <div class="grid section">${card('CP by season', table(['Season', 'CP', 'Rank', 'Worlds', 'Worlds finish', 'Titles'], cpRows))}${card(`Favourite Pokémon${fav.events ? ` (${fav.events} event${fav.events === 1 ? '' : 's'})` : ''}`, favs)}</div>
     <div class="section">${card('Tournament history', histRows.length ? table(['Season', 'Date', 'Event', 'Finish', 'Record', 'Team'], histRows) : '<p>No events recorded yet.</p>')}</div>`;
 }

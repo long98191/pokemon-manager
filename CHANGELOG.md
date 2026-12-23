@@ -1,5 +1,22 @@
 # Changelog
 
+### Team builder.3 (the Team Building attribute)
+- Step 3 of 4 towards AI players who build their own teams. Circuit players now have a Team Building rating (1 to 20), as Long decided on 22 December: it decides how good the teams they bring are and never changes how they battle (it is not in the battler profile). Player profiles show it beside the battling attributes; the human has none, since they build their own team.
+- It is drawn like a battling attribute: log-normal on the same median and spread, from the player's talent with its own loading of 0.9 (`players.teamBuilding.loading`) and its own draw, which drifts between seasons like the others. The draw comes from a random stream of its own, so every other draw is unchanged: the same seed gives the same players as before, and careers saved before this get the same ratings when they load. Its correlation with a player's battling strength is 0.82.
+- Team quality in quick resolve, and the pool team a fully simulated player is handed, now follow Team Building instead of battling strength, at `quickResolve.teamBuildingCorrelation` 0.8 (the old `teamSkillCorrelation`, also 0.8). Team quality uses the rating before rounding, so players with the same rating still bring different teams. The picker meets its targets: picked teams' true quality SD 71.8 and 71.6 (quick resolve's 72) and Team Building link 0.798 on two worlds (68,000 picks each); the link to battling strength falls from 0.80 to 0.66, and players still bring a different team almost every event (3.99 different teams in 4 events).
+- Regional targets, 240 NA Regionals of 1,000 players on 24 worlds, top 1% of players by battling strength (targets 55-70% / 15-20% / about a third):
+
+  | | Day 2 | Top 8 | Title |
+  |---|---|---|---|
+  | Before (battling strength, link 0.8) | 61.0% | 18.3% | 40.0% |
+  | Team Building, loading 0.9, link 0.8 (chosen) | 59.7% | 18.3% | 39.2% |
+  | Team Building, loading 0.8, link 0.8 | 55.3% | 16.3% | 40.9% |
+  | Team Building, loading 0.9, link 0.85 | 61.4% | 19.6% | 43.0% |
+
+  A link above about 0.85 would leave the picker no room for the event's own draw (its targets are already 0.91 of the way to the rating), so players would bring the same team to every event. On these 240 events the title rate is above the design's third both before and after; the first 80, the set measured in Circuit.8, gave 35.0% and 33.8%.
+- `readField(weights, rating, seed)` in the builder is how a builder with a given rating sees the field: each team's weight is read with an error that shrinks from rating 1 to none at 20, blended towards an even field. Nothing uses it yet; the circuit hook (step 4) will hand the builder each player's reading of the field and size the error in games.
+- Tests: Team Building's draw, drift and old saves (`circuit-world`, `circuit-career`), better builders bring better teams with the same battling attributes (`circuit-season`), the picker's Team Building link (`circuit-simulate`), `readField` (`auto-team-builder`). The Japan path test in `circuit-career` now uses seed 13, where the stand-in qualifies again. Full suite 648/648.
+
 ### Team builder.2 (the builder: pool ranking and edits with a support role penalty)
 - Step 2 of 4 towards AI players who build their own teams. `createTeamBuilder` (`src/teams/team-builder.mjs`) scores a team against a weighted field in Elo a game (its species rating plus its mean duel matchup against the field's teams), ranks pool teams against a field, and edits a team with up to two greedy swaps from the duel library, kept legal (one Pokémon per Pokédex number, one of each item, no more than two Mega Stones unless the team already had more, the validator's check).
 - Support roles (`SUPPORT_ROLES`): Fake Out, speed control, Trick Room, redirection, Intimidate, Wide and Quick Guard, screens, disruption (Taunt, Encore, sleep, Will-O-Wisp, Parting Shot, Snarl and the like), Helping Hand and a weather setter. Long chose on 22 December to charge an edit for each role the team loses rather than forbid it. The default, `DEFAULT_ROLE_PENALTY`, is 50 Elo a role.

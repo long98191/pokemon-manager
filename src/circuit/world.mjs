@@ -33,9 +33,51 @@ const normal = r => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r
 
 // One battling rating from talent z and the attribute's own draw e.
 export function skillRating(skill, shift, z, e) {
+  return Math.max(1, Math.min(20, Math.round(Math.exp(skillLevel(skill, shift, z, e)))));
+}
+
+// The log of a rating before rounding and clamping.
+export function skillLevel(skill, shift, z, e) {
   const {median, sigma, loading} = skill;
-  const x = Math.exp(Math.log(median) + shift + sigma * (loading * z + Math.sqrt(1 - loading * loading) * e));
-  return Math.max(1, Math.min(20, Math.round(x)));
+  return Math.log(median) + shift + sigma * (loading * z + Math.sqrt(1 - loading * loading) * e);
+}
+
+// Team Building (Team builder.3) is drawn like a battling attribute, from the
+// same talent z with its own loading (players.teamBuilding.loading) and its own
+// draw e (`buildAptitude`), but it is not a battling attribute: battles never
+// see it (battlerProfile leaves it out). It sets the quality of the teams a
+// player brings (teamEdges in season.mjs). Its draw comes from a stream of its
+// own, keyed by the world seed and player id, so adding it changed no other
+// draw: worlds generated before it have the same players, and saves made
+// before it get the same rating (addTeamBuilding).
+export const BUILDING_ATTRIBUTES = ['teamBuilding'];
+
+const buildingDraw = (world, id, ...key) => normal(rng(hash(world.seed, 'team-building', id, ...key)));
+
+const buildingSkill = config => ({...config.players.skill, loading: config.players.teamBuilding?.loading ?? config.players.skill.loading});
+
+function buildingFor(config, player) {
+  const shift = config.regions[player.residence].skillShift ?? 0;
+  return {teamBuilding: skillRating(buildingSkill(config), shift, player.talent, player.buildAptitude)};
+}
+
+// A player's Team Building before rounding (the log of the rating, unclamped):
+// team quality follows this, so players with the same rating still differ.
+export function teamBuildingLevel(player, config) {
+  if (player.buildAptitude == null) throw Error(`Player ${player.id} has no Team Building: call addTeamBuilding on the world`);
+  return skillLevel(buildingSkill(config), config.regions[player.residence].skillShift ?? 0, player.talent, player.buildAptitude);
+}
+
+// Gives every generated player without one a Team Building rating, in place
+// (saves made before the attribute). The human builds their own teams and has
+// none.
+export function addTeamBuilding(world, config) {
+  for (const p of world.players) {
+    if (p.human || p.building) continue;
+    p.buildAptitude ??= round(buildingDraw(world, p.id), 2);
+    p.building = buildingFor(config, p);
+  }
+  return world;
 }
 
 function battlingFor(config, player) {
@@ -128,6 +170,8 @@ function makePlayers(world, config, r, residence, talents, pct, taken) {
     const player = {id: 'w' + world.nextId++, ...name, nationality, residence, joined: world.year,
       talent: round(talent, 3), aptitude: BATTLING_ATTRIBUTES.map(() => round(normal(r), 2))};
     player.battling = battlingFor(config, player);
+    player.buildAptitude = round(buildingDraw(world, player.id), 2);
+    player.building = buildingFor(config, player);
     player.personality = Object.fromEntries(PERSONALITY_ATTRIBUTES.map(k =>
       [k, personality.min + Math.floor(r() * (personality.max - personality.min + 1))]));
     player.tier = drawTier(config.players.tiers, pct[i], r());
@@ -181,6 +225,7 @@ export function advanceWorld(world, config) {
   const {turnover, tiers} = config.players;
   const r = rng(hash(world.seed, 'season', world.year));
   const carry = (x, rho) => rho * x + Math.sqrt(1 - rho * rho) * normal(r);
+  addTeamBuilding(world, config);
   const stay = [], retired = [];
   for (const p of world.players) {
     // The human never retires, drifts or changes tier, and draws nothing.
@@ -194,6 +239,10 @@ export function advanceWorld(world, config) {
     p.talent = round(carry(p.talent, turnover.talentCarry), 3);
     p.aptitude = p.aptitude.map(e => round(carry(e, turnover.aptitudeCarry), 2));
     p.battling = battlingFor(config, p);
+    // Team Building drifts like the battling draws, from its own stream.
+    const rho = turnover.aptitudeCarry;
+    p.buildAptitude = round(rho * p.buildAptitude + Math.sqrt(1 - rho * rho) * buildingDraw(world, p.id, world.year), 2);
+    p.building = buildingFor(config, p);
     stay.push(p);
   }
   world.players = stay;

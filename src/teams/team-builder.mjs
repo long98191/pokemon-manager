@@ -21,12 +21,33 @@ import {loadDuelLibrary, buildKey} from './duel-library.mjs';
 import {duelCache, teamWeather, twoAnswers, battleAbility} from './duel.mjs';
 import {loadTeamMatchupModel} from './team-matchup.mjs';
 import {loadTeamRatings} from '../circuit/teams.mjs';
+import {rng, hash} from '../util.mjs';
 
 export const TEAM_BUILDER_REVISION = 'team-builder-1';
 // Elo per support role lost. In the engine test (Team builder.2 in
 // CHANGELOG.md) 50 kept nearly every role and won as much as no penalty.
 export const DEFAULT_ROLE_PENALTY = 50;
 const id = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// Team Building (Team builder.3) sets how well a builder reads the field.
+// Each team's weight is seen with a log-normal error of SD fieldNoise(rating),
+// FIELD_NOISE at rating 1 falling to 0 at 20, and the weights the builder
+// sees are blended towards an even field by the same share (a low rater does
+// not know which teams are popular). How strong this should be is for the
+// circuit hook to measure in games; nothing uses it yet.
+export const FIELD_NOISE = 1;
+export const fieldNoise = rating => FIELD_NOISE * (20 - Math.max(1, Math.min(20, rating))) / 19;
+
+// The field weights a builder with this Team Building rating expects, from
+// the true weights (any scale); the same seed gives the same reading.
+export function readField(weights, rating, seed) {
+  const sd = fieldNoise(rating), share = sd / FIELD_NOISE, r = rng(hash(seed, 'read-field'));
+  const total = weights.reduce((a, b) => a + b, 0) || 1;
+  const normal = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+  const seen = weights.map(w => ((1 - share) * w / total + share / weights.length) * Math.exp(sd * normal() - sd * sd / 2));
+  const sum = seen.reduce((a, b) => a + b, 0) || 1;
+  return seen.map(w => w / sum);
+}
 
 // Support roles, by move or ability. A team keeps a role while any of its
 // Pokémon fills it.
