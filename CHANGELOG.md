@@ -1,5 +1,10 @@
 # Changelog
 
+### Tests.1 (faster tests, a suite per kind of change)
+- Long asked (23 Dec) whether every update needs the full test suite. Pull requests that touch only the circuit, the pages, the server script or documents now run the circuit and page tests; battle, AI, shared code, data, packages and anything unclear run everything, as do pushes to `develop` and `main` (`scripts/test-suite.mjs`, `npm run test:circuit`, `npm run test:changed`). The circuit suite finds its tests by their imports; the old hand-kept list had missed five files.
+- The full suite had grown from 2 to over 8 minutes on GitHub. Almost all of it was the circuit career tests: they gave every regulation M-A's team pool, so Pokémon missing from the newer regulations' duel libraries had their duels worked out from scratch. They now use each regulation's own pool, as the game does, and run as three files side by side. No check was removed.
+- The test job may take 20 minutes instead of 10.
+
 ### Circuit UI.12 (compact meta board, move tags)
 - Long asked (23 Dec) to make the Meta page's board smaller and scrollable: its 30 builds now sit in a box about ten rows high that scrolls, with the column headers kept in view and tighter rows.
 - Moves are tags in their type's colour, all the same size (the full name and type on hover). A name too long for its tag keeps its last word and shortens the words before to initials ("Kowtow Cleave" becomes "K. Cleave"), then is cut with an ellipsis (`abbreviateMove` in `public/circuit-ui.js`). Each build lists same-type attacks (STAB) first, then other attacks, then status moves, with Protect and its kin always last (`orderMoves` in the controller). The board's rows carry `moveTypes`.

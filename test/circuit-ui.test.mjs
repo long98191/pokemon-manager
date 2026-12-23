@@ -1,20 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadTeamRatings, loadCircuitTeams} from '../src/circuit/teams.mjs';
 import {CircuitController, orderMoves} from '../src/circuit/controller.mjs';
 import {weeklyUsage} from '../src/circuit/usage.mjs';
 import {installCircuitUI, renderCircuit, circuitClick, TABS, abbreviateMove} from '../public/circuit-ui.js';
 
-const ratings = loadTeamRatings();
-const titles = loadCircuitTeams().map(t => ({title: t.title, sets: t.sets, text: 'team ' + t.title}));
-
 // The circuit pages render from a real career view, and their buttons send
 // the controller's actions.
 test('circuit pages render every tab of a career', async () => {
-  const ctrl = new CircuitController({battle: async () => ({}), loadTeams: () => titles, ratings, startingTeam: () => 'team', fidelity: 'quick'});
+  const ctrl = new CircuitController({battle: async () => ({}), startingTeam: () => 'team', fidelity: 'quick'});
   let model = ctrl.view();
   // Quick fidelity loads no teams, so the Meta page reads a hybrid career's board.
-  const metaCtrl = new CircuitController({battle: async () => ({}), loadTeams: () => titles, ratings, startingTeam: () => 'team'});
+  const metaCtrl = new CircuitController({battle: async () => ({}), startingTeam: () => 'team'});
   metaCtrl.action('new', {name: 'Long', residence: 'NA', seed: 4});
   await metaCtrl.idle();
   // Weekly usage needs kept final standings: a season's worth, made up.

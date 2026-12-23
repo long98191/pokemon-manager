@@ -15,15 +15,33 @@ jobs:
     # them only on main and develop, so a pushed PR branch is not tested twice.
     if: github.event_name != 'push' || github.ref_name == 'main' || github.ref_name == 'develop'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A pull request is checked out as its merge into the base branch, so
+          # the commit before it is the base.
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm ci
-      - run: npm test
-      - run: npm run test:showdown
+      # Pull requests that touch only the circuit, the pages or documents run
+      # the circuit suite (scripts/test-suite.mjs). Everything else, pushes to
+      # develop and main included, runs the full suite.
+      - name: Pick the test suite
+        id: pick
+        run: |
+          suite=full
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then suite=$(node scripts/test-suite.mjs pick HEAD^1); fi
+          echo "suite=$suite" >> "$GITHUB_OUTPUT"
+          echo "Test suite: $suite" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: steps.pick.outputs.suite == 'circuit'
+        run: npm run test:circuit
+      - if: steps.pick.outputs.suite != 'circuit'
+        run: npm test
+      - if: steps.pick.outputs.suite != 'circuit'
+        run: npm run test:showdown
   damage-performance:
     # Benchmarks are opt-in: run the workflow manually, or start the head commit subject with [bench].
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[bench]'))
