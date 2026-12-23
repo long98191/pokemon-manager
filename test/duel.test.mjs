@@ -7,7 +7,7 @@ import {teamMatchup, loadTeamMatchupModel, teamMatchupFile} from '../src/teams/t
 import {fitMatchup, TEAM_MATCHUP_REVISION} from '../scripts/fit-team-matchup.mjs';
 import {calculateMatchup} from '../src/calc/damage-calc.mjs';
 import {REGULATIONS, regulationFormat} from '../src/teams/formats.mjs';
-import {loadTeamPool} from '../src/teams/team-pool.mjs';
+import {loadTeamPool, battleSpecies} from '../src/teams/team-pool.mjs';
 
 const S = {
   roseliChomp: {species: 'Garchomp', item: 'Roseli Berry', ability: 'Rough Skin', nature: 'Adamant', evs: {hp: 8, atk: 26, def: 0, spa: 0, spd: 0, spe: 32}, moves: ['Poison Jab', 'Earthquake', 'Rock Slide', 'Dragon Claw']},
@@ -142,10 +142,14 @@ for (const regulation of REGULATIONS) {
     assert.ok(lib, 'no duel library: npm run build:duel-library -- --format ' + formatId);
     assert.equal(lib.duelRevision, DUEL_REVISION);
     assert.equal(lib.format, formatId);
-    assert.equal(lib.size, 1000);
+    assert.equal(lib.mostUsed, 1000);
     assert.ok(lib.coverage > 0.6 && lib.coverage < 0.9, String(lib.coverage));
     const pool = loadTeamPool(formatId);
     assert.equal(lib.pool.teams, pool.teams.length, 'the pool was rebuilt: rebuild the library');
+    const covered = new Set(lib.builds.map(b => battleSpecies(b.set.species, formatId)));
+    assert.ok(pool.teams.every(t => t.sets.every(s => covered.has(battleSpecies(s.species, formatId)))), 'every pool species has a build');
+    const top = new Set(lib.builds.slice(0, 1000).map(b => battleSpecies(b.set.species, formatId))), rest = lib.builds.slice(1000).map(b => battleSpecies(b.set.species, formatId));
+    assert.ok(rest.every(x => !top.has(x)) && new Set(rest).size === rest.length, 'past the 1,000, one build per species left out');
     let seed = 7;
     const next = k => (seed = (seed * 1103515245 + 12345) % 2 ** 31) % k;
     for (let t = 0; t < 12; t++) {

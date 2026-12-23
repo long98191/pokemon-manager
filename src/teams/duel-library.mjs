@@ -3,7 +3,9 @@
 // so that the team builder can score a team against a field in lookups.
 //
 // A build is a species (cosmetic formes as their base species), item, ability
-// and four moves; it plays with the spread its pool sets use most (nature and
+// and four moves. Past the most used builds, every other species in the pool
+// gets its own most used build, so each pool set has a stand-in (Team
+// builder.2); it plays with the spread its pool sets use most (nature and
 // Stat Points). Values are stored in steps of 1/254 so that a duel and its
 // reverse add up to exactly 1 (0.5 is 127): the no-weather layer for every
 // pair i < j, and for sun, rain, sand and snow the difference from it
@@ -20,7 +22,7 @@ import {battleSpecies, regulationFolder} from './team-pool.mjs';
 import {STAT_KEYS} from './stats.mjs';
 import {duelCache, WEATHER_IDS} from './duel.mjs';
 
-export const DUEL_LIBRARY_REVISION = 'duel-library-1';
+export const DUEL_LIBRARY_REVISION = 'duel-library-2';
 export const DUEL_STEPS = 254;
 
 export const duelLibraryFiles = (formatId = DEVELOPMENT_FORMAT) => {
@@ -54,6 +56,17 @@ export function poolBuilds(pool, formatId = DEVELOPMENT_FORMAT) {
     return {key: b.key, count: b.count, set: {species: s.species, item: s.item, ability: s.ability, nature: s.nature, evs: s.evs, moves: [...s.moves]}};
   });
   return {builds, slots};
+}
+
+// The library's builds: the `size` most used, then the most used build of
+// each species they leave out.
+export function libraryBuilds(builds, size, formatId = DEVELOPMENT_FORMAT) {
+  const out = builds.slice(0, size), seen = new Set(out.map(b => battleSpecies(b.set.species, formatId)));
+  for (const b of builds.slice(size)) {
+    const s = battleSpecies(b.set.species, formatId);
+    if (!seen.has(s)) { seen.add(s); out.push(b); }
+  }
+  return out;
 }
 
 // Index of pair i < j in a triangle of n builds.
