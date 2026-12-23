@@ -43,7 +43,7 @@ import {replayArchive, eventReplays} from './replays.mjs';
 import {eventFormat} from './formats.mjs';
 import {eventRecord, liveEventRecord, writeEventRecord, readEventRecord, recordRows, playerEvents, seasonArchive, writeSeasonArchive,
   readSeasonArchive} from './archive.mjs';
-import {usageStats, usageStages} from './usage.mjs';
+import {usageStats, usageStages, speciesCounts, weeklyUsage} from './usage.mjs';
 import {leaderboard, worldsField} from './season.mjs';
 import {replayFrames} from '../battle/doubles-scene.mjs';
 import {championsEngine} from '../teams/champions-engine.mjs';
@@ -393,6 +393,35 @@ export class CircuitController {
       cache.set(key, {...usageStats(record, this.poolTeams(record) || [], this.dex(record), optsFor(record)), name: ev.name});
     }
     return cache.get(key);
+  }
+
+  // Each Pokémon's usage week by week in a season (usage.mjs): the share of
+  // teams at a region's closed events that brought it ('global': every
+  // event), for the species most used in any week.
+  usageWeeks(region, year = null) {
+    const s = this.needState();
+    year = Number(year) || s.season.year;
+    const data = this.seasonData(year);
+    const regions = [...Object.keys(this.config.regions).map(code => ({code, name: this.config.regions[code].name})), {code: GLOBAL, name: 'All regions'}];
+    if (!regions.some(r => r.code === region)) throw Error('Unknown region: ' + region);
+    const base = {region, regions, year, years: this.years()};
+    if (!data || !this.replayDir || this.fidelity === 'quick') return {...base, kept: false, weeks: [], species: []};
+    const cache = (this.cache.speciesCounts ??= new Map());
+    const events = [];
+    for (const ev of data.calendar) {
+      const res = data.results[ev.index];
+      if (!res || res.cancelled || (region !== GLOBAL && ev.region !== region)) continue;
+      const key = `${year}|${ev.id}`;
+      if (!cache.has(key)) {
+        const record = readEventRecord(this.seasonDir(year), ev.id);
+        const counts = record ? speciesCounts(record, this.poolTeams(record) || [], this.dex(record), {teamSets: text => this.teamSets(text, record)}) : null;
+        cache.set(key, counts);
+      }
+      const c = cache.get(key);
+      if (c) events.push({week: ev.week, regulation: eventRegulation(ev), ...c});
+    }
+    const usage = weeklyUsage(events);
+    return {...base, kept: true, weeks: usage.weeks.map(w => ({...w, date: weekDate(year, w.week)})), species: usage.species};
   }
 
   // The next three take an event or event record (at) for its regulation.

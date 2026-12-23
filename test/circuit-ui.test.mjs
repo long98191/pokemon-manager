@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadTeamRatings, loadCircuitTeams} from '../src/circuit/teams.mjs';
 import {CircuitController} from '../src/circuit/controller.mjs';
+import {weeklyUsage} from '../src/circuit/usage.mjs';
 import {installCircuitUI, renderCircuit, circuitClick, TABS} from '../public/circuit-ui.js';
 
 const ratings = loadTeamRatings();
@@ -16,6 +17,12 @@ test('circuit pages render every tab of a career', async () => {
   const metaCtrl = new CircuitController({battle: async () => ({}), loadTeams: () => titles, ratings, startingTeam: () => 'team'});
   metaCtrl.action('new', {name: 'Long', residence: 'NA', seed: 4});
   await metaCtrl.idle();
+  // Weekly usage needs kept final standings: a season's worth, made up.
+  const regions = metaCtrl.metaBoard('NA').regions.map(r => ({...r, name: r.code === 'global' ? 'All regions' : r.name}));
+  const metaUsage = region => ({region, regions, year: 2027, years: [2027], kept: true,
+    ...weeklyUsage([1, 2, 4].map((week, i) => ({week, teams: 100, regulation: week < 4 ? 'M-A' : 'M-B',
+      counts: new Map([['Sneasler', 40 + i], ['Incineroar', 30 - i * 5], ['Amoonguss', 10 * i]])}))),
+    weeks: [1, 2, 4].map(week => ({week, teams: 100, events: 1, regulation: week < 4 ? 'M-A' : 'M-B', date: '2027-01-0' + week}))});
   const sent = [];
   const act = async (type, payload) => { sent.push(type); ctrl.action(type, payload); await ctrl.idle(); model = ctrl.view(); };
   const get = async path => {
@@ -32,6 +39,7 @@ test('circuit pages render every tab of a career', async () => {
       case '/player': return ctrl.player(u.searchParams.get('id'));
       case '/players': return ctrl.searchPlayers(u.searchParams.get('q'));
       case '/meta': return metaCtrl.metaBoard(u.searchParams.get('region'));
+      case '/meta-usage': return metaUsage(u.searchParams.get('region'));
       default: throw Error('Unknown path ' + path);
     }
   };
@@ -57,6 +65,20 @@ test('circuit pages render every tab of a career', async () => {
   meta = await page();
   assert.match(meta, /Meta · Global/);
   assert.equal((meta.match(/<tr class=""><td>/g) || []).length, 30);
+  // Usage by week: a line per Pokémon, the latest week's top three highlighted, the rest toggled by name.
+  meta = await page();
+  assert.match(meta, /Usage by week · All regions · 2027/);
+  assert.equal((meta.match(/class="uc-line/g) || []).length, 3);
+  assert.equal((meta.match(/class="uc-name on"/g) || []).length, 3);
+  assert.match(meta, />M-B</);
+  await circuitClick('c:meta-hl:Amoonguss');
+  meta = await page();
+  assert.equal((meta.match(/class="uc-name on"/g) || []).length, 2);
+  assert.doesNotMatch(meta, /uc-name on"[^>]*data-action="c:meta-hl:Amoonguss"/);
+  await circuitClick('c:meta-table');
+  meta = await page();
+  assert.match(meta, /<th>Sneasler<\/th>/);
+  await circuitClick('c:meta-table');
   // Register from the calendar and play the event.
   await circuitClick('c:nav:Calendar');
   assert.match(await page(), /data-action="c:enter:2027-NA-local-1:1"/);

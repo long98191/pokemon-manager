@@ -71,3 +71,55 @@ export function usageStats(record, poolTeams, dex, {scope = 'all', megas = false
   return {event: record.event, scope, megas, live: !!record.live, field: record.field, cut: record.live ? rows.filter(inCut).length : cutSize,
     stages: usageStages(record), teams, unknown, species: list};
 }
+
+// A species' name for weekly usage: cosmetic formes (Maushold-Four,
+// Sinistcha-Masterpiece: the same stats, types and abilities) count as their
+// base species, as in the team ratings (battleSpecies).
+function usageName(dex, species) {
+  const s = dex.species.get(species);
+  if (!s?.exists) return species;
+  const base = dex.species.get(s.baseSpecies);
+  const same = base?.exists && JSON.stringify([s.baseStats, s.types, s.abilities]) === JSON.stringify([base.baseStats, base.types, base.abilities]);
+  return same ? base.name : s.name;
+}
+
+// How many of an event's teams brought each species (usageName; Mega
+// Evolutions count as their base species, held as stones): {teams, counts:
+// Map name -> teams}. Teams the record cannot match (an older pool) are left
+// out.
+export function speciesCounts(record, poolTeams, dex, {teamSets = () => []} = {}) {
+  const samePool = record.pool == null || record.pool === poolTeams?.length;
+  const counts = new Map();
+  let teams = 0;
+  for (const r of recordRows(record)) {
+    const sets = r.team === -1 ? teamSets(record.humanTeam?.text || '')
+      : samePool && r.team != null ? editedSets(poolTeams[r.team]?.sets, record.edits?.[r.id]) : null;
+    if (!sets?.length) continue;
+    teams++;
+    for (const name of new Set(sets.map(set => usageName(dex, set.species)))) counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  return {teams, counts};
+}
+
+// Weekly usage from events' species counts: events is a list of {week,
+// regulation, teams, counts}. Each week pools its events' teams. Species are
+// the `limit` with the highest usage in any week; shares are null in weeks
+// without teams. Returns {weeks: [{week, teams, events, regulation}],
+// species: [{name, shares, peak, last}]}.
+export function weeklyUsage(events, {limit = 40} = {}) {
+  const byWeek = new Map();
+  for (const e of events) {
+    let w = byWeek.get(e.week);
+    if (!w) byWeek.set(e.week, w = {week: e.week, teams: 0, events: 0, regulation: e.regulation, counts: new Map()});
+    w.teams += e.teams;
+    w.events++;
+    for (const [name, n] of e.counts) w.counts.set(name, (w.counts.get(name) || 0) + n);
+  }
+  const weeks = [...byWeek.values()].filter(w => w.teams > 0).sort((a, b) => a.week - b.week);
+  const names = new Set(weeks.flatMap(w => [...w.counts.keys()]));
+  const species = [...names].map(name => {
+    const shares = weeks.map(w => (w.counts.get(name) || 0) / w.teams);
+    return {name, shares, peak: Math.max(...shares), last: shares.at(-1)};
+  }).sort((a, b) => b.peak - a.peak || (a.name < b.name ? -1 : 1)).slice(0, limit);
+  return {weeks: weeks.map(({week, teams, events, regulation}) => ({week, teams, events, regulation})), species};
+}
