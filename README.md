@@ -70,7 +70,7 @@ The game is a playable alpha. It is balanced around Champions Regulation M-A dou
 - The circuit strength model and team ratings were fitted before the latest AI changes (Encore through Torment, Super Fang, sleep and status moves, and Trick Room) and are due to be re-fitted.
 - The AI still sees a few rare moves as doing no damage: one-hit KO moves (Fissure, Sheer Cold, Guillotine, Horn Drill), Endeavor, Fling, Beat Up, Counter, Mirror Coat and Metal Burst.
 - Memory use is high on many-core machines (about 0.5 GB per battle worker).
-- The circuit career plays Regulation M-A only. Regulations M-B, M-C and M-D can be played in the Kanto career (`--regulation`), without rated AI teams yet. AI players pick their teams from the pool by their Team Building rating; they do not edit teams for the field yet.
+- The circuit career plays Regulation M-A only. Regulations M-B, M-C and M-D can be played in the Kanto career (`--regulation`), without rated AI teams yet. AI players pick their teams from the pool by their Team Building rating, and those who play fully simulated matches edit them for the field they expect.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
 
