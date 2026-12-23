@@ -610,9 +610,9 @@ function recapCard(r, names, key) {
     }).join('');
   }).join('');
   const legend = tab === 'damage' ? `<div class="recap-legend"><span><i class="dealt"></i>Dealt</span><span><i class="received"></i>Received</span></div>` : '';
-  const note = {damage: 'HP taken off, in % of the target\'s max HP: 100% is one full HP bar. Hover or select a Pokémon to split its bars by who took or dealt the damage.',
-    boosts: 'Stat stages raised on itself or its partner (moves, abilities, items). Hover or select for who got them.',
-    drops: 'Stat stages lowered on opponents (moves and abilities such as Intimidate). Hover or select for who lost them.'}[tab];
+  const note = {damage: 'HP taken off, in % of the target\'s max HP: 100% is one full HP bar. Click a Pokémon to split its bars by who took or dealt the damage.',
+    boosts: 'Stat stages raised on itself or its partner (moves, abilities, items). Click a Pokémon for who got them.',
+    drops: 'Stat stages lowered on opponents (moves and abilities such as Intimidate). Click a Pokémon for who lost them.'}[tab];
   return `<section class="card section recap"><div class="row between"><h2>Game recap</h2></div>
     <div class="row recap-tabs" role="tablist">${RECAP_TABS.map(([k, t]) => btn(t, 'rp:recap-tab:' + k, false, k === tab ? 'small primary' : 'small')).join('')}</div>
     <p class="tb-hint">${note}</p>${legend}<div class="recap-chart">${rows}</div></section>`;
