@@ -32,6 +32,7 @@ import {buildKey} from '../teams/duel-library.mjs';
 import {createTeamBuilder} from '../teams/team-builder.mjs';
 import {DEVELOPMENT_FORMAT} from '../teams/formats.mjs';
 import {PRIMARY_DOUBLES_POLICY} from '../ai/doubles-policies.mjs';
+import {rng, hash} from '../util.mjs';
 
 export const FIDELITIES = Object.freeze(['quick', 'hybrid', 'full']);
 
@@ -165,10 +166,11 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
     }
     return m.get(key) ?? null;
   };
-  const scoutBoard = (ev, p) => {
-    const top = forecast ? ev.meta?.top : null;
+  // A region's board as the event read it, blended with the global one.
+  const boardOf = (ev, code) => {
+    const top = ev.meta?.top;
     if (!top) return null;
-    const code = config.regions[p.residence] ? p.residence : null, key = ev.id + '|' + code;
+    const key = ev.id + '|' + code;
     if (scouts.has(key)) return scouts.get(key);
     const g = copy?.globalBlend ?? 0, w = new Map(), formatId = eventFormatId(ev);
     for (const [k, share] of (code && top[code]) || []) w.set(k, (w.get(k) || 0) + (1 - g) * share);
@@ -183,6 +185,8 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
     if (scouts.size > 256) scouts.delete(scouts.keys().next().value);
     return board;
   };
+  const regionOf = p => (p && config.regions[p.residence] ? p.residence : null);
+  const scoutBoard = (ev, p) => (forecast ? boardOf(ev, regionOf(p)) : null);
   const poolPick = (ev, id) => {
     const pick = pickerOf(ev);
     return pick(pickTeamQuality(edges, ev, id, config, pick.ratingSd), teamTieBreak(ev, id), leanOf(ev, id));
@@ -191,14 +195,78 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
   // Edits, per event: the pool teams its players bring (what a good reader
   // of the meta expects) and each edited player's team. Each regulation has
   // its own editor: its pool, duel library and ratings.
-  const editors = new Map();
+  const editors = new Map(), builders = new Map();
+  const builderFor = formatId => {
+    if (!builders.has(formatId)) builders.set(formatId, of(builder, formatId) ?? createTeamBuilder({formatId, ratings: of(ratings ?? loadTeamRatings, formatId)}));
+    return builders.get(formatId);
+  };
   const editorOf = ev => {
     const formatId = eventFormatId(ev);
-    if (!editors.has(formatId)) {
-      editors.set(formatId, teamEditor({poolTeams: pickerOf(ev).teams,
-        builder: of(builder, formatId) ?? createTeamBuilder({formatId, ratings: of(ratings ?? loadTeamRatings, formatId)})}));
-    }
+    if (!editors.has(formatId)) editors.set(formatId, teamEditor({poolTeams: pickerOf(ev).teams, builder: builderFor(formatId)}));
     return editors.get(formatId);
+  };
+
+  // Meta fit (Evolving meta.4): in quick resolve a player's strength in an
+  // event gains how much better their team's matchups (the builder's
+  // two-answers Elo) are against the field the boards forecast than against
+  // the pool at large, times `shrink`. The pool field is `teams` random pool
+  // teams per regulation. The forecast field is the same teams with some
+  // Pokémon swapped for board builds: each slot becomes a build of the
+  // event's entrants' boards (each region's blended with the global one, by
+  // how many entrants live there) with a sixth of its share, as shares are
+  // per team. Sharing the pool teams keeps the two fields' draws from
+  // drowning the difference. Both are seeded, so the fit depends only on
+  // the event, its read and the teams.
+  const fitCfg = config.meta?.fit;
+  const fitBase = new Map(), fits = new Map();
+  const poolField = formatId => {
+    let b = fitBase.get(formatId);
+    if (!b) {
+      const pool = pickerFor(formatId).teams, r = rng(hash(formatId, 'fit-pool'));
+      const teams = Array.from({length: fitCfg.teams}, () => pool[Math.floor(r() * pool.length)].sets);
+      fitBase.set(formatId, b = {teams, field: builderFor(formatId).field(teams), scores: new WeakMap()});
+    }
+    return b;
+  };
+  const forecastField = (ev, base) => {
+    const counts = new Map();
+    for (const id of ev.players) { const code = regionOf(byId.get(id)); counts.set(code, (counts.get(code) || 0) + 1); }
+    const w = new Map();
+    for (const [code, n] of [...counts].sort((a, b) => String(a[0]).localeCompare(String(b[0])))) {
+      const board = boardOf(ev, code);
+      board?.sets.forEach((x, i) => w.set(x, (w.get(x) || 0) + board.weights[i] / 6 * n / ev.players.length));
+    }
+    const sets = [...w.keys()], cum = [];
+    let total = 0;
+    for (const x of sets) cum.push(total += w.get(x));
+    const r = rng(hash(ev.seed, 'fit'));
+    const teams = base.teams.map(team => {
+      const out = [...team];
+      for (let i = 0; i < out.length; i++) {
+        const u = r();
+        if (u >= total) continue;
+        const set = sets[cum.findIndex(c => u < c)];
+        if (!out.some((x, j) => j !== i && x.species === set.species)) out[i] = set;
+      }
+      return out;
+    });
+    return builderFor(eventFormatId(ev)).field(teams);
+  };
+  // Each player's fit (Elo) in event ev, or null without a read.
+  const metaFit = ev => {
+    if (!fitCfg?.shrink || !ev.meta?.top || fidelity === 'quick') return null;
+    if (fits.has(ev.id)) return fits.get(ev.id);
+    const formatId = eventFormatId(ev), b = builderFor(formatId), base = poolField(formatId), field = forecastField(ev, base), out = new Map();
+    for (const id of ev.players) {
+      const sets = teamOf(ev, id)?.sets;
+      if (!sets?.length) continue;
+      let k = base.scores.get(sets);
+      if (k === undefined) base.scores.set(sets, k = b.score(sets, base.field).matchup);
+      out.set(id, fitCfg.shrink * (b.score(sets, field).matchup - k));
+    }
+    fits.set(ev.id, out);
+    if (fits.size > 64) fits.delete(fits.keys().next().value);
+    return out;
   };
   const events = new Map();
   const eventEdits = ev => {
@@ -237,7 +305,7 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
   // (play(m, {wave, index}), which falls back to quick resolve if the battle
   // fails).
   function eventPlan(ev, t) {
-    const resolve = eventResolver(strength, ev, config);
+    const resolve = eventResolver(strength, ev, config, metaFit(ev));
     const entered = followed.some(id => ev.players.includes(id));
     const rule = fidelity === 'hybrid' ? (entered ? 'entered' : 'skipped') : fidelity;
     let featured = new Set();
@@ -284,7 +352,7 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
     if (ownTeam?.(ev, id)) return null;
     return editOf(ev, id)?.sets ?? poolPick(ev, id).sets;
   }, eventFormatId(ev)));
-  return {playEvent, tournament, eventPlan, stats, strength, teamOf, editOf, newMeta, metaContribution};
+  return {playEvent, tournament, eventPlan, stats, strength, teamOf, editOf, newMeta, metaContribution, metaFit};
 }
 
 // Plays a whole season with playEvent(ev) -> Promise of the finished

@@ -119,7 +119,11 @@ export const DEFAULT_CIRCUIT = deepFreeze({
   // exp(strength x tier x form), form being the sum over its six builds of
   // their form (log results per entry against the board's average) on the
   // player's region's board, blended with the global one by `globalBlend`.
-  meta: {copy: {strength: 8, window: 10, globalBlend: 0.3, tiers: {grinder: 1, regular: 0.6, casual: 0.3}}},
+  // Meta fit (Evolving meta.4, circuitEngine in simulate.mjs): in quick
+  // resolve a player's strength in an event gains `shrink` times how much
+  // better their team's matchups are against `teams` teams drawn from the
+  // boards the event read than against as many random pool teams.
+  meta: {copy: {strength: 8, window: 10, globalBlend: 0.3, tiers: {grinder: 1, regular: 0.6, casual: 0.3}}, fit: {shrink: 0.5, teams: 32}},
   // Hybrid events (src/circuit/simulate.mjs): in an event the human enters,
   // Day 1 matches with a featured player, the top share of the field by
   // strength, are fully simulated (Swiss doc: top 5%).
@@ -254,6 +258,10 @@ export function validateCircuit(c) {
     const m = c.meta.copy;
     if (!(m.strength >= 0 && m.window >= 0 && m.globalBlend >= 0 && m.globalBlend <= 1)) fail('copying needs a strength and window of at least 0 and a global blend in [0, 1]');
     for (const [tier, x] of Object.entries(m.tiers || {})) if (!(x >= 0)) fail(`copying tier ${tier} must be at least 0`);
+  }
+  if (c.meta?.fit) {
+    const f = c.meta.fit;
+    if (!(f.shrink >= 0 && Number.isInteger(f.teams) && f.teams >= 1)) fail('meta fit needs a shrink of at least 0 and a whole number of teams of at least 1');
   }
   const r = c.quickResolve?.teamBuildingCorrelation ?? 0;
   if (!(r >= 0 && r <= 1)) fail('quick resolve team building correlation must be in [0, 1]');

@@ -1,5 +1,19 @@
 # Changelog
 
+### Evolving meta.4 (meta fit in quick resolve)
+- Step 4 of the evolving meta plan, the last. Quick resolve now feels the meta: in each event a player's strength gains a meta fit, how much better their team's matchups are against the field the meta boards forecast than against the pool at large, half the size the team matchup model gives (`meta.fit.shrink` 0.5: edited teams won 0.4 to 0.76 of predicted gains in the engine tests). Matchups are the team builder's two-answers Elo, on the duel library. The pool field is 32 random pool teams per regulation (`meta.fit.teams`); the forecast field is the same 32 teams with each Pokémon swapped, with a sixth of its share, for a build of the boards the event read (each entrant's region blended with the global one, by how many entrants live there). Sharing the pool teams keeps the two draws' noise from drowning the difference. Players without a pool pick (the human's own team) and events without a read get no fit; fully simulated matches play their real teams as before. `circuitEngine`'s `metaFit(ev)` gives each player's fit.
+- The fit is small, because the boards stay close to the pool's own usage: across an event's entrants its SD is 3.6 Elo in season 1 (fake-battle seasons, seed 2027) and grows from 3.0 to 4.4 Elo over season 2 (all M-D), where 3.0 is about what the draw alone gives. With the full model size (shrink 1) it doubles. A synthetic board where one build fills every team spreads teams by 20 Elo, following how well they answer that build (test).
+- Targets hold (27 Regionals a season, fake battles decided by strength, top 1% of entrants by battling strength, without fit / with):
+
+  | | Day 2 | Top 8 |
+  |---|---|---|
+  | Season 1 | 66.4% / 61.1% | 23.1% / 22.3% |
+  | Season 2 | 62.7% / 65.8% | 21.5% / 23.2% |
+
+  About 229 players a season, so ±3 points is noise; the title share of the top 1% (27 events) is too noisy to read. Team Building link unchanged (0.908 M-A, 0.82 M-D).
+- Usage moves as before: 4-week drift of top-20 species 1.7 points in M-A and 3.4 in M-D in season 1 (1.6 and 3.6 without), 2.2 in season 2 (1.9). Region-week peaks stay at or below half (44%); in season 2 the most used regional build (Rillaboom @ Assault Vest, 46-49%) falls to 35-39% four weeks later with or without the fit. The Worlds peak swings between 49% and 75% with small changes (one event of 340 players), so step 4 neither causes nor cures it.
+- Time: a fake-battle season takes 16 s instead of 6 s (one thread); a hybrid season with real battles takes about 500 s on 4 workers, so about 2% more.
+
 ### Evolving meta.3 (forecasting: edits read the meta board)
 - Step 3 of the evolving meta plan. A fully simulated player who edits their team now scouts the meta instead of the event's own field: each of the 8 teams they expect is, with chance (Team Building - 1) / 19, six builds drawn by share from their meta board (their region's blended 70/30 with the global one, Japan its own, as for copying), and otherwise a random pool team. The board is the event's read, a week before it, so edits include the builds winning lately, edited ones too, and a better builder plans against more of them. Before, a top builder read the event's actual field (the pool teams its players bring), which nobody could know. Without a read (a season's or regulation's first weeks, or no board) scouting is as before.
 - Reads keep each board's 40 heaviest builds with their shares (`READ_TOP`), about 23 KB more per read; a build's set is its first one in the regulation's pool. `circuitEngine({forecast: false})` scouts as before, for comparisons.

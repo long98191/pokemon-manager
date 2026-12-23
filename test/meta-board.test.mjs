@@ -9,6 +9,8 @@ import {createMeta, closeMeta, eventContribution, boardTop, boardOf, buildParts,
 import {teamPicker, teamRating} from '../src/circuit/teams.mjs';
 import {buildKey} from '../src/teams/duel-library.mjs';
 import {seasonArchive} from '../src/circuit/archive.mjs';
+import {eventResolver} from '../src/circuit/season.mjs';
+import {createTeamBuilder} from '../src/teams/team-builder.mjs';
 
 const ratings = loadTeamRatings();
 const pool = loadCircuitTeams();
@@ -202,4 +204,39 @@ test('a season keeps one board per region however many events run at once', asyn
   const archived = seasonArchive(one, world, small).meta;
   assert.deepEqual(Object.keys(archived), Object.keys(meta.boards));
   assert.deepEqual(archived.NA, meta.boards.NA.history);
+});
+
+test('meta fit: teams that beat the builds the boards forecast gain strength in quick resolve', () => {
+  const small = structuredClone(C);
+  for (const r of Object.values(small.regions)) r.pool = Math.round(r.pool / 25);
+  const world = generateWorld(small, {seed: 4});
+  const engine = circuitEngine({world, config: small, teams: f => loadCircuitTeams(f), battle: fakeBattle});
+  const players = world.players.filter(p => p.residence === 'NA').slice(0, 150).map(p => p.id);
+  // The pool's most used build fills every team on the NA board.
+  const counts = new Map();
+  for (const t of pool) for (const x of t.sets) counts.set(buildKey(x), (counts.get(buildKey(x)) || 0) + 1);
+  const [top] = [...counts].sort((a, b) => b[1] - a[1])[0];
+  const ev = (id, read) => Object.defineProperty({id, seed: 77, players}, 'meta', {value: read, enumerable: false});
+  const hot = ev('hot', {top: {NA: [[top, 1]], [GLOBAL]: [[top, 1]]}, hot: {}});
+  const fit = engine.metaFit(hot);
+  assert.equal(fit.size, players.length);
+  assert.deepEqual(engine.metaFit(hot), fit, 'kept per event');
+  // The fit follows how a team does against that build: the mean of its two best duels against it.
+  const lib = createTeamBuilder();
+  const target = pool.flatMap(t => t.sets).find(x => buildKey(x) === top);
+  const answer = id => { const v = engine.teamOf(hot, id).sets.map(x => lib.value(x, target, '')).sort((a, b) => b - a); return (v[0] + v[1]) / 2; };
+  const xs = players.map(answer), ys = players.map(id => fit.get(id));
+  const m = a => a.reduce((s, v) => s + v, 0) / a.length, cov = (a, b) => m(a.map((v, i) => (v - m(a)) * (b[i] - m(b))));
+  assert.ok(cov(xs, ys) / Math.sqrt(cov(xs, xs) * cov(ys, ys)) > 0.5, 'fit follows the answers to the hot build');
+  assert.ok(Math.max(...ys) - Math.min(...ys) > 10, 'the fit spreads teams by Elo');
+  // A board with no builds forecasts the pool itself: no fit. No read, or no shrink: no term.
+  assert.ok([...engine.metaFit(ev('flat', {top: {}, hot: {}})).values()].every(v => v === 0));
+  assert.equal(engine.metaFit({id: 'unread', seed: 1, players}), null);
+  const off = circuitEngine({world, config: {...small, meta: {...small.meta, fit: {...small.meta.fit, shrink: 0}}}, teams: f => loadCircuitTeams(f), battle: fakeBattle});
+  assert.equal(off.metaFit(hot), null);
+  // Quick resolve adds the fit to each player's strength.
+  const [a, b] = [...fit].sort((x, y) => y[1] - x[1]).map(x => x[0]).filter((_, i, all) => i === 0 || i === all.length - 1);
+  const p = fitMap => eventResolver(new Map([[a, 0], [b, 0]]), {seed: 5}, {...small, quickResolve: {teamBuildingCorrelation: 1}}, fitMap);
+  const wins = fitMap => { let n = 0; for (let s = 0; s < 400; s++) n += p(fitMap)({a, b, bestOf: 1, seed: s}).winner === a; return n; };
+  assert.ok(wins(fit) > wins(null), 'the better fit wins more often');
 });
