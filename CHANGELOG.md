@@ -2,7 +2,7 @@
 
 ### Circuit UI.11 (usage by week)
 - Long asked (23 Dec) for a way to see how each Pokémon's usage changes week by week. The Meta page has a new **Usage by week** chart for the selected region ("All regions" on the Global tab): weeks on the x axis, the share of teams that brought each Pokémon on the y axis, from the final standings of that week's finished events, Locals to Worlds. The 40 Pokémon most used in any week each get a line. Regulation changes are marked.
-- Click a line or a name below the chart to highlight it (up to 8, each keeping its colour); the rest stay as grey context. It opens with the latest week's top three. Hovering shows the week's date, team count and the highlighted Pokémon's usage (or the five most used). A Table button lists the same numbers. Past seasons with an archive can be picked by year.
+- Click a line, or a name in the scrollable list beside the chart (latest week's usage first), to highlight it (up to 8, each keeping its colour); the rest stay as grey context. It opens with the latest week's top three. Hovering shows the week's date, team count and the highlighted Pokémon's usage (or the five most used). A Table button lists the same numbers. Past seasons with an archive can be picked by year.
 - Mega Evolutions count as their base Pokémon, and cosmetic formes (Maushold-Four, Sinistcha-Masterpiece) as their base species. Each event's counts are read once from its record and kept in memory: a 34-week North American season took 70 ms the first time.
 - Server: `/api/meta-usage?region=&year=` (`CircuitController.usageWeeks`, `speciesCounts` and `weeklyUsage` in `src/circuit/usage.mjs`).
 

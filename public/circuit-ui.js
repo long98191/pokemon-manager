@@ -362,14 +362,16 @@ function weeklyUsageCard(region) {
   }
   const hl = ui.meta.hl.filter(n => names.has(n));
   const color = n => SERIES[ui.meta.colors[n]];
-  const chips = [...v.species].sort((a, b) => b.last - a.last || (a.name < b.name ? -1 : 1)).map(x => {
+  // The names, in a scrollable panel beside the chart: latest week's usage first.
+  const list = [...v.species].sort((a, b) => b.last - a.last || (a.name < b.name ? -1 : 1)).map(x => {
     const on = hl.includes(x.name);
-    return `<button class="uc-chip${on ? ' on' : ''}" data-action="c:meta-hl:${E(x.name)}" aria-pressed="${on}">${on ? `<i style="background:${color(x.name)}"></i>` : ''}${E(x.name)} <span>${pct(x.last)}</span></button>`;
+    return `<button class="uc-name${on ? ' on' : ''}" data-action="c:meta-hl:${E(x.name)}" aria-pressed="${on}"><i${on ? ` style="background:${color(x.name)};border-color:${color(x.name)}"` : ''}></i><span>${E(x.name)}</span><b>${pct(x.last)}</b></button>`;
   }).join('');
-  const controls = `<div class="row">${button(ui.meta.table ? 'Chart' : 'Table', 'meta-table', 'small')}${button('Clear highlights', 'meta-clear', 'small', !hl.length)}<span class="tb-hint">${E(ui.meta.note || 'Click a line or a name to highlight it (up to 8).')}</span></div>`;
+  const side = `<div class="uc-side"><div class="uc-list"><div class="uc-head"><span>Pokémon</span><span>Week ${v.weeks.at(-1).week}</span></div>${list}</div></div>`;
+  const controls = `<div class="row">${button(ui.meta.table ? 'Chart' : 'Table', 'meta-table', 'small')}${button('Clear highlights', 'meta-clear', 'small', !hl.length)}<span class="tb-hint">${E(ui.meta.note || 'Click a line, or a name in the list, to highlight it (up to 8).')}</span></div>`;
   const note = `<p class="tb-hint">Share of teams that brought each Pokémon at ${region === 'global' ? 'every' : E(where) + "'s"} finished events of the week, Locals to Worlds (${v.weeks.reduce((n, w) => n + w.teams, 0).toLocaleString()} teams in ${v.weeks.reduce((n, w) => n + w.events, 0)} events). Mega Evolutions count as their base Pokémon. The ${v.species.length} Pokémon most used in any week are listed, by usage in the latest week.</p>`;
   const body = ui.meta.table ? usageTable(v, hl.length ? hl : v.species.slice(0, 8).map(x => x.name)) : usageChart(v, hl, color);
-  return card(`Usage by week · ${E(where)} · ${v.year}`, years + note + '<div class="spacer"></div>' + controls + body + `<div class="uc-chips">${chips}</div>`);
+  return card(`Usage by week · ${E(where)} · ${v.year}`, years + note + '<div class="spacer"></div>' + controls + `<div class="uc-layout"><div class="uc-main">${body}</div>${side}</div>`);
 }
 
 function usageTable(v, shown) {
@@ -450,8 +452,14 @@ const USAGE_STYLE = `<style>.uc-wrap{position:relative;margin:10px 0}.uc-plot{wi
 .uc-hit:hover{stroke:#ffffff14}.uc-cross{stroke:#92a5b5;stroke-width:1}.uc-dot{stroke:var(--panel);stroke-width:2}.uc-label{fill:var(--text);font-size:12px;font-weight:600}
 .uc-tip{position:absolute;pointer-events:none;background:#101a22;border:1px solid #415464;border-radius:7px;padding:8px 10px;font-size:12px;min-width:170px;box-shadow:0 6px 20px #0008}
 .uc-tip strong,.uc-tip small{display:block}.uc-tip small{color:var(--muted);margin-bottom:4px}.uc-tip div{display:flex;align-items:center;gap:6px}.uc-tip b{margin-left:auto;padding-left:12px;font-variant-numeric:tabular-nums}
-.uc-tip i,.uc-chip i{width:9px;height:9px;border-radius:50%;display:inline-block}.uc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.uc-chip{padding:4px 9px;font-size:12px;display:inline-flex;align-items:center;gap:6px;background:#142029}.uc-chip span{color:var(--muted);font-variant-numeric:tabular-nums}.uc-chip.on{border-color:#92a5b5;background:#233541}</style>`;
+.uc-tip i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.uc-layout{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:14px;align-items:stretch}.uc-main{min-width:0}
+.uc-side{position:relative;min-height:240px}.uc-list{position:absolute;inset:10px 0 0 0;overflow-y:auto;border:1px solid var(--line);border-radius:8px;background:#142029}
+.uc-head{position:sticky;top:0;display:flex;justify-content:space-between;padding:8px 10px;background:#142029;border-bottom:1px solid var(--line);font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.uc-name{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;border-radius:0;background:transparent;padding:6px 10px;font-size:13px}
+.uc-name i{flex:none;width:10px;height:10px;border-radius:50%;border:1.5px solid #4a5d6b}.uc-name span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.uc-name b{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}.uc-name.on{background:#233541}.uc-name.on b{color:var(--text)}
+@media(max-width:900px){.uc-layout{grid-template-columns:1fr}.uc-side{min-height:0}.uc-list{position:static;max-height:260px}}</style>`;
 
 function history(c) {
   const seasons = c.seasons.length ? table(['Season', 'World champion', 'Your CP', 'Rank', 'Events', 'Wins', 'Worlds', ''], [...c.seasons].reverse().map(s => tr([s.year, who(s.champion),
@@ -704,7 +712,14 @@ export async function circuitClick(action) {
     case 'meta-year': ui.meta.year = Number(rest[0]) || null; ctx.render(true); return true;
     case 'meta-table': ui.meta.table = !ui.meta.table; ctx.render(true); return true;
     case 'meta-clear': ui.meta.hl = []; ui.meta.colors = {}; ui.meta.note = ''; ctx.render(true); return true;
-    case 'meta-hl': toggleHighlight(rest.join(':')); ctx.render(true); return true;
+    case 'meta-hl': {
+      // Keep the names panel where it was scrolled to.
+      const scroll = typeof document !== 'undefined' ? document.querySelector('.uc-list')?.scrollTop : null;
+      toggleHighlight(rest.join(':'));
+      ctx.render(true);
+      if (scroll) { const el = document.querySelector('.uc-list'); if (el) el.scrollTop = scroll; }
+      return true;
+    }
     case 'board': ui.rankings = {region: rest[0], offset: Number(rest[1]) || 0}; ctx.render(true); return true;
     case 'standings': ui.standingsOffset = Number(rest[0]) || 0; ctx.render(true); return true;
     case 'games-all': ui.detail.games = rest[0] === '1'; ctx.render(true); return true;

@@ -69,12 +69,12 @@ test('circuit pages render every tab of a career', async () => {
   meta = await page();
   assert.match(meta, /Usage by week · All regions · 2027/);
   assert.equal((meta.match(/class="uc-line/g) || []).length, 3);
-  assert.equal((meta.match(/class="uc-chip on"/g) || []).length, 3);
+  assert.equal((meta.match(/class="uc-name on"/g) || []).length, 3);
   assert.match(meta, />M-B</);
   await circuitClick('c:meta-hl:Amoonguss');
   meta = await page();
-  assert.equal((meta.match(/class="uc-chip on"/g) || []).length, 2);
-  assert.doesNotMatch(meta, /uc-chip on"[^>]*data-action="c:meta-hl:Amoonguss"/);
+  assert.equal((meta.match(/class="uc-name on"/g) || []).length, 2);
+  assert.doesNotMatch(meta, /uc-name on"[^>]*data-action="c:meta-hl:Amoonguss"/);
   await circuitClick('c:meta-table');
   meta = await page();
   assert.match(meta, /<th>Sneasler<\/th>/);
