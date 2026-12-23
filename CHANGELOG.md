@@ -1,5 +1,12 @@
 # Changelog
 
+### Circuit UI.15 (game recap)
+- Long asked (23 Dec) for recap charts at the end of a game. The end-of-game screen and the last frame of every replay now show a **Game recap** panel with three tabs of horizontal bar charts, one row per Pokémon that played, grouped by side:
+  - **Damage**: HP each Pokémon took off foes and lost, in % of the target's max HP (100% is one full HP bar). Hover or click a row to split both bars by Pokémon, with "Dealt to" and "Received from" lists. Damage a Pokémon did to itself (recoil, Life Orb, confusion) shows as "Itself"; weather, status and hazards as one more part.
+  - **Boosts to allies**: stat stages raised on itself and its partners (moves, abilities and items), split by who got them and by stat.
+  - **Drops to foes**: stat stages lowered on opponents (Intimidate, Snarl, Icy Wind and the like), split the same way.
+- Code: `src/battle/game-recap.mjs` (`gameRecap(log)`, from the spectator log), `recapCard` in `public/doubles-ui.js`. Test: `test/game-recap.test.mjs` (in the circuit suite's page tests).
+
 ### Circuit UI.14 (timeline, Inbox and month calendar)
 - Long asked (23 Dec) to structure the game on a timeline, as in Football Manager. The career now has a date. An **Advance** button at the top of every page moves it on and stops at the next message worth seeing; a selector beside it moves one day or one week instead, and a day picked in the calendar can be advanced to.
 - **Inbox** (new page, unread count in the menu): reminders 12 days before a weekend with a home Regional, the Japan qualifier or any International, with buttons to register; whether you qualified for the Japan Championships or Worlds, 12 days before them; a report on the first Monday of a month when a Pokémon's share of teams in your region moved 3 points or another one leads; the start of a new regulation; your results; the season's start and end. Weekends with only Locals or foreign Regionals send no reminder.

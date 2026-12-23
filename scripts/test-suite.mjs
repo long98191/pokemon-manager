@@ -20,8 +20,8 @@ const CIRCUIT = /^(src\/circuit|public)\//;
 // Changes no test can notice, so the full suite would add nothing.
 const UNTESTED = /^(server\.mjs|(docs\/.*|[^/]+)\.md)$/;
 // Tests of code the pages show but do not import: the battle playback, the
-// Damage Calc tab and the Report button.
-const PAGE_TESTS = ['battle-report', 'damage-calc', 'turn-playback'].map(n => `test/${n}.test.mjs`);
+// Damage Calc tab, the Report button and the game recap.
+const PAGE_TESTS = ['battle-report', 'damage-calc', 'game-recap', 'turn-playback'].map(n => `test/${n}.test.mjs`);
 
 // The files a module names by a relative path: imports, dynamic imports and
 // new URL(...), worker files included.
