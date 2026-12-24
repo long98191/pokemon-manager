@@ -24,10 +24,12 @@ const ui = {meta: {region: null, year: null, hl: null, colors: {}, table: false,
   detail: {event: null, view: 'results', offset: 0, scope: 'all', megas: false, games: false},
   // The event in progress: its page ('event') or usage ('usage').
   liveView: 'event',
+  // Ladder: whether every kept match is listed.
+  ladderAll: false,
   // Players: the profile shown, recently viewed players and the search box.
   players: {id: null, recent: [], query: ''}};
 
-export const TABS = ['Home', 'Inbox', 'Calendar', 'Event', 'Tournaments', 'Players', 'Meta', 'Team', 'Damage Calc', 'Rankings', 'History'];
+export const TABS = ['Home', 'Inbox', 'Calendar', 'Event', 'Ladder', 'Tournaments', 'Players', 'Meta', 'Team', 'Damage Calc', 'Rankings', 'History'];
 const KINDS = {local: 'Local', regional: 'Regional', international: 'International', japanQualifier: 'Qualifier ladder',
   japanChampionship: 'Japan Championships', worlds: 'World Championships'};
 const PATHS = {cp: 'Championship Points', invite: 'Direct invite', japan: 'Japan Championships'};
@@ -43,6 +45,8 @@ export function installCircuitUI(context) {
     installCircuitUI.hover = true;
     document.addEventListener('mousemove', usageHover);
     document.addEventListener('mouseout', usageLeave);
+    document.addEventListener('mousemove', ladderHover);
+    document.addEventListener('mouseout', ladderLeave);
   }
 }
 
@@ -109,10 +113,10 @@ export function renderCircuit(model, notices) {
   // Between locking in moves and the next battle view the server has no
   // battle to show; the battle screen stays up meanwhile.
   const battle = model.battle || (model.busy ? ctx.heldBattle?.() : null);
-  if (battle) ui.tab = 'Event';
+  if (battle) ui.tab = battle.ladder ? 'Ladder' : 'Event';
   else followAdvance(c, model, ui.tab);
   const page = battle ? ctx.battleView(battle) : ui.replay ? replayPage() : ({Home: home, Inbox: inboxPage, Calendar: calendarPage,
-    Event: event, Tournaments: tournaments, Players: players, Team: () => ctx.team() || card('Team', '<p>Loading the team builder…</p>'),
+    Event: event, Ladder: ladder, Tournaments: tournaments, Players: players, Team: () => ctx.team() || card('Team', '<p>Loading the team builder…</p>'),
     'Damage Calc': () => ctx.calc?.() || card('Damage Calc', '<p>Loading the damage calculator…</p>'),
     Rankings: rankings, History: history, Meta: meta}[ui.tab])(c, model);
   const busy = model.busy && !battle ? `<div class="notice">${E(model.progress || 'Working')}<div class="progress"><i></i></div></div>` : '';
@@ -458,6 +462,85 @@ const USAGE_STYLE = `<style>.uc-wrap{position:relative;margin:10px 0}.uc-plot{wi
 .uc-name b{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}.uc-name.on{background:#233541}.uc-name.on b{color:var(--text)}
 @media(max-width:900px){.uc-layout{grid-template-columns:1fr}.uc-side{min-height:0}.uc-list{position:static;max-height:260px}}</style>`;
 
+// ---- Ladder ----
+
+const signed = n => (n > 0 ? '+' + n : n < 0 ? '−' + -n : '±0');
+const RESULTS = {w: '<span class="green">Won</span>', l: '<span class="red">Lost</span>', d: 'Draw'};
+const LADDER_ROWS = 20;
+
+function ladder(c, model) {
+  const v = fetched('ladder', 'ladder');
+  if (!v) return card('Ladder', '<p>Loading…</p>');
+  if (v.error) return card('Ladder', `<p class="red">${E(v.error)}</p>`);
+  const share = Math.max(1, Math.ceil(100 * v.rank / v.players));
+  const stats = `<div class="stats">${stat('Elo rating', v.rating, `Peak ${v.peak}`)}
+    ${stat('Rank', v.played ? '#' + v.rank.toLocaleString() : '–', v.played ? `${share <= 50 ? `Top ${share}% of` : 'Of'} ${v.players.toLocaleString()} players` : 'Play a game to be ranked')}
+    ${stat('Record', record(v), v.played ? `${Math.round(100 * v.w / v.played)}% won` : 'No games yet')}
+    ${stat('Streak', v.streak ? `${v.streak.games} ${{w: 'won', l: 'lost', d: 'drawn'}[v.streak.result]}` : '–', '')}</div>`;
+  const last = v.matches[0];
+  const lastLine = last ? `<div class="listitem"><div class="tiny">Last game</div><h3>${RESULTS[last.result]} vs ${who(last.opponent)} <span class="muted">(${last.opponentRating})</span></h3>
+    <p>Your rating: ${last.rating - last.change} → <strong>${last.rating}</strong> (${signed(last.change)})</p></div>` : '';
+  const play = card('Play', `<p>A best-of-${v.bestOf} game with ${E(v.sheets)} team sheets against a random player of the circuit, in Regulation ${E(c.regulation.current)}. They pick a team as they would for a tournament this week. No Championship Points, and the date does not move.</p>
+    <p>Your team: <strong>${E(c.human.team || 'none registered')}</strong> ${button('Change', 'nav:Team', 'small')}</p><div class="spacer"></div>
+    ${button(v.played ? 'Find next opponent' : 'Find an opponent', 'ladder', 'primary', model.busy || !c.human.registeredTeam)}${lastLine ? '<div class="spacer"></div>' + lastLine : ''}`);
+  const chart = card('Your rating', v.matches.length ? ladderChart(v) + `<p class="tb-hint">The average player is rated ${v.start}. Opponents' ratings come from their attributes and usual team quality, and do not change with your games.</p>`
+    : `<p>You start at ${v.start}, the rating of the circuit's average player. Beating stronger players earns more.</p>`);
+  const shown = ui.ladderAll ? v.matches : v.matches.slice(0, LADDER_ROWS);
+  const rows = shown.map(m => tr([E(day(m.date)), who(m.opponent), m.opponentRating, team(m.team), RESULTS[m.result] + (m.forfeit ? ' <span class="muted">forfeit</span>' : ''), signed(m.change), m.rating,
+    v.replays ? button('Watch', `watch:${m.id}:${m.id}:0`, 'small') : '']));
+  const more = v.matches.length > LADDER_ROWS ? `<div class="spacer"></div>${button(ui.ladderAll ? 'Show fewer' : `Show all ${v.matches.length}`, 'ladder-all', 'small')}` : '';
+  return `${USAGE_STYLE}${stats}<div class="grid section">${play}${chart}</div>
+    <div class="section">${card('Your games', rows.length ? table(['Date', 'Opponent', 'Rating', 'Their team', 'Result', 'Change', 'Your rating', ''], rows) + more : '<p>No ladder games yet.</p>')}</div>`;
+}
+
+// The rating after each kept game, one line, with a crosshair on hover. The
+// match table below it has the same numbers.
+const LC = {w: 620, h: 240, l: 44, r: 52, t: 14, b: 28};
+let ladderData = null;
+
+function ladderChart(v) {
+  const {w, h, l, r, t, b} = LC, games = [...v.matches].reverse(), first = v.played - games.length;
+  const points = [{n: first, rating: games[0].rating - games[0].change}, ...games.map((m, i) => ({n: first + i + 1, rating: m.rating, m}))];
+  const values = points.map(p => p.rating), low = Math.min(...values), high = Math.max(...values);
+  const step = high - low > 240 ? 100 : high - low > 90 ? 50 : 20;
+  const lo = Math.floor((low - 5) / step) * step, hi = Math.max(lo + 2 * step, Math.ceil((high + 5) / step) * step);
+  const X = n => l + (n - first) / (points.length - 1) * (w - l - r), Y = x => t + (hi - x) / (hi - lo) * (h - t - b);
+  let grid = '';
+  for (let y = lo; y <= hi; y += step) grid += `<line x1="${l}" x2="${w - r}" y1="${Y(y)}" y2="${Y(y)}" class="uc-grid"/><text x="${l - 6}" y="${Y(y) + 4}" text-anchor="end" class="uc-axis">${y}</text>`;
+  const every = Math.max(1, Math.ceil(games.length / 8));
+  for (let n = first + every; n <= v.played; n += every) grid += `<text x="${X(n)}" y="${h - b + 18}" text-anchor="middle" class="uc-axis">${n}</text>`;
+  const end = points.at(-1);
+  ladderData = {points, X, Y};
+  return `<div class="lc-wrap" style="position:relative;margin:10px 0"><svg class="uc-plot" viewBox="0 0 ${w} ${h}" role="img" aria-label="Your rating after each game, now ${end.rating}">
+    <rect x="0" y="0" width="${w}" height="${h}" class="uc-bg"/>${grid}<path d="${points.map((p, i) => `${i ? 'L' : 'M'}${X(p.n).toFixed(1)},${Y(p.rating).toFixed(1)}`).join('')}" class="uc-line" style="stroke:${SERIES[0]}"/>
+    <circle cx="${X(end.n)}" cy="${Y(end.rating)}" r="4.5" class="uc-dot" style="fill:${SERIES[0]}"/><text x="${X(end.n) + 9}" y="${Y(end.rating) + 4}" class="uc-label">${end.rating}</text>
+    <line class="uc-cross" x1="0" x2="0" y1="${t}" y2="${h - b}" visibility="hidden"/><g class="uc-marks"></g></svg><div class="uc-tip" hidden></div></div>`;
+}
+
+function ladderHover(e) {
+  const wrap = e.target.closest?.('.lc-wrap');
+  if (!wrap || !ladderData) return;
+  const {points, X, Y} = ladderData, box = wrap.querySelector('svg').getBoundingClientRect(), sx = (e.clientX - box.left) * LC.w / box.width;
+  const p = points.reduce((a, q) => (Math.abs(X(q.n) - sx) < Math.abs(X(a.n) - sx) ? q : a)), x = X(p.n);
+  const cross = wrap.querySelector('.uc-cross'), tip = wrap.querySelector('.uc-tip');
+  cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.setAttribute('visibility', 'visible');
+  wrap.querySelector('.uc-marks').innerHTML = `<circle cx="${x}" cy="${Y(p.rating)}" r="4.5" style="fill:${SERIES[0]}" class="uc-dot"/>`;
+  tip.innerHTML = p.m ? `<strong>Game ${p.n} · ${E(day(p.m.date))}</strong><small>${RESULTS[p.m.result]} vs ${E(p.m.opponent.name)} (${p.m.opponentRating})</small><div>Rating<b>${p.rating} (${signed(p.m.change)})</b></div>`
+    : `<strong>${p.n ? `After game ${p.n}` : 'Start'}</strong><div>Rating<b>${p.rating}</b></div>`;
+  tip.hidden = false;
+  const px = x * box.width / LC.w;
+  tip.style.left = (px > box.width * 0.5 ? px - tip.offsetWidth - 12 : px + 12) + 'px';
+  tip.style.top = '8px';
+}
+
+function ladderLeave(e) {
+  const wrap = e.target.closest?.('.lc-wrap');
+  if (!wrap || wrap.contains(e.relatedTarget)) return;
+  wrap.querySelector('.uc-tip').hidden = true;
+  wrap.querySelector('.uc-cross').setAttribute('visibility', 'hidden');
+  wrap.querySelector('.uc-marks').innerHTML = '';
+}
+
 function history(c) {
   const seasons = c.seasons.length ? table(['Season', 'World champion', 'Your CP', 'Rank', 'Events', 'Wins', 'Worlds', ''], [...c.seasons].reverse().map(s => tr([s.year, who(s.champion),
     s.human.cp ?? '–', s.human.rank ? '#' + s.human.rank : '–', s.human.events, s.human.wins, s.human.worlds ? (s.human.worldsFinish ? ord(s.human.worldsFinish) : 'Qualified') : '–',
@@ -645,7 +728,7 @@ function profile(v, c) {
 function replayPage() {
   const r = ui.replay;
   const names = {p1: r.names[r.p1], p2: r.names[r.p2]};
-  const title = `${r.eventName ? r.eventName + ' · ' : ''}${r.label || r.match} · game ${r.game + 1}`;
+  const title = `${r.eventName ? r.eventName + ' · ' : ''}${r.label || r.match}${String(r.event).includes('-ladder-') ? '' : ` · game ${r.game + 1}`}`;
   const viewer = ctx.replayView && r.frames ? ctx.replayView(r) : `<div class="spacer"></div>${ctx.replayLog(r.log, names)}`;
   return card(title, `<div class="row between"><p>${E(names.p1)} vs ${E(names.p2)} · Winner: ${E(r.winner ? r.names[r.winner] : 'Draw')} · ${r.turns} turns</p>${button('Close replay', 'close-replay', 'small')}</div><div class="spacer"></div>${viewer}`);
 }
@@ -704,6 +787,8 @@ export async function circuitClick(action) {
     case 'enter': await ctx.act('register', {event: rest[0], enter: rest[1] === '1'}); return true;
     case 'season': await ctx.act('season'); resetTimelineUI(); ui.tab = 'Inbox'; ctx.render(true); return true;
     case 'round': case 'event': await ctx.act(kind, {manual: ui.manual}); return true;
+    case 'ladder': await ctx.act('ladder'); return true;
+    case 'ladder-all': ui.ladderAll = !ui.ladderAll; ctx.render(true); return true;
     case 'drop': if (confirm('Drop from the event? You keep your finish so far.')) await ctx.act('drop'); return true;
     case 'meta': ui.meta.region = rest[0]; ctx.render(true); return true;
     case 'meta-year': ui.meta.year = Number(rest[0]) || null; ctx.render(true); return true;

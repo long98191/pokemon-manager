@@ -20,12 +20,14 @@ test('circuit pages render every tab of a career', async () => {
       counts: new Map([['Sneasler', 40 + i], ['Incineroar', 30 - i * 5], ['Amoonguss', 10 * i]])}))),
     weeks: [1, 2, 4].map(week => ({week, teams: 100, events: 1, regulation: week < 4 ? 'M-A' : 'M-B', date: '2027-01-0' + week}))});
   const sent = [];
+  let ladderPage = null;
   const act = async (type, payload) => { sent.push(type); ctrl.action(type, payload); await ctrl.idle(); model = ctrl.view(); };
   const get = async path => {
     const u = new URL(path, 'http://x/');
     const n = k => Number(u.searchParams.get(k)) || 0;
     switch (u.pathname) {
       case '/leaderboard': return ctrl.leaderboard(u.searchParams.get('region'), {offset: n('offset'), limit: n('limit') || 50});
+      case '/ladder': return ladderPage ?? ctrl.ladder();
       case '/standings': return ctrl.standings({offset: n('offset'), limit: n('limit') || 50});
       case '/event': return ctrl.event(u.searchParams.get('id'));
       case '/events': return ctrl.events(n('year') || null);
@@ -51,6 +53,21 @@ test('circuit pages render every tab of a career', async () => {
     assert.match(html, new RegExp(`<h1>${tab}</h1>`));
     assert.doesNotMatch(html, /undefined|NaN|\[object Object\]/, tab);
   }
+  // The Ladder page before and after a few games.
+  await circuitClick('c:nav:Ladder');
+  let ladder = await page();
+  assert.match(ladder, /Elo rating<\/div><div class="metric">1500/);
+  assert.match(ladder, /data-action="c:ladder"/);
+  const foe = {id: 'x1', name: 'Ann Lee', flag: ''}, six = ['A', 'B', 'C', 'D', 'E', 'F'];
+  const game = (n, result, change, rating) => ({id: '2027-ladder-' + n, date: '2026-09-01', opponent: foe, opponentRating: 1540, team: six, result, change, rating});
+  ladderPage = {...ctrl.ladder(), rating: 1503, peak: 1518, played: 2, w: 1, l: 1, rank: 8000, streak: {result: 'l', games: 1}, replays: true,
+    matches: [game(2, 'l', -15, 1503), game(1, 'w', 18, 1518)]};
+  await act('read');
+  ladder = await page();
+  assert.doesNotMatch(ladder, /undefined|NaN|\[object Object\]/);
+  assert.match(ladder, /Your rating: 1518 → <strong>1503<\/strong> \(−15\)/);
+  assert.match(ladder, /class="uc-line"/);
+  assert.match(ladder, /c:watch:2027-ladder-2:2027-ladder-2:0/);
   // The Meta page shows the home board, then the global one.
   await circuitClick('c:nav:Meta');
   let meta = await page();
