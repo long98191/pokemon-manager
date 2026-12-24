@@ -1,5 +1,11 @@
 # Changelog
 
+### Alpha.6.5.13.2 (Follow Me and Rage Powder rules)
+- Long asked (24 Dec) whether the AI uses Follow Me and Rage Powder properly. Two rules were wrong when it thought a turn through; both hold for either side's redirection.
+- Redirection now draws single-target status moves (Will-O-Wisp, Spore, Taunt, Encore...) as well as attacks. Before, the AI expected them to reach the redirecting Pokémon's partner.
+- Stalwart, Propeller Tail and Snipe Shot now keep their target. Before, the AI expected them to be drawn like any other attack (Stalwart Archaludon is on 43 sets of the M-A pool).
+- New primary option `redirection`, known at every rating like the Grass-type immunity to Rage Powder. Baseline `attributes-terrain-seen` is the primary without it. `test/redirection.test.mjs` checks the turn simulator and the game itself.
+
 ### Circuit UI.17 (natures in the team preview, issue 87)
 - The open team sheet carries natures (`publicSheet`) and the battle screen's opponent panel showed them, but the team preview's opponent tiles did not. Each tile now lists the nature after the item and ability ("@ Life Orb · Rough Skin · Jolly nature"). `test/preview-natures.test.mjs` renders the preview.
 
