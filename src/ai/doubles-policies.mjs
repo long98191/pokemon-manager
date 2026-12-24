@@ -112,6 +112,9 @@
 //              redirection (Alpha.6.5.13.2): in the turn simulator Follow Me
 //              and Rage Powder also draw single-target status moves, and
 //              Stalwart, Propeller Tail and Snipe Shot ignore them.
+//              setupPrice (Alpha.6.5.14): a boost is worth the damage, bulk
+//              and move order it gains over the turns its user is expected
+//              to last (doubles-setup.mjs), for either side.
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -136,6 +139,9 @@ const READS = {buildPosterior: true, damageLadder: true, predictionCoverage: tru
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
     'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, plan-building tiers and first-instinct turns, one beam size for every rating.',
+    {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true, statusMoves: true, roomSwing: true, weatherIds: true, regulationRules: true, terrainPriority: 'seen', redirection: true, setupPrice: true}),
+  alpha62('attributes-redirection', 'baseline',
+    'Previous primary (Alpha 6.5.13.2): a setup move is worth a flat 0.11, whatever it raises and whatever faces it.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true, statusMoves: true, roomSwing: true, weatherIds: true, regulationRules: true, terrainPriority: 'seen', redirection: true}),
   alpha62('attributes-terrain-seen', 'baseline',
     'Previous primary (Alpha 6.5.13.1): in the turn simulator Follow Me and Rage Powder draw attacks only, not status moves, and draw Stalwart, Propeller Tail and Snipe Shot attacks too.',

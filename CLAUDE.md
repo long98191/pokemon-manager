@@ -65,6 +65,12 @@
 - The observation keeps who started each field condition and when in `view.fieldStarts` (`{turn, side}`); `field.conditions` stays a plain flag because other code tests it for truth. `roomState(view)` gives the room's owner and turns left (5 turns counting the one it is set in).
 - Recognition tests (`test/trick-room.test.mjs`) need the scripted side's leads to Protect when a test needs a healthy setter on turn 2. Teams that carry Trick Room in other recognition tests now set it, which changes their scripted turns: give the AI's own Pokémon a different move when the room is not what a test is about. Since 6.5.12 an opposing Trick Room adds support to every plan, so disruption tests measure a move's own support against the same plan with Protect (`own` in `test/disruption-recognition.test.mjs`), and stopping a setter is worth something only when its room would hurt the AI.
 
+## Setup moves (Alpha 6.5.14)
+
+- Option `setupPrice` (primary only, `src/ai/doubles-setup.mjs`; baseline `attributes-redirection`): `setupMove` says what a move raises (moves whose boosts the data keeps in code are in `SPECIAL`), `setupContext` prices a boost for either side as gain per turn times `turnsLeft`. The turn simulator adds the value once, at the end of the turn; the quick score uses `quick`.
+- With setup priced, Taunt, Encore and Disable's cancel value for a setup move this turn is 0: the simulator already has it.
+- `SETUP_WEIGHTS.weight` was set on usage, not win rate (real 20% of carriers' moves; 44% on turn 1, 25% above two thirds HP, 6% below a third). Re-check setup, Encore and Taunt usage after changing it.
+
 ## Weather names (Alpha 6.5.12.1)
 
 - The battle log and the observation name snow `Snowscape`; the AI's own weather events (`weatherForAbility`, the Snowscape move) call it `Snow`, and the damage calculator input maps both (`modernWeather` in `src/ai/doubles-agent.mjs`). Compare weathers with `sameWeather` (`src/ai/doubles-knowledge.mjs`), never with `===`; the primary's option `weatherIds` does this in the turn simulator (baseline `attributes-opponent-room` without it).

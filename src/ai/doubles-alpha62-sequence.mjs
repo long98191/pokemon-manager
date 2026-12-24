@@ -132,7 +132,7 @@ export function hitRows(d,scale=1,metrics=null){
 export function createSequenceMetrics(){return {rollouts:0,queueSorts:0,comparatorCalls:0,speedCalls:0,speedContextBuilds:0,speedCacheHits:0,speedInvalidations:0,modifierLookups:0,modifierCacheHits:0,modifierSignatureBuilds:0,hitOutcomes:0,rollTerms:0,distributionCacheHits:0,distributionPreparations:0,moveLookups:0,moveCacheHits:0,logSummaryReads:0,logLinesRescanned:0,sequentialMs:0};}
 // histogram: the corrected simulator's HP distribution (doubles-hp-distribution.mjs);
 // hp and alive are then read from dist after every change.
-const actor=(p,side,slot,histogram=false)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,...(histogram?{dist:fullHP(monHP(p))}:{}),protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1,tauntedNow:0,disabledNow:null,imprisonNow:0,last:''});
+const actor=(p,side,slot,histogram=false)=>({p,side,slot,hp:monHP(p),alive:isLive(p)?1:0,...(histogram?{dist:fullHP(monHP(p))}:{}),protect:0,flinch:0,help:0,guard:0,acted:false,speedFactor:1,tauntedNow:0,disabledNow:null,imprisonNow:0,last:'',setup:null});
 const key=(s,i)=>s*2+i;
 export function simulateSequence({board,events,damage,speed,config,trickRoom=false,history={},tieOrder=0,field={},sideConditions=[{},{}],forced=false,effectiveness=()=>1,reserves=[[],[]],actionSpeed=false,ignoreRoom=false,executionRefined=false,damageCorrections=false,optimizeSequence=false,sequenceMetrics=null,hitCache=null}){
  const metrics=sequenceMetrics;if(metrics)metrics.rollouts++;
@@ -262,6 +262,18 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  }
  // Encore, Taunt and Disable: what lands, what it changes this turn and what
  // the turns after are worth (positive for us, negative when aimed at us).
+ // Alpha.6.5.14: a setup move raises its user (Coaching: the partner) now and
+ // is valued at the end of the turn, when what is left of the user is known.
+ function setUp(e,a,ally,chance){
+  const t=e.setup.ally?ally:a,fail=()=>{if(e.side===0)features.ineffective+=chance;};
+  if(!t.alive||t.setup||e.setup.cost&&a.hp/a.alive<=e.setup.cost)return fail();
+  const from=t.p.boosts||{},to=changeStages(t.p,e.setup.boosts);if(!to.changed)return fail();
+  if(e.setup.cost)selfDamage(a,e.setup.cost*chance);
+  if(!t.alive)return;
+  if(chance>=.5)shiftStages(t,e.setup.boosts,false);
+  t.setup={from,to:to.boosts,share:clamp01(chance/(e.setup.ally?1:t.alive))};
+  if(e.side===0)features.productiveSupport+=chance;
+ }
  // The Pokemon that a Follow Me or Rage Powder used earlier this turn draws a's
  // single-target move at `side` to, or null. Alpha.6.5.13.2 (config.redirection):
  // Stalwart, Propeller Tail and Snipe Shot keep their target, and status moves
@@ -396,6 +408,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
    if(chance>=.5)room=!room;if(e.side===0){features.support+=(e.utility||0)*chance;features.productiveSupport+=chance;}continue;}
   if(e.side===0)features.resource+=(e.resource||0)*chance;
   if(e.kind==='support'){
+   if(e.setup){setUp(e,a,ally,chance);continue;}
    if(dis?.moves.has(e.move)){if(e.move==='imprison')imprison(e,a,chance);else disrupt(e,a,chance);continue;}
    const t=targetOf(e.side,e.part?.targetLoc,e.slot),q=drawnStatus(a,e,t)||get(t.side,t.slot),hostile=t.side!==e.side;
    const guarded=!!dis&&hostile&&!!q&&guardedFrom(a,q,e)||rules&&!!q&&q!==a&&(blocksStatus(q.p,a.p)||hiddenInDondozo(q));
@@ -474,6 +487,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   if(dealt>0&&a.alive){const max=sequenceMaxHP(a.p);if(e.recoil)selfDamage(a,dealt*e.recoil/max);if(e.drain)heal(a,dealt*e.drain/max);if(effectiveItem(a.p)==='lifeorb'&&effectiveAbility(a.p)!=='magicguard')selfDamage(a,.1*chance);berry(a);}
  }
  if(!forced)for(const a of state){if(!a.alive)continue;if(terrain==='Grassy Terrain'&&isGrounded(a.p)&&!hiddenInDondozo(a))heal(a,a.alive/16);const item=effectiveItem(a.p);if(item==='leftovers'||(item==='blacksludge'&&a.p.types?.includes('Poison')))heal(a,a.alive/16);if(a.p.status==='brn'&&effectiveAbility(a.p)!=='magicguard')selfDamage(a,a.alive/16);if(a.p.status==='psn'&&effectiveAbility(a.p)!=='magicguard')selfDamage(a,a.alive/8);if(weather==='Sandstorm'&&!a.p.types?.some(t=>['Rock','Ground','Steel'].includes(t))&&!['magicguard','overcoat','sandforce','sandrush','sandveil'].includes(effectiveAbility(a.p))&&effectiveItem(a.p)!=='safetygoggles')selfDamage(a,a.alive/16);berry(a);}
+ if(config?.setup)for(const a of state)if(a.setup&&a.alive)features.support+=(a.side===0?1:-1)*a.alive*a.setup.share*config.setup.value(a.side,a.slot,a.setup.from,a.setup.to,a.hp/a.alive,Object.keys(a.p?.volatiles||{}).some(k=>k.toLowerCase()==='encore')?2:0);
  // Real progress, not a reward for blindly using any damaging move.
  features.progress=Math.max(0,features.damage+features.ko*.5);
  return {features,execution,field:boardContext(),remaining:state.map(x=>({hp:x.hp,alive:x.alive,p:x.p})),initial};

@@ -17,6 +17,8 @@ const SETS={
  incineroar:{species:'Incineroar',ability:'Intimidate',item:'Sitrus Berry',moves:['Fake Out','Flare Blitz','Darkest Lariat','Protect'],nature:'Careful',evs:ev({hp:32,def:16,spd:18})},
  garchomp:{species:'Garchomp',ability:'Rough Skin',item:'Shell Bell',moves:['Protect','Dragon Claw','Earthquake','Rock Slide'],nature:'Jolly',evs:ev({hp:2,atk:32,spe:32})},
  scizor:{species:'Scizor',ability:'Technician',item:'Lum Berry',moves:['Bullet Punch','Close Combat','Swords Dance','Protect'],nature:'Adamant',evs:ev({hp:32,atk:32,def:2})},
+ // No setup move: since 6.5.14 one is priced, which the older primaries do not do.
+ scizorNoSetup:{species:'Scizor',ability:'Technician',item:'Lum Berry',moves:['Bullet Punch','Close Combat','X-Scissor','Protect'],nature:'Adamant',evs:ev({hp:32,atk:32,def:2})},
  kingambit:{species:'Kingambit',ability:'Defiant',item:'Lum Berry',moves:['Swords Dance','Kowtow Cleave','Sucker Punch','Protect'],nature:'Adamant',evs:ev({hp:32,atk:32,spd:2})},
  sinistcha:{species:'Sinistcha',ability:'Hospitality',item:'Leftovers',moves:['Trick Room','Rage Powder','Matcha Gotcha','Life Dew'],nature:'Bold',evs:ev({hp:32,def:16,spd:18})},
  // The Disable tests' own Sinistcha leaves Trick Room home: since 6.5.11 the AI
@@ -43,9 +45,11 @@ const profileWith=(bk,tc)=>({...profile(12),battling:{...profile(12).battling,ba
 // The scripted side's legal action that uses these moves (any target, no Mega).
 const pick=(view,moves)=>{if(!moves)return view.actions[0].id;const a=view.actions.find(x=>x.parts?.length===moves.length&&x.parts.every((p,i)=>p.kind==='move'&&p.move===moves[i]&&!p.mega));assert.ok(a,'scripted action '+moves);return a.id;};
 // Plays until the AI's move decision on `turn` and returns that state.
-async function capture({opponent,script,turn,ai=AI,aiProfile=profile()}){
+// policy plays the turns before it (the state is always scored by the primary
+// unless a test says otherwise).
+async function capture({opponent,script,turn,ai=AI,aiProfile=profile(),policy=PRIMARY_DOUBLES_POLICY}){
  let state=null;
- await doublesBattle({a:{id:'A',name:'AI',team:ai,battlerProfile:aiProfile},b:{id:'B',name:'Script',team:opponent,battlerProfile:profile()},seed:41,sheetMode:'open',manualId:'B',agents:{A:PRIMARY_DOUBLES_POLICY},tuningByPlayer:{A:'standard'},fixedPreview:{A:'1234'},timeoutMs:120000,benchmarkDecisionDiagnostics:false,
+ await doublesBattle({a:{id:'A',name:'AI',team:ai,battlerProfile:aiProfile},b:{id:'B',name:'Script',team:opponent,battlerProfile:profile()},seed:41,sheetMode:'open',manualId:'B',agents:{A:policy},tuningByPlayer:{A:'standard'},fixedPreview:{A:'1234'},timeoutMs:120000,benchmarkDecisionDiagnostics:false,
   onChoice:view=>{if(view.phase==='preview')return 'team 1234';if(state||view.turn>turn)return '__forfeit__';return view.forced?view.actions[0].id:pick(view,script[view.turn]);},
   onBenchmarkDecision:ctx=>{if(!state&&ctx.playerId==='A'&&ctx.view.phase==='move'&&!ctx.view.forced&&ctx.view.turn===turn)state=structuredClone({view:(({debug,actions,...v})=>v)(ctx.view),actions:ctx.actions,sets:ctx.sets,history:ctx.history});}});
  assert.ok(state,'captured the decision on turn '+turn);
@@ -68,7 +72,8 @@ function score(state,battlerProfile){
 test('Encore a Pokemon that just used Swords Dance, but not a Dark type',{timeout:300000},async()=>{
  // Turn 1: Garchomp attacks, Scizor sets up. Turn 2: the AI decides; locking
  // Scizor into Swords Dance for the next turns beats every attack.
- const state=await capture({opponent:team('garchomp','scizor','incineroar','sinistcha'),script:{1:['rockslide','swordsdance']},turn:2});
+ const state=await capture({opponent:team('garchomp','scizor','incineroar','sinistcha'),script:{1:['rockslide','swordsdance']},turn:2,policy:'attributes-redirection'});
+ assert.equal(state.view.activeOpp[1].boosts.atk,1,'Swords Dance went up after Intimidate; the primary since 6.5.14 would Taunt it on turn 1');
  for(const r of [12,20]){
   const s=score(state,profile(r));
   assert.ok(s.uses(s.chosen,'encore',2),`rating ${r}: chose ${s.chosen.label}`);
@@ -77,7 +82,8 @@ test('Encore a Pokemon that just used Swords Dance, but not a Dark type',{timeou
  // Ally Encore is never a plan.
  assert.ok(!score(state,profile(20)).rows.some(x=>x.parts.some(p=>p.move==='encore'&&p.targetLoc<0)));
  // Kingambit is Dark: a Prankster Encore fails, and the AI knows it at every rating.
- const dark=await capture({opponent:team('garchomp','kingambit','incineroar','sinistcha'),script:{1:['protect','swordsdance']},turn:2});
+ const dark=await capture({opponent:team('garchomp','kingambitAI','incineroar','sinistcha'),script:{1:['protect','protect']},turn:2});
+ // It used Protect and has no setup move, which since 6.5.14 would cost every plan.
  for(const r of [1,12,20]){const s=score(dark,profile(r));assert.equal(s.best('encore',2).features.support,0);assert.ok(!s.uses(s.chosen,'encore',2));}
 });
 
@@ -186,7 +192,7 @@ test('prediction drops a Disabled foe\'s Disabled move',{timeout:300000},async()
 });
 
 test('without Disable, Cursed Body, Imprison or Torment in the game, the primary plays exactly like the 6.5.8, 6.5.9.1 and 6.5.9.2 primaries',{timeout:300000},async()=>{
- const play=policy=>doublesBattle({a:{id:'A',name:'A',team:AI,battlerProfile:profile(12)},b:{id:'B',name:'B',team:team('garchomp','scizor','incineroar','sinistcha'),battlerProfile:profile(12)},seed:43,sheetMode:'open',agents:{A:policy,B:policy},tuningByPlayer:{A:'standard',B:'standard'},timeoutMs:120000});
+ const play=policy=>doublesBattle({a:{id:'A',name:'A',team:AI,battlerProfile:profile(12)},b:{id:'B',name:'B',team:team('garchomp','scizorNoSetup','incineroar','sinistcha'),battlerProfile:profile(12)},seed:43,sheetMode:'open',agents:{A:policy,B:policy},tuningByPlayer:{A:'standard',B:'standard'},timeoutMs:120000});
  const [now,before,disable,imprison]=[await play(PRIMARY_DOUBLES_POLICY),await play('attributes-encore-taunt'),await play('attributes-disable'),await play('attributes-imprison')];
  assert.equal(now.aiStats.errors,0);assert.ok(now.turns>2);
  assert.deepEqual(now.log,before.log);assert.deepEqual(now.log,disable.log);assert.deepEqual(now.log,imprison.log);

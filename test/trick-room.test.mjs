@@ -61,6 +61,9 @@ test('the view records who set the room and when, and the turns of it left',()=>
 const ev=(x={})=>({hp:0,atk:0,def:0,spa:0,spd:0,spe:0,...x});
 const SETS={
  hatterene:{species:'Hatterene',ability:'Magic Bounce',item:'Fairy Feather',moves:['Trick Room','Psychic','Dazzling Gleam','Protect'],nature:'Quiet',evs:ev({hp:32,spa:32,def:2})},
+ // No setup moves, for tests that compare supports or older primaries: since 6.5.14 a boost is priced.
+ scizorPlain:{species:'Scizor',ability:'Technician',item:'Lum Berry',moves:['Bullet Punch','Close Combat','X-Scissor','Protect'],nature:'Adamant',evs:ev({hp:32,atk:32,def:2})},
+ kingambitPlain:{species:'Kingambit',ability:'Defiant',item:'Lum Berry',moves:['Assurance','Kowtow Cleave','Sucker Punch','Protect'],nature:'Adamant',evs:ev({hp:32,atk:32,spd:2})},
  kingambit:{species:'Kingambit',ability:'Defiant',item:'Lum Berry',moves:['Swords Dance','Kowtow Cleave','Sucker Punch','Protect'],nature:'Adamant',evs:ev({hp:32,atk:32,spd:2})},
  sinistcha:{species:'Sinistcha',ability:'Hospitality',item:'Leftovers',moves:['Trick Room','Rage Powder','Matcha Gotcha','Life Dew'],nature:'Bold',evs:ev({hp:32,def:16,spd:18})},
  incineroar:{species:'Incineroar',ability:'Intimidate',item:'Sitrus Berry',moves:['Fake Out','Flare Blitz','Darkest Lariat','Protect'],nature:'Careful',evs:ev({hp:32,def:16,spd:18})},
@@ -172,7 +175,7 @@ test('Taunt the setter when the room would hurt us, from Battle Knowledge 5',{ti
 
 test('no value in stopping a room that would help us',{timeout:300000},async()=>{
  // A slow lead against Gardevoir and Garchomp: the room would help the AI.
- const state=await capture(team('incineroarF','kingambit','garchomp','basculegion'),team('gardevoir','garchomp','kingambitB','incineroar'));
+ const state=await capture(team('incineroarF','kingambitPlain','garchomp','basculegion'),team('gardevoir','garchomp','kingambitB','incineroar'));
  for(const r of [12,20]){const s=score(state,r),room=s.d.config.room;
   assert.ok(room.opp>0&&room.stop<0,`rating ${r}: the room is worth ${room.opp} to us`);
   assert.ok(sup(s,/^Fake Out → foe 1/)<=sup(s,/^Fake Out → foe 2/),`rating ${r}: Fake Out on the setter ${sup(s,/^Fake Out → foe 1/)} vs on its partner ${sup(s,/^Fake Out → foe 2/)}`);
@@ -181,7 +184,7 @@ test('no value in stopping a room that would help us',{timeout:300000},async()=>
 
 test('a room that is up costs nothing more, and ending the opponent\'s room is worth its turns left',{timeout:300000},async()=>{
  // The scripted side sets the room on turn 1 (Hatterene) behind Kingambit's Protect.
- const state=await capture(team('farigiraf','garchomp','basculegion','scizor'),team('hatterene','kingambit','sinistcha','incineroar'),{turn:2,pick:a=>a.parts?.[0]?.move==='trickroom'&&a.parts?.[1]?.move==='protect'});
+ const state=await capture(team('farigiraf','garchomp','basculegion','scizor'),team('hatterene','kingambitPlain','sinistcha','incineroar'),{turn:2,pick:a=>a.parts?.[0]?.move==='trickroom'&&a.parts?.[1]?.move==='protect'});
  assert.equal(roomState(state.view)?.owner,'opponent');
  const s=score(state,12),room=s.d.config.room;
  assert.ok(room.up&&room.turnsLeft===ROOM_TURNS-1&&room.old<-1,`the room left is worth ${room.old} to us over ${room.turnsLeft} turns`);
@@ -194,7 +197,7 @@ test('a room that is up costs nothing more, and ending the opponent\'s room is w
 });
 
 test('without Trick Room in the game, the primary plays exactly like the 6.5.11 and 6.5.10.1 primaries',{timeout:300000},async()=>{
- const play=policy=>doublesBattle({a:{id:'A',name:'A',team:team('garchomp','basculegion','scizor','kingambitB'),battlerProfile:profile(12)},b:{id:'B',name:'B',team:team('kingambitB','incineroar','garchomp','scizor'),battlerProfile:profile(12)},seed:43,sheetMode:'open',agents:{A:policy,B:policy},tuningByPlayer:{A:'standard',B:'standard'},timeoutMs:120000});
+ const play=policy=>doublesBattle({a:{id:'A',name:'A',team:team('garchomp','basculegion','scizorPlain','kingambitB'),battlerProfile:profile(12)},b:{id:'B',name:'B',team:team('kingambitB','incineroar','garchomp','scizorPlain'),battlerProfile:profile(12)},seed:43,sheetMode:'open',agents:{A:policy,B:policy},tuningByPlayer:{A:'standard',B:'standard'},timeoutMs:120000});
  const [now,before,older]=[await play(PRIMARY_DOUBLES_POLICY),await play(BASELINE),await play(BEFORE_ROOM)];
  assert.equal(now.aiStats.errors,0);assert.ok(now.turns>2);
  assert.deepEqual(now.log,before.log);assert.deepEqual(now.log,older.log);
