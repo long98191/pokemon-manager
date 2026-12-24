@@ -69,11 +69,12 @@ export function readPaste(paste,Teams){
 // Some pastes write the Mega forme as the species ('Salamence-Mega', often with
 // the Mega's ability). A Pokémon is registered as it starts the battle: its base
 // forme, with the ability most pool sets of it and its stone have when the
-// paste names one it can't have before it Mega Evolves.
+// paste names one it can't have before it Mega Evolves. The same goes for other
+// formes that only exist in battle (Palafin-Hero).
 export function unmega(sets,dex,poolTeams){
  return sets.map(s=>{
   const mega=dex.species.get(s.species);
-  if(!mega.exists||!/^(.+-)?Mega(-[XYZ])?$/.test(mega.forme))return s;
+  if(!mega.exists||!(mega.battleOnly||/^(.+-)?Mega(-[XYZ])?$/.test(mega.forme)))return s;
   const base=dex.species.get(mega.battleOnly||mega.changesFrom||mega.baseSpecies),own=Object.values(base.abilities);
   if(own.includes(s.ability))return {...s,species:base.name};
   const same=poolTeams.flatMap(t=>t.sets).filter(x=>x.species===base.name&&own.includes(x.ability)),stone=same.filter(x=>x.item===s.item),n=new Map();

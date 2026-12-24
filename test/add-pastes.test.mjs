@@ -51,6 +51,7 @@ test('a Mega forme written as the species becomes the Pokémon that holds the st
  assert.deepEqual(as('Salamence-Mega','Moxie'),{...mega.sets[i],ability:'Moxie'});
  assert.equal(as('Salamence-Mega','Aerilate').ability,'Intimidate');
  assert.equal(unmega([{species:'Floette-Mega',item:'Floettite',ability:'Fairy Aura',moves:[]}],dex,replays)[0].species,'Floette-Eternal');
+ assert.equal(unmega([{species:'Palafin-Hero',item:'Mystic Water',ability:'Zero to Hero',moves:[]}],dex,replays)[0].species,'Palafin','formes that only exist in battle too');
  assert.deepEqual(unmega(mega.sets,dex,replays),mega.sets);
 });
 
