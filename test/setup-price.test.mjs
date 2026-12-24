@@ -56,7 +56,7 @@ const boost=(side,slot,s)=>({side,slot,kind:'support',move:'setup',setup:{boosts
 const hit=(slot,x={})=>({side:1,slot,kind:'attack',move:'tackle',type:'Normal',priority:0,targets:[{side:0,slot:0}],part:{targetLoc:1},...x});
 function play(events,damage=.4){
  const m=(n,spe)=>({...mon(n,[]),maxHP:200,stats:{hp:200,spe}});
- return simulateSequence({board:[[m('User',50),m('Partner',60)],[m('Foe',100),m('Other',40)]],events,config:{t:{},speed:1,mechanics:1,redirection:true,setup},damage:()=>({damage,ko:damage>=1?1:0,accuracy:1,min:damage,max:damage}),speed:p=>p?.stats?.spe||0,damageCorrections:true});
+ return simulateSequence({board:[[m('User',50),m('Partner',60)],[m('Foe',100),m('Other',40)]],events,config:{t:{},speed:1,mechanics:1,redirection:true,setupPrices:setup},damage:()=>({damage,ko:damage>=1?1:0,accuracy:1,min:damage,max:damage}),speed:p=>p?.stats?.spe||0,damageCorrections:true});
 }
 
 test('the turn simulator pays for a boost only while its user is still in',()=>{

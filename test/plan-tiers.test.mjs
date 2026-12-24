@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {selectRefinedBeam} from '../src/ai/doubles-alpha62-agent.mjs';
-import {PLAN_TIERS,PLAN_ROLES,ALL_PLANS,PLAN_INSTINCT,planTier,instinctChance} from '../src/ai/doubles-plan-tiers.mjs';
+import {PLAN_TIERS,PLAN_ROLES,ALL_PLANS,PLAN_INSTINCT,planTier,instinctChance,isRedirectCombo} from '../src/ai/doubles-plan-tiers.mjs';
 import {doublesBattle} from '../src/battle/doubles-session.mjs';
 import {championsPreset} from '../src/teams/champions-presets.mjs';
 
@@ -34,6 +34,21 @@ test('the beam reserves slots only for the pairings the trainer thinks of',()=>{
   assert.deepEqual(reserved(planTier(9).roles),['double','fakeout','protect']);
   assert.deepEqual(reserved(planTier(13).roles),['double','fakeout','protect','tailwind']);
   for(const tc of [1,5,9,13])assert.equal(selectRefinedBeam(ROWS,8,planTier(tc).roles).length,8);
+});
+
+// Alpha.6.5.15: setup, Tailwind or Trick Room behind Follow Me or Rage Powder.
+const redirect={kind:'redirect',move:'ragepowder',part:{}},setup={kind:'support',move:'swordsdance',setup:{boosts:{atk:2}},effect:1,part:{}};
+test('from TC 13 one of the plans is the best redirection combo',()=>{
+  assert.ok(isRedirectCombo([redirect,setup])&&isRedirectCombo([setup,redirect]));
+  assert.ok(isRedirectCombo([redirect,{kind:'tailwind'}])&&isRedirectCombo([{kind:'trickroom'},redirect]));
+  assert.ok(!isRedirectCombo([redirect,attack('x',1)])&&!isRedirectCombo([setup,attack('x',1)])&&!isRedirectCombo([redirect,{...setup,effect:0}]));
+  assert.deepEqual(PLAN_TIERS.map(t=>t.combos),[false,false,false,true]);
+  const rows=[...ROWS,row('combo',-5,[redirect,setup]),row('worse',-6,[redirect,{kind:'tailwind',move:'tailwind',part:{}}])];
+  const ids=(combos,rs=rows)=>selectRefinedBeam(rs,8,undefined,combos).map(x=>x.a.id);
+  assert.equal(ids(true).length,8);
+  assert.ok(ids(true).includes('combo')&&!ids(true).includes('worse'));
+  assert.ok(!ids(false).includes('combo'));
+  assert.deepEqual(ids(true,ROWS),ids(false,ROWS),'without a combo the plans are the same');
 });
 
 test('first-instinct turns fall by the same step from TC 1 to none at TC 20',()=>{

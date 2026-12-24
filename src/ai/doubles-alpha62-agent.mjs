@@ -10,7 +10,7 @@ import {responseOptions} from './doubles-response-features.mjs';
 import {dexFormat} from '../teams/dex-format.mjs';
 import {fittedResponseProbabilities} from './doubles-response-model.mjs';
 import {predictionLadder} from './doubles-prediction-ladder.mjs';
-import {planTier,instinctChance,ALL_PLANS} from './doubles-plan-tiers.mjs';
+import {planTier,instinctChance,isRedirectCombo,ALL_PLANS} from './doubles-plan-tiers.mjs';
 import {STATUS_MOVES,STATUS_UTILITY,isStatusMove} from './doubles-status-moves.mjs';
 import {terrainForMove,blocksStatus,isCommanding,isCommanded,commanderEstimator} from './doubles-regulation-mechanics.mjs';
 import {setupMove,setupContext} from './doubles-setup.mjs';
@@ -242,7 +242,8 @@ export function selectCalibratedBeam(rows,cap){
 // Alpha.6.5.6.2); the default is every one. The others get no reserved slot
 // and no place among the kinds of plan the beam keeps for variety: they reach
 // the beam only on their quick score.
-export function selectRefinedBeam(rows,cap,roles=ALL_PLANS.roles){
+// combos: keep a slot for the best redirection combo (Alpha.6.5.15).
+export function selectRefinedBeam(rows,cap,roles=ALL_PLANS.roles,combos=false){
  const sorted=[...rows].sort((a,b)=>b.cheap-a.cheap||a.a.id.localeCompare(b.a.id)),out=[],ids=new Set(),intentions=new Set();
  const part=e=>[e?.kind,e?.move,e?.part?.targetLoc??null,!!e?.spread,e?.kind==='switch'?e.replacement?.id??e.part?.teamSlot:null];
  const intent=x=>JSON.stringify(x.events.map(part));
@@ -254,6 +255,7 @@ export function selectRefinedBeam(rows,cap,roles=ALL_PLANS.roles){
  const double=x=>x.events.length===2&&x.events.every(attack)&&x.events[0].part?.targetLoc>0&&x.events[0].part.targetLoc===x.events[1].part?.targetLoc;
  const unthought=roles.length<ALL_PLANS.roles.length?x=>ALL_PLANS.roles.some(k=>!roles.includes(k)&&(k==='double'?double(x):paired(x,k,0)||paired(x,k,1))):()=>false;
  for(const x of sorted.slice(0,Math.max(1,Math.floor(cap*.48))))add(x);
+ if(combos&&!out.some(x=>isRedirectCombo(x.events)))add(sorted.find(x=>isRedirectCombo(x.events)));
  const queues=[];
  for(const k of ['protect','switch','control','interrupt'])if(roles.includes(k))for(const slot of [0,1])queues.push(sorted.filter(x=>paired(x,k,slot)));
  if(roles.includes('double'))queues.push(sorted.filter(double));
@@ -342,7 +344,7 @@ export function disruptionSetup(ctx,{view,dex,est,c,last,sets}){
  ctx.lockValue=(side,slot,move,turns)=>ctx.foresight*ctx.weights.lock*ctx.lockGap(side,slot,move)*futureFactor(turns,ctx.weights);
  ctx.denialPerTurn=denialPerTurn;
  ctx.denialValue=(side,slot,turns)=>ctx.foresight*ctx.weights.denial*denialPerTurn(side,slot)*futureFactor(turns,ctx.weights);
- ctx.cancelValue=(move,sc)=>roomPriced&&id(move)==='trickroom'||c.setup&&setupMove(dex.moves.get(id(move)))?0:ctx.weights.cancel*statusValue(move,sc);
+ ctx.cancelValue=(move,sc)=>roomPriced&&id(move)==='trickroom'||c.setupPrices&&setupMove(dex.moves.get(id(move)))?0:ctx.weights.cancel*statusValue(move,sc);
  const roomChance=slot=>(ctx.pred?.[slot]||[]).reduce((n,r)=>n+(id(r.move)==='trickroom'&&r.kind!=='switch'?r.weight||0:0),0);
  ctx.denialNow=(side,slot)=>{const all=ctx.weights.cancel*denialPerTurn(side,slot);if(!roomPriced||side!==1||!ctx.pred?.[slot]?.length)return all;
   const x=info(side,slot);if(!x?.status.includes('trickroom'))return all;const p=roomChance(slot);return all-ctx.weights.cancel*p*statusValue('trickroom',x.sc)+p*ctx.roomStop;};
@@ -424,7 +426,7 @@ export function disruptionQuick(ctx,events,get,parts,view){
   add+=ctx.lockValue(1,j,last,2)+(first?ctx.weights.lock*ctx.lockGap(1,j,last):0);});
  return add;
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false,statusMoves=false,weatherIds=false,roomSwing=false,regulationRules=false,redirection=false,setupPrice=false,terrainPriority=false}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false,statusMoves=false,weatherIds=false,roomSwing=false,regulationRules=false,redirection=false,setupPrice=false,comboPlans=false,terrainPriority=false}){
  // The Damage Calculation ladder replaces the interim perception width and
  // tells the turn simulator what the trainer recognises.
  const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{}),...(statusMoves?{statusMoves:true}:{}),...(weatherIds?{weatherIds:true}:{}),...(redirection?{redirection:true}:{}),...(setupPrice?{setupPrice:true}:{}),...(regulationRules?{regulationRules:true}:{})},weights=alpha5Weights(c);
@@ -458,8 +460,10 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  if(rooms&&!view.forced){const threats=p=>legalThreatMoves(dex,p,view.activeOwn,c).map(x=>x.move),ownRoom=view.activeOwn.some(knowsTrickRoom);
   if(!rooms.opposing){if(!roomUp(view)&&ownRoom){const ctx=roomContext(profile);c.room={...ctx,...roomPrice(ctx,{view,dex,est,sets,threats})};}}
   else if(ownRoom||view.activeOpp.some(q=>isLive(q)&&threats(q).some(m=>m.id==='trickroom'))){const ctx=roomContext(profile);c.room={...ctx,opposing:true,...roomValues(ctx,{view,dex,est,sets,threats},{flat:.06*c.speed})};}}
- if(setupPrice&&!view.forced){const threats=p=>legalThreatMoves(dex,p,view.activeOwn,c).map(x=>x.move),boosts=[...view.activeOwn.filter(isLive).flatMap(p=>(p.moves||[]).map(m=>setupMove(dex.moves.get(id(m)),p))),...view.activeOpp.filter(isLive).flatMap(p=>threats(p).map(m=>setupMove(m,p)))];
-  if(boosts.some(Boolean))c.setup=setupContext(profile,{view,dex,est,sets,threats,qualitative:ladder?.estimate==='qualitative'});}
+ // Always built: a read can show a setup move that no sheet or threat list names.
+ // Its prices are worked out only when a plan or response sets up. (config.setup
+ // is the Setup Preference trait.)
+ if(setupPrice&&!view.forced)c.setupPrices=setupContext(profile,{view,dex,est,sets,threats:p=>legalThreatMoves(dex,p,view.activeOwn,c).map(x=>x.move),qualitative:ladder?.estimate==='qualitative'});
  if(disrupting&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile,{terrainPriority:terrainPriority===true||terrainPriority==='seen'&&terrainBlockSeen(view),moves:disrupting,rules:disruptionRules(disruption),regulationRules,roomStop:c.room?.priced?c.room.stop:null}),{view,dex,est,c,last,sets});
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
@@ -469,7 +473,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  if(plan.focusFire)for(const i of [0,1]){const d=z[0].x.targets.find(t=>t.i===i),e=z[1].x.targets.find(t=>t.i===i);if(d&&e){const h=monHP(view.activeOpp[i]);cheap-=Math.max(0,d.damage+e.damage-h);if(d.damage<h&&e.damage<h&&d.damage+e.damage>=h)cheap+=.3;}}
  return {a,events,cheap};});
  // Alpha.6.5.14: the quick score's price of a boost replaces the fixed bonus.
- if(c.setup)for(const row of rows)row.events.forEach((e,i)=>{if(e.setup)row.cheap+=c.setup.quick(0,e.slot,e.setup)-(get(row.a.parts[i]).x.utility||0);});
+ if(c.setupPrices)for(const row of rows)row.events.forEach((e,i)=>{if(e.setup)row.cheap+=c.setupPrices.quick(0,e.slot,e.setup)-(get(row.a.parts[i]).x.utility||0);});
  timings.preliminaryMs=mark()-started-timings.speedContextMs;t=mark();
  // Alpha.6.5.5.1: predict before the beam so the beam's quick score can
  // discount damage on targets likely to Protect or switch out.
@@ -485,7 +489,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  // Alpha.6.5.6.2: on a first-instinct turn the trainer plays the plan with the best quick score without thinking the turn through.
  const chance=instinctTurns===true?instinctChance(profile?.battling?.tacticalCoordination):Number.isFinite(instinctTurns)?instinctTurns:0;
  const instinct=chance>0&&!view.forced&&!benchmarkExhaustive&&Number.isFinite(instinctRoll)&&instinctRoll<chance;
- const beam=instinct?[rows.reduce((b,x)=>x.cheap>b.cheap||x.cheap===b.cheap&&x.a.id<b.a.id?x:b)]:(legacySpeed||speedV42?selectBeam:beamRefined?selectRefinedBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(fixedBeam??c.beam,rows.length),plan.roles);timings.beamMs=mark()-t;t=mark();
+ const beam=instinct?[rows.reduce((b,x)=>x.cheap>b.cheap||x.cheap===b.cheap&&x.a.id<b.a.id?x:b)]:(legacySpeed||speedV42?selectBeam:beamRefined?selectRefinedBeam:selectCalibratedBeam)(rows,benchmarkExhaustive?rows.length:Math.min(fixedBeam??c.beam,rows.length),plan.roles,comboPlans&&plan.combos);timings.beamMs=mark()-t;t=mark();
  if(!pred){est.setPhase?.('prediction');pred=view.forced?[[],[]]:opponentAction?blendOracle(oracleResponses(view,dex,c,last,sets,opponentAction),oracleBlend<1?predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted):null,oracleBlend):predict(view,dex,est,c,last,sets,executionRefined,prepared,fitted);timings.predictionMs=mark()-t;t=mark();}
  if(c.disruption)c.disruption.pred=pred;
  est.setPhase?.('setup');t=mark();
