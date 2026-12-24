@@ -1,5 +1,8 @@
 # Changelog
 
+### Circuit UI.17 (natures in the team preview, issue 87)
+- The open team sheet carries natures (`publicSheet`) and the battle screen's opponent panel showed them, but the team preview's opponent tiles did not. Each tile now lists the nature after the item and ability ("@ Life Orb · Rough Skin · Jolly nature"). `test/preview-natures.test.mjs` renders the preview.
+
 ### Alpha.6.5.13.1 (Psychic Terrain and priority moves, issue 84)
 - Long reported a Battle Knowledge 4 trainer using Extreme Speed into a grounded Sneasler under Psychic Terrain two turns running. Since Alpha.6.5.8 every priority blocker (Armor Tail, Queenly Majesty, Dazzling, Psychic Terrain) was known only from Battle Knowledge 9.
 - Long decided (24 Dec): keep the tier, but a trainer below it learns Psychic Terrain's block once it sees a priority move fail on the terrain in the battle (either side's). New primary option `terrainPriority: 'seen'` (`terrainBlockSeen` reads the log); from then on the disruption knowledge's `blockers` is `'terrain'` (that block only). The ability blockers stay at Battle Knowledge 9+. Baseline `attributes-regulation-rules` is the primary without it; until the first failure the two play alike.
