@@ -14,7 +14,7 @@ import {planTier,instinctChance,ALL_PLANS} from './doubles-plan-tiers.mjs';
 import {STATUS_MOVES,STATUS_UTILITY,isStatusMove} from './doubles-status-moves.mjs';
 import {terrainForMove,blocksStatus,isCommanding,isCommanded,commanderEstimator} from './doubles-regulation-mechanics.mjs';
 import {roomContext,roomPrice,roomValues,roomSet,roomUp,ownRoomUp,knowsTrickRoom} from './doubles-trick-room.mjs';
-import {disruptionContext,statusValue,lockedMoveValue,futureFactor,priorityBlock,encoreable,disableable,disabledMove,isDisabled,disableTurns,disruptionMoves,disruptionRules,isImprisoning,isTormented,IMPRISON_TURNS} from './doubles-disruption.mjs';
+import {terrainBlockSeen,disruptionContext,statusValue,lockedMoveValue,futureFactor,priorityBlock,encoreable,disableable,disabledMove,isDisabled,disableTurns,disruptionMoves,disruptionRules,isImprisoning,isTormented,IMPRISON_TURNS} from './doubles-disruption.mjs';
 const pools=new WeakMap(),id=moveID;
 const support=new Set(['tailwind','trickroom','fakeout','followme','ragepowder','helpinghand','wideguard','willowisp','thunderwave','taunt','partingshot']);
 const boosting=new Set(['swordsdance','dragondance','nastyplot','calmmind','bulkup','quiverdance','agility','shellsmash']);
@@ -454,7 +454,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  if(rooms&&!view.forced){const threats=p=>legalThreatMoves(dex,p,view.activeOwn,c).map(x=>x.move),ownRoom=view.activeOwn.some(knowsTrickRoom);
   if(!rooms.opposing){if(!roomUp(view)&&ownRoom){const ctx=roomContext(profile);c.room={...ctx,...roomPrice(ctx,{view,dex,est,sets,threats})};}}
   else if(ownRoom||view.activeOpp.some(q=>isLive(q)&&threats(q).some(m=>m.id==='trickroom'))){const ctx=roomContext(profile);c.room={...ctx,opposing:true,...roomValues(ctx,{view,dex,est,sets,threats},{flat:.06*c.speed})};}}
- if(disrupting&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile,{terrainPriority,moves:disrupting,rules:disruptionRules(disruption),regulationRules,roomStop:c.room?.priced?c.room.stop:null}),{view,dex,est,c,last,sets});
+ if(disrupting&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile,{terrainPriority:terrainPriority===true||terrainPriority==='seen'&&terrainBlockSeen(view),moves:disrupting,rules:disruptionRules(disruption),regulationRules,roomStop:c.room?.priced?c.room.stop:null}),{view,dex,est,c,last,sets});
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
  if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&effectiveAbility(p)!==effectiveAbility(view.activeOwn[e.slot])&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&effectiveAbility(partner.megaMon)!==effectiveAbility(view.activeOwn[partner.slot])&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});

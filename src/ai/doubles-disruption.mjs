@@ -113,6 +113,10 @@ export function priorityBlock({source,target,targetAlly,priority,field,guards=tr
  if(field?.conditions?.['Psychic Terrain']&&grounded(target))return 'terrain';
  return '';
 }
+// Whether the battle log shows a priority move stopped by Psychic Terrain
+// (either side's): with terrainPriority 'seen', a trainer below the blockers
+// tier knows the terrain's block from then on.
+export function terrainBlockSeen(view){return Array.isArray(view?.log)&&view.log.some(l=>typeof l==='string'&&l.startsWith('|-activate|')&&l.includes('|move: Psychic Terrain'));}
 // The move a Pokemon is Disabled out of (the observation keeps it as the
 // Disable volatile's value), or '' when it is not Disabled or the move is unknown.
 export function disabledMove(p){for(const [k,v] of Object.entries(p?.volatiles||{}))if(id(k)==='disable')return typeof v==='string'?id(v):'';return '';}
@@ -133,8 +137,9 @@ export function disruptionMoves(option){if(!option)return null;return new Set(DI
 export function disruptionRules(option){if(!option)return null;return new Set(DISRUPTION_RULES[disruptionSet(option)]);}
 export const isTormented=p=>Object.keys(p?.volatiles||{}).some(k=>id(k)==='torment');
 export function disruptionContext(profile,extra={}){
- // terrainPriority (Alpha.6.5.13.1): Psychic Terrain's block is known at every
- // rating; below the blockers tier knowledge.blockers is 'terrain' (that
+ // terrainPriority (Alpha.6.5.13.1): Psychic Terrain's block is known (the
+ // agent passes it once the trainer has seen the terrain stop a priority
+ // move, terrainBlockSeen); below the blockers tier knowledge.blockers is 'terrain' (that
  // block only), from it true (every blocker).
  const tier=disruptionKnowledge(battleKnowledgeRating(profile?.battling)),knowledge=extra.terrainPriority&&!tier.blockers?Object.freeze({...tier,blockers:'terrain'}):tier,foresight=disruptionForesight(profile?.battling?.tacticalCoordination);
  return {revision:DISRUPTION_REVISION,knowledge,foresight,weights:DISRUPTION_WEIGHTS,moves:disruptionMoves(true),...extra};
