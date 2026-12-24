@@ -64,7 +64,7 @@ export function sheetsOf(log){
 }
 const ladderCutoff=(ratings,top)=>{const r=ratings.filter(x=>x>0).sort((a,b)=>a-b);return r.length?r[Math.min(r.length-1,Math.floor((1-top)*r.length))]:Infinity;};
 const clean=s=>({species:s.species,item:s.item||'',ability:s.ability||'',moves:[...s.moves],nature:s.nature||'',...(s.gender?{gender:s.gender}:{})});
-const teamKey=(sets,dex)=>JSON.stringify(sets.map(s=>{const b=publicBuild(s,dex);return [b.species,b.item,b.ability,b.moves];}).sort((a,b)=>JSON.stringify(a)<JSON.stringify(b)?-1:1));
+export const teamKey=(sets,dex)=>JSON.stringify(sets.map(s=>{const b=publicBuild(s,dex);return [b.species,b.item,b.ability,b.moves];}).sort((a,b)=>JSON.stringify(a)<JSON.stringify(b)?-1:1));
 
 async function* lines(path){
  const input=createReadStream(path),stream=path.endsWith('.gz')?input.pipe(createGunzip()):input;
