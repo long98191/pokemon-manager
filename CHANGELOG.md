@@ -1,5 +1,8 @@
 # Changelog
 
+### Game recap HP fix (issue 78)
+- At exactly 20% and 50% HP the newer simulator (M-B to M-D) adds a colour letter to the HP ("20/100r", "50/100y"). The game recap and the commentary skipped those lines, so the next HP change took the whole drop: in Long's report a Close Combat to 20% followed by Life Orb showed as 90% of Garchomp's HP lost to itself. Both now read the letter, as the battle screen and the AI already did.
+
 ### Team pool.5 (M-D teams from pokepast.es)
 - Long sent 303 paste links of Regulation M-D teams (24 Dec), added as the M-C and M-B ones were (Team pool.3 and .4), extra weight included. The M-D pool grows from 2,882 to 3,104 teams: 222 are new, and 73 it already had now carry their real natures and Stat Points. 6 pastes repeat another one's team and 2 are not legal in M-D (Sand Attack Archaludon, and one with an ability misspelled "lightingrod").
 - In the M-D part of the same test season (2,320 picks), 10% of picks were a pasted team and 7% one of the new ones; 8% and 6% without the extra weight. The average rating of the picked teams does not move (17.4 Elo).

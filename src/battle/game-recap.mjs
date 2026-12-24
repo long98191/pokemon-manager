@@ -34,8 +34,9 @@ export function gameRecap(log) {
   const percent = text => {
     const [raw, st] = String(text || '').split(' ');
     if (st === 'fnt' || raw === '0') return 0;
-    const [a, b] = raw.split('/').map(Number);
-    return b > 0 ? 100 * a / b : null;
+    // At exactly 20% and 50% the simulator adds a colour letter ("20/100r").
+    const m = /^(\d+)\/(\d+)[gyr]?$/.exec(raw);
+    return m && +m[2] > 0 ? 100 * m[1] / m[2] : null;
   };
   let actor = null;
   for (const line of log || []) {
