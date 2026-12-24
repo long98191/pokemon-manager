@@ -87,7 +87,7 @@ function monCard(m, {compact = false, empty = 'Empty'} = {}) {
     const b = m.fainted ? 0 : m.boosts?.[k] || 0, v = m.stats[k];
     return v == null ? '' : `<span class="${b > 0 ? 'up' : b < 0 ? 'down' : ''}" title="${label} ${v}${b ? ` at ${b > 0 ? '+' : ''}${b}` : ''}">${label} ${b ? boosted(v, b) : v}</span>`;
   }).join('')}</div>` : '';
-  const facts = [m.item ? `@ ${m.item}${m.itemRemoved ? ' (gone)' : ''}` : '', m.ability || ''].filter(Boolean).join(' · ');
+  const facts = [m.item ? `@ ${m.item}${m.itemRemoved ? ' (gone)' : ''}` : '', m.ability || '', m.nature ? `${m.nature} nature` : ''].filter(Boolean).join(' · ');
   const moves = !compact && m.moves?.length ? `<div class="mon-moves">${m.moves.map(x => `<span style="--type:${TYPE_COLORS[x.type] || '#47637a'}">${E(x.name)}</span>`).join('')}</div>` : '';
   const hp = m.fainted ? 'Fainted' : m.hp == null ? 'Not seen yet' : (m.hpText ? `${m.hpText} · ` : '') + `${m.hp}%`;
   // An HP change slides from where the step began (animatePlayback).
@@ -355,8 +355,9 @@ export function renderDoubles(v) {
         ${Array.from({length: Math.max(v.own.length, v.opponent.pokemon.length)}, (_, i) => {
           const j = selection.indexOf(i), p = v.own[i], o = v.opponent.pokemon[i];
           const mine = p ? `<button class="doubles-pick ${j >= 0 ? 'selected' : ''}" data-double="pick:${i}">${monCard(ownMon(v, p, i, j < 0 ? 'Not selected' : j < 2 ? `Lead ${j ? 'right' : 'left'}` : `Back ${j - 1}`))}</button>` : '';
+          // Open sheets show natures (publicSheet), so the preview lists them.
           // Each opponent tile shares its grid row with one of yours, so the pair is the same height.
-          return `<div class="preview-cell own" style="--row:${i + 2}">${mine}</div><div class="preview-cell opponent" style="--row:${i + 2}">${o ? monCard(oppMon(v, o)) : ''}</div>`;
+          return `<div class="preview-cell own" style="--row:${i + 2}">${mine}</div><div class="preview-cell opponent" style="--row:${i + 2}">${o ? monCard({...oppMon(v, o), nature: o.sheet?.nature}) : ''}</div>`;
         }).join('')}
       </div>
       ${v.locked ? waiting(v, 'Team locked in') : `<div class="row section">${btn('Confirm four', 'preview', selection.length !== 4 || !v.actions.some(a => a.id === chosen), 'primary')}${btn('Clear', 'clear')}</div>`}</section>`;
