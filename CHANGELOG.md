@@ -1,5 +1,11 @@
 # Changelog
 
+### Team pool.5 (M-D teams from pokepast.es)
+- Long sent 303 paste links of Regulation M-D teams (24 Dec), added as the M-C and M-B ones were (Team pool.3 and .4), extra weight included. The M-D pool grows from 2,882 to 3,104 teams: 222 are new, and 73 it already had now carry their real natures and Stat Points. 6 pastes repeat another one's team and 2 are not legal in M-D (Sand Attack Archaludon, and one with an ability misspelled "lightingrod").
+- In the M-D part of the same test season (2,320 picks), 10% of picks were a pasted team and 7% one of the new ones; 8% and 6% without the extra weight. The average rating of the picked teams does not move (17.4 Elo).
+- `add:pastes` also corrects other formes that exist only in battle: one paste listed Palafin-Hero, which would have started every game transformed. The M-A to M-C pools hold none.
+- The M-D species ratings are fitted again on the same 5,000 games (no species changed, only the pool's average) and the M-D duel library is rebuilt.
+
 ### Circuit UI.16 (Ladder page)
 - Long asked (24 Dec) for a Ladder page to battle a random player with a team picked from the pool by the tournament rule, with an Elo rating for the human. **Find an opponent** starts a best-of-1 with open team sheets against any of the circuit's AI players, with the human's registered team, in the career's current regulation. It can be played at any time, also between the rounds of an event; the date, Championship Points and the meta do not move.
 - The opponent picks their team as for a tournament that week: a pool team by Team Building and the game's own draw, leaning to builds in form on the meta boards, with the edits a fully simulated player makes for the field they expect (`bringTeam` in `src/circuit/simulate.mjs`).

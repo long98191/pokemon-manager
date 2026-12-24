@@ -147,13 +147,13 @@
  "sideAdvantageElo": -3.5,
  "trainerScale": 0.9,
  "perGameScale": 1.063,
- "center": 66.16,
+ "center": 65.61,
  "pool": {
-  "teams": 2882,
-  "sdRated": 38,
-  "posteriorSd": 21.8,
-  "sdTrue": 43.8,
-  "teamsWithUnseenSpecies": 3
+  "teams": 3104,
+  "sdRated": 38.1,
+  "posteriorSd": 21.9,
+  "sdTrue": 44,
+  "teamsWithUnseenSpecies": 7
  },
  "species": {
   "abomasnow": {
