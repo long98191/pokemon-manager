@@ -2,7 +2,7 @@
 
 ### Circuit UI.15 (game recap)
 - Long asked (23 Dec) for recap charts at the end of a game. The end-of-game screen and the last frame of every replay now show a **Game recap** panel with three tabs of horizontal bar charts, one row per Pokémon that played, grouped by side:
-  - **Damage**: HP each Pokémon took off foes and lost, in % of the target's max HP (100% is one full HP bar). Hover or click a row to split both bars by Pokémon, with "Dealt to" and "Received from" lists. Damage a Pokémon did to itself (recoil, Life Orb, confusion) shows as "Itself"; weather, status and hazards as one more part.
+  - **Damage**: HP each Pokémon took off foes and lost, in % of the target's max HP (100% is one full HP bar). Click a row to split both bars by Pokémon, with "Dealt to" and "Received from" lists. Damage a Pokémon did to itself (recoil, Life Orb, confusion) shows as "Itself"; weather, status and hazards as one more part.
   - **Boosts to allies**: stat stages raised on itself and its partners (moves, abilities and items), split by who got them and by stat.
   - **Drops to foes**: stat stages lowered on opponents (Intimidate, Snarl, Icy Wind and the like), split the same way.
 - Code: `src/battle/game-recap.mjs` (`gameRecap(log)`, from the spectator log), `recapCard` in `public/doubles-ui.js`. Test: `test/game-recap.test.mjs` (in the circuit suite's page tests).
