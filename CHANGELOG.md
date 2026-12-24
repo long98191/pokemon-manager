@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.5.13.1 (Psychic Terrain and priority moves, issue 84)
+- Long reported a Battle Knowledge 4 trainer using Extreme Speed into a grounded Sneasler under Psychic Terrain two turns running. Since Alpha.6.5.8 every priority blocker (Armor Tail, Queenly Majesty, Dazzling, Psychic Terrain) was known only from Battle Knowledge 9.
+- New primary option `terrainPriority`: Psychic Terrain's block is known at every rating (the terrain is on the field for anyone to see); the ability blockers stay at Battle Knowledge 9+. Below that tier the disruption knowledge's `blockers` is `'terrain'`. Baseline `attributes-regulation-rules` is the primary without it.
+- In the reported game the rescored choice on turns 4 and 5 is no longer Extreme Speed into Sneasler (Heat Wave + Stomping Tantrum, then Dragon Pulse + Protect). `test/terrain-priority.test.mjs` replays the report.
+
 ### Game recap HP fix (issue 78)
 - At exactly 20% and 50% HP the newer simulator (M-B to M-D) adds a colour letter to the HP ("20/100r", "50/100y"). The game recap and the commentary skipped those lines, so the next HP change took the whole drop: in Long's report a Close Combat to 20% followed by Life Orb showed as 90% of Garchomp's HP lost to itself. Both now read the letter, as the battle screen and the AI already did.
 

@@ -105,10 +105,11 @@ const PRIORITY_GUARDS=new Set(['armortail','queenlymajesty','dazzling']);
 const BREAKERS=new Set(['moldbreaker','teravolt','turboblaze']);
 // A priority move aimed at an opponent fails against Armor Tail, Queenly
 // Majesty or Dazzling on the target's side, or a grounded target in Psychic
-// Terrain. Returns the reason, or '' when it lands.
-export function priorityBlock({source,target,targetAlly,priority,field}){
+// Terrain. Returns the reason, or '' when it lands. guards false checks the
+// terrain only (a trainer who knows no other blocker).
+export function priorityBlock({source,target,targetAlly,priority,field,guards=true}){
  if(!(priority>0)||!target)return '';
- if(!BREAKERS.has(effectiveAbility(source))&&[target,targetAlly].some(p=>p&&!p.fainted&&(p.hp??100)>0&&PRIORITY_GUARDS.has(effectiveAbility(p))))return 'guard';
+ if(guards&&!BREAKERS.has(effectiveAbility(source))&&[target,targetAlly].some(p=>p&&!p.fainted&&(p.hp??100)>0&&PRIORITY_GUARDS.has(effectiveAbility(p))))return 'guard';
  if(field?.conditions?.['Psychic Terrain']&&grounded(target))return 'terrain';
  return '';
 }
@@ -132,6 +133,9 @@ export function disruptionMoves(option){if(!option)return null;return new Set(DI
 export function disruptionRules(option){if(!option)return null;return new Set(DISRUPTION_RULES[disruptionSet(option)]);}
 export const isTormented=p=>Object.keys(p?.volatiles||{}).some(k=>id(k)==='torment');
 export function disruptionContext(profile,extra={}){
- const knowledge=disruptionKnowledge(battleKnowledgeRating(profile?.battling)),foresight=disruptionForesight(profile?.battling?.tacticalCoordination);
+ // terrainPriority (Alpha.6.5.13.1): Psychic Terrain's block is known at every
+ // rating; below the blockers tier knowledge.blockers is 'terrain' (that
+ // block only), from it true (every blocker).
+ const tier=disruptionKnowledge(battleKnowledgeRating(profile?.battling)),knowledge=extra.terrainPriority&&!tier.blockers?Object.freeze({...tier,blockers:'terrain'}):tier,foresight=disruptionForesight(profile?.battling?.tacticalCoordination);
  return {revision:DISRUPTION_REVISION,knowledge,foresight,weights:DISRUPTION_WEIGHTS,moves:disruptionMoves(true),...extra};
 }
