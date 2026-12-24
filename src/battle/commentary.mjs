@@ -4,7 +4,7 @@ const effect=v=>String(v||'').replace(/^(?:move|ability|item): /,'');
 const statNames={atk:'Attack',def:'Defense',spa:'Special Attack',spd:'Special Defense',spe:'Speed',accuracy:'accuracy',evasion:'evasion'};
 const statusNames={brn:'burned',par:'paralyzed',slp:'put to sleep',psn:'poisoned',tox:'badly poisoned',frz:'frozen'};
 const weatherNames={RainDance:'rain',SunnyDay:'harsh sunlight',Sandstorm:'a sandstorm',Snow:'snow',Snowscape:'snow',Hail:'hail',DesolateLand:'extremely harsh sunlight',PrimordialSea:'heavy rain',DeltaStream:'strong winds'};
-const percent=v=>{const [raw,st]=String(v||'').split(' ');if(st==='fnt'||raw==='0')return 0;const [a,b]=raw.split('/').map(Number);return b>0?100*a/b:null;};
+const percent=v=>{const [raw,st]=String(v||'').split(' ');if(st==='fnt'||raw==='0')return 0;const m=/^(\d+)\/(\d+)[gyr]?$/.exec(raw);return m&&+m[2]>0?100*m[1]/m[2]:null;};
 export function formatCommentary(lines,{perspective=null,names={}}={}){
  const groups=[];let group={turn:0,title:'Team preview / opening',events:[]};groups.push(group);const active={},hp=new Map();
  const add=(text,kind='info',key=false)=>{if(text)group.events.push({text,kind,key});};

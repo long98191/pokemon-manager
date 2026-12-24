@@ -25,3 +25,15 @@ test('the game recap credits damage, boosts and drops to the Pokémon that cause
   assert.equal(m('p2: Gambit').boosts, 2, 'Defiant boosts itself');
   assert.equal(m('p1: Gar').species, 'Incineroar');
 });
+
+test('the game recap reads HP with the simulator\'s colour letter at 20% and 50%', () => {
+  // Issue 78: "20/100r" was skipped, so the later Life Orb hit took the
+  // whole drop and the recap showed 90% of Garchomp's HP lost to itself.
+  const log = ['|start', '|switch|p1a: Bird|Staraptor, L50|100/100', '|switch|p2b: Chomp|Garchomp, L50|100/100', '|turn|1',
+    '|move|p2b: Chomp|Earthquake|p1a: Bird', '|-damage|p2b: Chomp|90/100|[from] item: Life Orb', '|turn|2',
+    '|move|p1a: Bird|Close Combat|p2b: Chomp', '|-damage|p2b: Chomp|20/100r',
+    '|move|p2b: Chomp|Dragon Claw|p1a: Bird', '|-damage|p1a: Bird|50/100y', '|-damage|p2b: Chomp|10/100|[from] item: Life Orb'];
+  const m = id => gameRecap(log).mons.find(x => x.id === id);
+  assert.deepEqual(m('p2: Chomp').receivedFrom, {self: 20, 'p1: Bird': 70});
+  assert.deepEqual(m('p1: Bird').receivedFrom, {'p2: Chomp': 50});
+});
