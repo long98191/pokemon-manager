@@ -70,6 +70,7 @@
 - Option `setupPrice` (primary only, `src/ai/doubles-setup.mjs`; baseline `attributes-redirection`): `setupMove` says what a move raises (moves whose boosts the data keeps in code are in `SPECIAL`), `setupContext` prices a boost for either side as gain per turn times `turnsLeft`. The turn simulator adds the value once, at the end of the turn; the quick score uses `quick`.
 - With setup priced, Taunt, Encore and Disable's cancel value for a setup move this turn is 0: the simulator already has it.
 - `SETUP_WEIGHTS.weight` was set on usage, not win rate (real 20% of carriers' moves; 44% on turn 1, 25% above two thirds HP, 6% below a third). Re-check setup, Encore and Taunt usage after changing it.
+- Redirection combos (Alpha 6.5.15, option `comboPlans`, baseline `attributes-setup-price`): from TC 13 (`PLAN_TIERS` `combos`) `selectRefinedBeam` keeps one of the 12 plans for the best setup, Tailwind or Trick Room behind Follow Me or Rage Powder (`isRedirectCombo`). Below TC 13 the primary plays exactly like the baseline, so measure it at 13 and up, on teams that carry both halves.
 
 ## Weather names (Alpha 6.5.12.1)
 
