@@ -2,10 +2,10 @@
 
 ### Team pool.3 (M-C teams from pokepast.es)
 - Long sent 789 paste links of Regulation M-C teams (24 Dec), most of them Regional, Global Challenge and ranked season teams, for AI players to bring. The M-C pool grows from 3,775 to 4,306 teams: 531 are new, and 201 it already had now carry their real natures and Stat Points instead of guessed ones. 53 pastes repeat another one's team and 4 are not legal in M-C (Tickle Aerodactyl, two of one item, Triage Gardevoir, Precipice Blades Archaludon).
-- AI players choose them like any pool team, by rating: about 15% of picks in an M-C event are a team from the pastes, and 12% one of the new ones (20,000 draws of the picker, before copying). The new teams rate 9 Elo above the others on average.
+- AI players choose them by rating like any pool team, with slightly extra weight, as Long asked: among teams of about the same quality, a pasted team counts 1.5 times (`teamPool.pasteWeight` in the circuit config). In the M-C part of a season with a quarter-size world and stand-in battles (2,887 picks), 23% of picks were a pasted team and 17% one of the new ones; without the extra weight 17% and 12%, and at 2 times 29% and 20%. The average rating of the picked teams does not move (18.6 Elo). Other regulations pick exactly as before.
 - `npm run add:pastes` (`scripts/add-pastes-to-pool.mjs`) downloads the pastes, reads them, corrects Mega formes written as the species, checks legality, drops repeats and fills in what a paste leaves out with the spread guesser. New teams go at the end of the pool, so saved events and rating games still point at the same teams.
 - The M-C species ratings are fitted again on the same 5,000 games: no species changed, only the pool's average. The M-C duel library is rebuilt from the larger pool.
-- Tests: `test/add-pastes.test.mjs`.
+- Tests: `test/add-pastes.test.mjs`, and the weight in `test/circuit-simulate.test.mjs`.
 
 ### Circuit UI.15 (game recap)
 - Long asked (23 Dec) for recap charts at the end of a game. The end-of-game screen and the last frame of every replay now show a **Game recap** panel with three tabs of horizontal bar charts, one row per Pokémon that played, grouped by side:
