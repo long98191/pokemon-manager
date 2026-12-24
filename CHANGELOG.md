@@ -1,5 +1,16 @@
 # Changelog
 
+### Alpha.6.5.14 (setup moves priced by later turns)
+- Long asked (24 Dec) why the AI rarely uses Follow Me and Rage Powder. The main cause was setup: a boost was worth a flat 0.11 whatever it raised, and only eight moves counted, so carriers used a setup move on 2% of their moves (real players 20% in open-sheet Reg M-A replays) and never behind redirection.
+- A boost is now worth what it earns per turn (more damage and KOs, less damage taken, move order a Speed boost flips, into the foes on the field and in the back) times the turns its user is expected to last, from its HP at the end of the turn (`src/ai/doubles-setup.mjs`). The turn simulator adds it at the end of the turn, so protecting the user (Follow Me, Fake Out, a KO on the threat) keeps the value, and a foe's setup costs a plan the same. Tactical Coordination decides how much a trainer counts: half at 1, all at 20. Trainers at Damage Calculation 1-2 count stages instead.
+- Every self-boosting move counts now, with Belly Drum's and Clangorous Soul's HP cost, Coaching on the partner, Curse, Stockpile and Tidy Up.
+- New primary option `setupPrice`; baseline `attributes-redirection` is the primary without it.
+- Usage on teams that carry a setup move: 20.7% of carriers' moves at every attribute 12 (60 games), 16.3% at 20 and 2.3% at 1. Redirection rises from 15.7% to 20.7% of carriers' moves (60 games, 116 moves; real 31.9%). Encore 19.3% (real 18.3%) and Taunt 8.4% (real 14.8%, 90 games) stay within the agreed band of half to one and a half times.
+- Win rate against the previous primary, sides swapped, every attribute 12: 51.7% of 240 games (95% interval +-6.3), so no measurable difference; a strength of 4.5 instead of 3 gave 50.0% and overshot usage (25.8%).
+- Game time unchanged: 113.3 ms a decision against 113.8 (9 paired games, 1 process, 4-core container).
+- A user locked into a setup move by an Encore gets no value for the turns it repeats it. In the Encore recognition test the primary now Taunts Scizor's Swords Dance on turn 1, so that test plays turn 1 with the previous primary; tests that compare with older primaries use Pokémon without setup moves.
+- Tests: `test/setup-price.test.mjs`, `test/setup-recognition.test.mjs`.
+
 ### Alpha.6.5.13.2 (Follow Me and Rage Powder rules)
 - Long asked (24 Dec) whether the AI uses Follow Me and Rage Powder properly. Two rules were wrong when it thought a turn through; both hold for either side's redirection.
 - Redirection now draws single-target status moves (Will-O-Wisp, Spore, Taunt, Encore...) as well as attacks. Before, the AI expected them to reach the redirecting Pokémon's partner.

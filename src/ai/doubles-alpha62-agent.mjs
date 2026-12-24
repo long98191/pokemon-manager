@@ -13,6 +13,7 @@ import {predictionLadder} from './doubles-prediction-ladder.mjs';
 import {planTier,instinctChance,ALL_PLANS} from './doubles-plan-tiers.mjs';
 import {STATUS_MOVES,STATUS_UTILITY,isStatusMove} from './doubles-status-moves.mjs';
 import {terrainForMove,blocksStatus,isCommanding,isCommanded,commanderEstimator} from './doubles-regulation-mechanics.mjs';
+import {setupMove,setupContext} from './doubles-setup.mjs';
 import {roomContext,roomPrice,roomValues,roomSet,roomUp,ownRoomUp,knowsTrickRoom} from './doubles-trick-room.mjs';
 import {terrainBlockSeen,disruptionContext,statusValue,lockedMoveValue,futureFactor,priorityBlock,encoreable,disableable,disabledMove,isDisabled,disableTurns,disruptionMoves,disruptionRules,isImprisoning,isTormented,IMPRISON_TURNS} from './doubles-disruption.mjs';
 const pools=new WeakMap(),id=moveID;
@@ -70,6 +71,9 @@ function eventFor(view,dex,side,slot,part,m,c,last,sets=[]){
  if(m.id==='trickroom')return {...e,kind:'trickroom',utility:side===0&&c.room?(c.room.up?-c.room.old:c.room.price):.06*c.speed};
  if(m.heal&&m.category==='Status')return {...e,kind:'heal',heal:m.heal[0]/m.heal[1]};
  if(m.category==='Status'){
+  // Alpha.6.5.14: a boost is valued by the turn simulator (doubles-setup.mjs).
+  const boost=c.setupPrice?setupMove(m,p):null;
+  if(boost)return {...e,kind:'support',setup:boost,boosts:boost.ally?null:boost.boosts,utility:0,effect:isLive(boost.ally?own[1-slot]:p)?1:0};
   let utility=0;if(boosting.has(m.id)){const boost=Object.values(p.boosts||{}).reduce((n,v)=>n+Math.max(0,v),0);utility=c.t.setupValue*Math.max(0,1-boost/6);}
   else if(['willowisp','thunderwave','taunt'].includes(m.id)){const q=foes[(part.targetLoc||1)-1];if(isLive(q)&&!(m.id==='taunt'?q.volatiles?.Taunt:q.status)&&!(m.id==='willowisp'&&q.types?.includes('Fire'))&&!(m.id==='thunderwave'&&(q.types?.includes('Electric')||q.types?.includes('Ground'))))utility=.12*c.mechanics;}
   else if(m.id==='partingshot')utility=.07*neutralSkill(c.t);
@@ -338,7 +342,7 @@ export function disruptionSetup(ctx,{view,dex,est,c,last,sets}){
  ctx.lockValue=(side,slot,move,turns)=>ctx.foresight*ctx.weights.lock*ctx.lockGap(side,slot,move)*futureFactor(turns,ctx.weights);
  ctx.denialPerTurn=denialPerTurn;
  ctx.denialValue=(side,slot,turns)=>ctx.foresight*ctx.weights.denial*denialPerTurn(side,slot)*futureFactor(turns,ctx.weights);
- ctx.cancelValue=(move,sc)=>roomPriced&&id(move)==='trickroom'?0:ctx.weights.cancel*statusValue(move,sc);
+ ctx.cancelValue=(move,sc)=>roomPriced&&id(move)==='trickroom'||c.setup&&setupMove(dex.moves.get(id(move)))?0:ctx.weights.cancel*statusValue(move,sc);
  const roomChance=slot=>(ctx.pred?.[slot]||[]).reduce((n,r)=>n+(id(r.move)==='trickroom'&&r.kind!=='switch'?r.weight||0:0),0);
  ctx.denialNow=(side,slot)=>{const all=ctx.weights.cancel*denialPerTurn(side,slot);if(!roomPriced||side!==1||!ctx.pred?.[slot]?.length)return all;
   const x=info(side,slot);if(!x?.status.includes('trickroom'))return all;const p=roomChance(slot);return all-ctx.weights.cancel*p*statusValue('trickroom',x.sc)+p*ctx.roomStop;};
@@ -420,10 +424,10 @@ export function disruptionQuick(ctx,events,get,parts,view){
   add+=ctx.lockValue(1,j,last,2)+(first?ctx.weights.lock*ctx.lockGap(1,j,last):0);});
  return add;
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false,statusMoves=false,weatherIds=false,roomSwing=false,regulationRules=false,redirection=false,terrainPriority=false}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false,statusMoves=false,weatherIds=false,roomSwing=false,regulationRules=false,redirection=false,setupPrice=false,terrainPriority=false}){
  // The Damage Calculation ladder replaces the interim perception width and
  // tells the turn simulator what the trainer recognises.
- const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{}),...(statusMoves?{statusMoves:true}:{}),...(weatherIds?{weatherIds:true}:{}),...(redirection?{redirection:true}:{}),...(regulationRules?{regulationRules:true}:{})},weights=alpha5Weights(c);
+ const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{}),...(statusMoves?{statusMoves:true}:{}),...(weatherIds?{weatherIds:true}:{}),...(redirection?{redirection:true}:{}),...(setupPrice?{setupPrice:true}:{}),...(regulationRules?{regulationRules:true}:{})},weights=alpha5Weights(c);
  // Alpha.6.5.6.2: Tactical Coordination decides which pairings the trainer thinks of.
  const plan=planTiers?planTier(profile?.battling?.tacticalCoordination):ALL_PLANS;
  const v44=!legacySpeed&&!speedV42&&!speedV43,executionRefined=v44&&calibration!=='beam',beamRefined=v44&&calibration!=='execution',timings={},started=performance.now(),mark=()=>performance.now();let damageMs=0,damageInvocations=0;
@@ -454,6 +458,8 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  if(rooms&&!view.forced){const threats=p=>legalThreatMoves(dex,p,view.activeOwn,c).map(x=>x.move),ownRoom=view.activeOwn.some(knowsTrickRoom);
   if(!rooms.opposing){if(!roomUp(view)&&ownRoom){const ctx=roomContext(profile);c.room={...ctx,...roomPrice(ctx,{view,dex,est,sets,threats})};}}
   else if(ownRoom||view.activeOpp.some(q=>isLive(q)&&threats(q).some(m=>m.id==='trickroom'))){const ctx=roomContext(profile);c.room={...ctx,opposing:true,...roomValues(ctx,{view,dex,est,sets,threats},{flat:.06*c.speed})};}}
+ if(setupPrice&&!view.forced){const threats=p=>legalThreatMoves(dex,p,view.activeOwn,c).map(x=>x.move),boosts=[...view.activeOwn.filter(isLive).flatMap(p=>(p.moves||[]).map(m=>setupMove(dex.moves.get(id(m)),p))),...view.activeOpp.filter(isLive).flatMap(p=>threats(p).map(m=>setupMove(m,p)))];
+  if(boosts.some(Boolean))c.setup=setupContext(profile,{view,dex,est,sets,threats,qualitative:ladder?.estimate==='qualitative'});}
  if(disrupting&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile,{terrainPriority:terrainPriority===true||terrainPriority==='seen'&&terrainBlockSeen(view),moves:disrupting,rules:disruptionRules(disruption),regulationRules,roomStop:c.room?.priced?c.room.stop:null}),{view,dex,est,c,last,sets});
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
@@ -462,6 +468,8 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  for(const i of [0,1]){const x=z[i].x,y=z[1-i].x;if(plan.focusFire&&events[1-i].kind==='protect')cheap+=x.allyDamage*.7;if(plan.support&&events[i].kind==='helpinghand'&&!x.blocked&&y.targets.length)cheap+=.2*y.targets.reduce((n,t)=>n+t.damage,0);}
  if(plan.focusFire)for(const i of [0,1]){const d=z[0].x.targets.find(t=>t.i===i),e=z[1].x.targets.find(t=>t.i===i);if(d&&e){const h=monHP(view.activeOpp[i]);cheap-=Math.max(0,d.damage+e.damage-h);if(d.damage<h&&e.damage<h&&d.damage+e.damage>=h)cheap+=.3;}}
  return {a,events,cheap};});
+ // Alpha.6.5.14: the quick score's price of a boost replaces the fixed bonus.
+ if(c.setup)for(const row of rows)row.events.forEach((e,i)=>{if(e.setup)row.cheap+=c.setup.quick(0,e.slot,e.setup)-(get(row.a.parts[i]).x.utility||0);});
  timings.preliminaryMs=mark()-started-timings.speedContextMs;t=mark();
  // Alpha.6.5.5.1: predict before the beam so the beam's quick score can
  // discount damage on targets likely to Protect or switch out.
