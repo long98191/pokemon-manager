@@ -114,6 +114,10 @@ export const DEFAULT_CIRCUIT = deepFreeze({
   // better builders bring better teams. Fully simulated matches pick pool
   // teams with the same link (pickTeamQuality in season.mjs).
   quickResolve: {teamBuildingCorrelation: 0.8},
+  // Teams Long sent as pokepast.es links count this many times when an AI
+  // player chooses among pool teams of about the same quality (teamPicker in
+  // teams.mjs). Long asked for slightly extra weight (24 December).
+  teamPool: {pasteWeight: 1.5},
   // Copying (Evolving meta.2, meta-board.mjs): among the pool teams within
   // `window` Elo of a player's team quality target, a team's chance grows by
   // exp(strength x tier x form), form being the sum over its six builds of
@@ -265,6 +269,7 @@ export function validateCircuit(c) {
   }
   const r = c.quickResolve?.teamBuildingCorrelation ?? 0;
   if (!(r >= 0 && r <= 1)) fail('quick resolve team building correlation must be in [0, 1]');
+  if (!((c.teamPool?.pasteWeight ?? 1) > 0)) fail('the paste weight must be positive');
   const featured = c.simulation?.featuredShare ?? 0;
   if (!(featured >= 0 && featured <= 1)) fail('featured share must be in [0, 1]');
   const pl = c.players;

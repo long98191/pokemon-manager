@@ -49,6 +49,24 @@ test('teamPicker hands out the team whose rating is nearest the target', () => {
   assert.throws(() => teamPicker([], {ratings: fake}), /No teams/);
 });
 
+test('teams from pastes count extra among teams of the same quality only', () => {
+  const team = (title, species, paste) => ({title, sets: [{species}], ...(paste && {paste})});
+  const fake = {center: 0, species: {garchomp: {elo: 30}, incineroar: {elo: -10}, kingambit: {elo: 32}}, pool: {posteriorSd: 30}};
+  const teams = [team('A', 'Garchomp'), team('B', 'Garchomp', 'id'), team('C', 'Incineroar'), team('D', 'Kingambit')];
+  const shareOf = (title, options, target, lean) => {
+    const pick = teamPicker(teams, {ratings: fake, teamSd: 50, ...options});
+    let n = 0;
+    for (let i = 0; i < 1000; i++) if (pick(target, (i + 0.5) / 1000, lean).title === title) n++;
+    return n / 1000;
+  };
+  assert.equal(shareOf('B', {}, 30), 0.5);
+  assert.equal(shareOf('B', {pasteWeight: 1.5}, 30), 0.6);
+  assert.equal(shareOf('B', {pasteWeight: 1.5}, -10), 0, 'a target elsewhere is not pulled to a pasted team');
+  // With copying: 1.5 of 3.5 among the three teams within the window.
+  assert.ok(Math.abs(shareOf('B', {pasteWeight: 1.5}, 30, {window: 5, weight: () => 1}) - 1.5 / 3.5) < 0.002);
+  assert.throws(() => teamPicker(teams, {ratings: fake, pasteWeight: 0}), /positive/);
+});
+
 test('pool ratings cover the pool; pickTeamQuality is quick resolve\'s team quality when ratings are exact', () => {
   assert.equal(ratings.pool.teams, titles.length, 'rate the pool again after rebuilding it');
   assert.ok(ratings.pool.posteriorSd > 0 && ratings.pool.posteriorSd < STRENGTH_MODEL.teamSd);
@@ -66,7 +84,7 @@ for (const regulation of REGULATIONS) test(`better builders bring better teams i
   const formatId = regulationFormat(regulation), ratings = loadTeamRatings(formatId), teams = loadCircuitTeams(formatId);
   assert.equal(ratings.format ?? regulationFormat('M-A'), formatId);
   assert.equal(ratings.pool.teams, teams.length, 'rate the pool again after rebuilding it');
-  const edges = teamEdges(world, C), pick = teamPicker(teams, {ratings});
+  const edges = teamEdges(world, C), pick = teamPicker(teams, {ratings, pasteWeight: C.teamPool.pasteWeight});
   const mean = xs => xs.reduce((a, b) => a + b) / xs.length;
   const cov = (xs, ys) => { const mx = mean(xs), my = mean(ys); return mean(xs.map((x, i) => (x - mx) * (ys[i] - my))); };
   const skill = [], rated = [], used = new Set(), counts = new Map();

@@ -20,6 +20,7 @@
     "benchmark:circuit-strength": "node scripts/benchmark-circuit-strength.mjs",
     "fit:circuit-strength": "node scripts/fit-circuit-strength.mjs",
     "build:team-pool": "node scripts/build-team-pool.mjs",
+    "add:pastes": "node scripts/add-pastes-to-pool.mjs",
     "benchmark:team-pool": "node scripts/benchmark-team-pool.mjs",
     "fit:team-pool-ratings": "node scripts/fit-team-pool-ratings.mjs",
     "build:duel-library": "node scripts/build-duel-library.mjs",
