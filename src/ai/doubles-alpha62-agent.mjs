@@ -396,7 +396,7 @@ export function fakeOutStop(events,view,stops,blockers){
  let add=0;const done=new Set();
  for(const e of events){if(e?.move!=='fakeout'||!e.flinch||e.invalid)continue;const j=(e.part?.targetLoc||0)-1,q=view.activeOpp[j];
   if(j<0||done.has(j)||!stops[j]||!isLive(q)||q.types?.includes('Ghost')||effectiveAbility(q)==='innerfocus'||effectiveItem(q)==='covertcloak')continue;
-  if(blockers&&priorityBlock({source:view.activeOwn[e.slot],target:q,targetAlly:isLive(view.activeOpp[1-j])?view.activeOpp[1-j]:null,priority:e.priority,field:view.field,guards:blockers===true}))continue;
+  if(blockers&&priorityBlock({source:view.activeOwn[e.slot],target:q,targetAlly:isLive(view.activeOpp[1-j])?view.activeOpp[1-j]:null,priority:e.priority,field:view.field}))continue;
   done.add(j);add+=stops[j];}
  return add;
 }
@@ -410,7 +410,7 @@ export function disruptionQuick(ctx,events,get,parts,view){
   if(e.move==='imprison'){if(isImprisoning(view.activeOwn[e.slot]))return;add+=ctx.imprisonValue(0,e.slot)+(k.sameTurn?ctx.imprisonNowValue(e.slot,e.priority||0):0);return;}
   const j=(e.part?.targetLoc||0)-1,q=view.activeOpp[j],p=view.activeOwn[e.slot];if(j<0||!isLive(q))return;
   if(effectiveAbility(p)==='prankster'&&q.types?.includes('Dark')||ctx.regulationRules&&blocksStatus(q,p))return;
-  if(k.blockers&&priorityBlock({source:p,target:q,targetAlly:isLive(view.activeOpp[1-j])?view.activeOpp[1-j]:null,priority:e.priority,field:view.field,guards:k.blockers===true}))return;
+  if(k.blockers&&priorityBlock({source:p,target:q,targetAlly:isLive(view.activeOpp[1-j])?view.activeOpp[1-j]:null,priority:e.priority,field:view.field}))return;
   if(k.reflect&&(effectiveAbility(q)==='magicbounce'||effectiveItem(q)==='mentalherb'||[q,view.activeOpp[1-j]].some(r=>isLive(r)&&effectiveAbility(r)==='aromaveil')))return;
   const first=k.sameTurn&&e.priority>0;
   if(e.move==='taunt'){if(!canTaunt(q))return;add+=ctx.denialValue(1,j,2)+(first?ctx.denialNow(1,j):0);return;}
@@ -420,7 +420,7 @@ export function disruptionQuick(ctx,events,get,parts,view){
   add+=ctx.lockValue(1,j,last,2)+(first?ctx.weights.lock*ctx.lockGap(1,j,last):0);});
  return add;
 }
-export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false,statusMoves=false,weatherIds=false,roomSwing=false,regulationRules=false,terrainPriority=false}){
+export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,diagnostics=false,tuning='standard',history={},benchmarkExhaustive=false,benchmarkCaptureDamage=false,damageCorrections=false,legacySpeed=true,priorModel,speedV42=false,speedV43=false,calibration='full',evidenceCache,benchmarkSequenceOptimization=false,benchmarkSequenceMetrics=false,benchmarkSequenceAudit=false,benchmarkOutcomeForecast=false,ladder=null,opponentAction=null,oracleBlend=1,predictionCoverage=false,responseModel=null,counterplay=null,fixedBeam=null,planTiers=false,instinctTurns=null,instinctRoll=null,disruption=false,statusMoves=false,weatherIds=false,roomSwing=false,regulationRules=false}){
  // The Damage Calculation ladder replaces the interim perception width and
  // tells the turn simulator what the trainer recognises.
  const c={...alpha5Config(profile,resolveAlpha6Tuning(tuning)),...(ladder?{damageWidth:ladder.width,perception:{qualitative:ladder.qualitative,survival:ladder.survival,helpingHand:ladder.modifiers.helpingHand}}:{}),...(statusMoves?{statusMoves:true}:{}),...(weatherIds?{weatherIds:true}:{}),...(regulationRules?{regulationRules:true}:{})},weights=alpha5Weights(c);
@@ -454,7 +454,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  if(rooms&&!view.forced){const threats=p=>legalThreatMoves(dex,p,view.activeOwn,c).map(x=>x.move),ownRoom=view.activeOwn.some(knowsTrickRoom);
   if(!rooms.opposing){if(!roomUp(view)&&ownRoom){const ctx=roomContext(profile);c.room={...ctx,...roomPrice(ctx,{view,dex,est,sets,threats})};}}
   else if(ownRoom||view.activeOpp.some(q=>isLive(q)&&threats(q).some(m=>m.id==='trickroom'))){const ctx=roomContext(profile);c.room={...ctx,opposing:true,...roomValues(ctx,{view,dex,est,sets,threats},{flat:.06*c.speed})};}}
- if(disrupting&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile,{terrainPriority,moves:disrupting,rules:disruptionRules(disruption),regulationRules,roomStop:c.room?.priced?c.room.stop:null}),{view,dex,est,c,last,sets});
+ if(disrupting&&!view.forced)c.disruption=disruptionSetup(disruptionContext(profile,{moves:disrupting,rules:disruptionRules(disruption),regulationRules,roomStop:c.room?.priced?c.room.stop:null}),{view,dex,est,c,last,sets});
  const stalled=(history.stagnant||0)>=c.t.stagnationTurns||(history.repeats||0)>=2;
  const rows=valid.map(a=>{let z=a.parts.map(get);const events=z.map(x=>x.e);
  if(executionRefined)z=z.map(({x,e},i)=>{if(!e.charge)return {x,e};const p=e.megaMon||view.activeOwn[e.slot],partner=events[1-i],weather=weatherActive((e.megaMon&&effectiveAbility(p)!==effectiveAbility(view.activeOwn[e.slot])&&weatherForAbility(p))||view.field.weather,[...view.activeOwn.map((q,j)=>j===e.slot?p:q),...view.activeOpp]),field=view.field,possibleWeather=[partner?.weather,partner?.replacement&&weatherForAbility(partner.replacement),partner?.megaMon&&effectiveAbility(partner.megaMon)!==effectiveAbility(view.activeOwn[partner.slot])&&weatherForAbility(partner.megaMon)].filter(Boolean),timing=moveExecution({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field}),fraction=immediateFraction({move:e.move,charge:true,pokemon:p,prepared:e.chargePrepared,weather,field,possibleWeather}),setup=chargeEffect(p,timing,c.t.setupValue).utility;return {x:preliminaryAttack({individual:x,foes:view.activeOpp,fraction,setup}),e};});
@@ -473,7 +473,7 @@ export function chooseAlpha62({view,actions,sets,r,profile,dex,est,individual,di
  // Alpha.6.5.8: Encore and Taunt get their quick value from the predicted responses.
  if(c.disruption&&pred){c.disruption.pred=pred;for(const row of rows)row.cheap+=disruptionQuick(c.disruption,row.events,get,row.a.parts,view);}
  // Alpha.6.5.12: a Fake Out on a foe expected to use Trick Room is worth stopping the room.
- if(c.room?.priced&&pred){const stops=roomStops(pred,c.room.stop);if(stops.some(Boolean)){const blockers=c.disruption?.knowledge?.blockers||false;for(const row of rows)row.cheap+=fakeOutStop(row.events,view,stops,blockers);}}
+ if(c.room?.priced&&pred){const stops=roomStops(pred,c.room.stop);if(stops.some(Boolean)){const blockers=!!c.disruption?.knowledge?.blockers;for(const row of rows)row.cheap+=fakeOutStop(row.events,view,stops,blockers);}}
  // Alpha.6.5.6.2: on a first-instinct turn the trainer plays the plan with the best quick score without thinking the turn through.
  const chance=instinctTurns===true?instinctChance(profile?.battling?.tacticalCoordination):Number.isFinite(instinctTurns)?instinctTurns:0;
  const instinct=chance>0&&!view.forced&&!benchmarkExhaustive&&Number.isFinite(instinctRoll)&&instinctRoll<chance;
