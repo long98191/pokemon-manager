@@ -1,5 +1,10 @@
 # Changelog
 
+### Team pool.4 (M-B teams from pokepast.es)
+- Long sent 784 paste links of Regulation M-B teams (24 Dec), added as the M-C ones were (Team pool.3), extra weight included. The M-B pool grows from 3,357 to 3,939 teams: 582 are new, and 154 it already had now carry their real natures and Stat Points. 46 pastes repeat another one's team and 2 are not legal in M-B (Scratch Grimmsnarl, Infiltrator Scrafty).
+- In the M-B part of the same test season (2,616 picks), 24% of picks were a pasted team and 20% one of the new ones; 20% and 16% without the extra weight. The average rating of the picked teams does not move (16.1 Elo).
+- The M-B species ratings are fitted again on the same 5,000 games (no species changed, only the pool's average) and the M-B duel library is rebuilt.
+
 ### Team pool.3 (M-C teams from pokepast.es)
 - Long sent 789 paste links of Regulation M-C teams (24 Dec), most of them Regional, Global Challenge and ranked season teams, for AI players to bring. The M-C pool grows from 3,775 to 4,306 teams: 531 are new, and 201 it already had now carry their real natures and Stat Points instead of guessed ones. 53 pastes repeat another one's team and 4 are not legal in M-C (Tickle Aerodactyl, two of one item, Triage Gardevoir, Precipice Blades Archaludon).
 - AI players choose them by rating like any pool team, with slightly extra weight, as Long asked: among teams of about the same quality, a pasted team counts 1.5 times (`teamPool.pasteWeight` in the circuit config). In the M-C part of a season with a quarter-size world and stand-in battles (2,887 picks), 23% of picks were a pasted team and 17% one of the new ones; without the extra weight 17% and 12%, and at 2 times 29% and 20%. The average rating of the picked teams does not move (18.6 Elo). Other regulations pick exactly as before.
