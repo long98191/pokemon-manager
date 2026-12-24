@@ -253,11 +253,12 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   berry(to);return amount;
  };
  // Priority moves aimed at an opponent: Armor Tail, Queenly Majesty, Dazzling
- // and Psychic Terrain (Battle Knowledge 9+).
+ // and Psychic Terrain (Battle Knowledge 9+; Psychic Terrain at every rating
+ // with terrainPriority).
  function guardedFrom(a,q,e){
   if(!dis.knowledge.blockers||!(priorityOf(e)>0)||!q.alive)return false;
   const ally=get(q.side,1-q.slot);
-  return !!priorityBlock({source:a.p,target:q.p,targetAlly:ally?.alive?ally.p:null,priority:priorityOf(e),field:boardContext()});
+  return !!priorityBlock({source:a.p,target:q.p,targetAlly:ally?.alive?ally.p:null,priority:priorityOf(e),field:boardContext(),guards:dis.knowledge.blockers===true});
  }
  // Encore, Taunt and Disable: what lands, what it changes this turn and what
  // the turns after are worth (positive for us, negative when aimed at us).
