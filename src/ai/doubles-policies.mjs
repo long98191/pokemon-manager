@@ -109,6 +109,9 @@
 //              in the battle ('seen'; true would be every rating); the other
 //              priority blockers stay at Battle Knowledge 9+
 //              (doubles-disruption.mjs).
+//              redirection (Alpha.6.5.13.2): in the turn simulator Follow Me
+//              and Rage Powder also draw single-target status moves, and
+//              Stalwart, Propeller Tail and Snipe Shot ignore them.
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -133,6 +136,9 @@ const READS = {buildPosterior: true, damageLadder: true, predictionCoverage: tru
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
     'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, plan-building tiers and first-instinct turns, one beam size for every rating.',
+    {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true, statusMoves: true, roomSwing: true, weatherIds: true, regulationRules: true, terrainPriority: 'seen', redirection: true}),
+  alpha62('attributes-terrain-seen', 'baseline',
+    'Previous primary (Alpha 6.5.13.1): in the turn simulator Follow Me and Rage Powder draw attacks only, not status moves, and draw Stalwart, Propeller Tail and Snipe Shot attacks too.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true, statusMoves: true, roomSwing: true, weatherIds: true, regulationRules: true, terrainPriority: 'seen'}),
   alpha62('attributes-regulation-rules', 'baseline',
     'Previous primary (Alpha 6.5.13): Psychic Terrain\'s block on priority moves known only from Battle Knowledge 9, with Armor Tail, Queenly Majesty and Dazzling.',

@@ -262,8 +262,20 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
  }
  // Encore, Taunt and Disable: what lands, what it changes this turn and what
  // the turns after are worth (positive for us, negative when aimed at us).
+ // The Pokemon that a Follow Me or Rage Powder used earlier this turn draws a's
+ // single-target move at `side` to, or null. Alpha.6.5.13.2 (config.redirection):
+ // Stalwart, Propeller Tail and Snipe Shot keep their target, and status moves
+ // are drawn too (drawnStatus).
+ function drawnTo(a,e,side){
+  const rd=redirect[side];if(!rd||rd.chance<.5)return null;
+  const q=get(side,rd.slot);if(!q.alive)return null;
+  if(rd.powder&&(a.p.types?.includes('Grass')||effectiveAbility(a.p)==='overcoat'||effectiveItem(a.p)==='safetygoggles'))return null;
+  if(config?.redirection&&(['stalwart','propellertail'].includes(effectiveAbility(a.p))||e.move==='snipeshot'))return null;
+  return q;
+ }
+ const drawnStatus=(a,e,t)=>config?.redirection&&t.side!==e.side?drawnTo(a,e,t.side):null;
  function disrupt(e,a,chance){
-  const t=targetOf(e.side,e.part?.targetLoc,e.slot),q=get(t.side,t.slot),hostile=t.side!==e.side,k=dis.knowledge;
+  const t=targetOf(e.side,e.part?.targetLoc,e.slot),q=drawnStatus(a,e,t)||get(t.side,t.slot),hostile=t.side!==e.side,k=dis.knowledge;
   const fail=()=>{if(e.side===0)features.ineffective+=chance;};
   if(!hostile||!q?.alive)return fail();
   const success=chance*q.alive*(1-(q.protect||0))*(e.accuracy??1),ally=get(q.side,1-q.slot);
@@ -385,7 +397,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   if(e.side===0)features.resource+=(e.resource||0)*chance;
   if(e.kind==='support'){
    if(dis?.moves.has(e.move)){if(e.move==='imprison')imprison(e,a,chance);else disrupt(e,a,chance);continue;}
-   const t=targetOf(e.side,e.part?.targetLoc,e.slot),q=get(t.side,t.slot),hostile=t.side!==e.side;
+   const t=targetOf(e.side,e.part?.targetLoc,e.slot),q=drawnStatus(a,e,t)||get(t.side,t.slot),hostile=t.side!==e.side;
    const guarded=!!dis&&hostile&&!!q&&guardedFrom(a,q,e)||rules&&!!q&&q!==a&&(blocksStatus(q.p,a.p)||hiddenInDondozo(q));
    const success=chance*(q?.alive??0)*(1-(q?.protect||0))*(e.accuracy??1),effect=guarded?0:supportEffect(e,a.p,q?.p,hostile,{...field,weather});
    const prob=e.boosts?chance:success;
@@ -430,7 +442,7 @@ export function simulateSequence({board,events,damage,speed,config,trickRoom=fal
   let targets=(e.targets||[]).map(t=>get(t.side,t.slot)).filter(Boolean);
   // Single-target attacks may redirect to the remaining opposing slot after a KO.
   if(e.conditional&&targets.length===1){const target=targets[0];if(target.acted||!queue.some(x=>x.side===target.side&&x.slot===target.slot&&x.kind==='attack'))continue;}
-  const rd=redirect[foeSide];if(rd&&rd.chance>=.5&&targets.length===1&&targets[0].side===foeSide&&get(foeSide,rd.slot).alive&&!(rd.powder&&(a.p.types?.includes('Grass')||effectiveAbility(a.p)==='overcoat'||effectiveItem(a.p)==='safetygoggles')))targets=[get(foeSide,rd.slot)];
+  if(targets.length===1&&targets[0].side===foeSide)targets=[drawnTo(a,e,foeSide)||targets[0]];
   if(targets.length===1&&targets[0].side===foeSide&&!targets[0].alive&&!e.spread){const alt=get(foeSide,1-targets[0].slot);if(alt.alive)targets=[alt];}
   const damageContext=damageCorrections?{...boardContext(),spreadTargets:targets.filter(t=>t.alive).length,helpingHand:a.help}:null;
   // Stat changes follow the existing expected-state rule: apply when the
