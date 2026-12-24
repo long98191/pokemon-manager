@@ -280,17 +280,23 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
     return e;
   };
   const editOf = (ev, id) => events.get(ev.id)?.teams.get(id) ?? null;
+  const edits = id => editTeams && !byId.get(id)?.human && !!byId.get(id)?.building?.teamBuilding;
+  const fieldOf = ev => ev.players.filter(x => !byId.get(x)?.human).map(x => poolPick(ev, x));
+  const editedPick = (ev, id, field) => editorOf(ev)(ev, id, poolPick(ev, id), byId.get(id).building.teamBuilding, field, scoutBoard(ev, byId.get(id)));
+  // The team player id brings to a one-off event (the open ladder's games),
+  // picked and edited as at a tournament. Nothing is kept: editOf's cache and
+  // the stats are the season's.
+  const bringTeam = (ev, id) => (edits(id) ? editedPick(ev, id, fieldOf(ev)) : poolPick(ev, id));
   const playTeam = (ev, id) => {
     const own = ownTeam?.(ev, id);
     if (own) return own;
-    const p = byId.get(id), rating = p?.building?.teamBuilding;
-    if (!editTeams || p?.human || !rating) return poolPick(ev, id);
+    if (!edits(id)) return poolPick(ev, id);
     const e = eventEdits(ev);
     let t = e.teams.get(id);
     if (!t) {
       const t0 = performance.now();
-      e.field ??= ev.players.filter(x => !byId.get(x)?.human).map(x => poolPick(ev, x));
-      t = editorOf(ev)(ev, id, poolPick(ev, id), rating, e.field, scoutBoard(ev, p));
+      e.field ??= fieldOf(ev);
+      t = editedPick(ev, id, e.field);
       e.teams.set(id, t);
       stats.edits++;
       stats.editMs += performance.now() - t0;
@@ -352,7 +358,7 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
     if (ownTeam?.(ev, id)) return null;
     return editOf(ev, id)?.sets ?? poolPick(ev, id).sets;
   }, eventFormatId(ev)));
-  return {playEvent, tournament, eventPlan, stats, strength, teamOf, editOf, newMeta, metaContribution, metaFit};
+  return {playEvent, tournament, eventPlan, stats, strength, teamOf, editOf, bringTeam, newMeta, metaContribution, metaFit};
 }
 
 // Plays a whole season with playEvent(ev) -> Promise of the finished

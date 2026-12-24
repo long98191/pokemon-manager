@@ -42,7 +42,7 @@ To use another port, set `PORT` (for example `PORT=8080 npm start`; in PowerShel
 5. **Play the event.** On the Event page, keep **Play my matches** ticked to play your own battles: choose 4 of your 6 at team preview, then pick moves, targets and switches for both Pokémon each turn. Untick it to let a stand-in AI play for you. *Play round* plays one round, *Play to the end* the rest of the event, and *Drop* leaves a Swiss event early. Matches are best of 3 (best of 1 in Japan's qualifier and early Japan Championships rounds) with open team sheets, so you can inspect the opponent's moves, items and abilities.
 6. **Climb the rankings.** Placements earn Championship Points (CP). The top CP finishers in each region, regional and International winners, and the top of the Japan Championships qualify for Worlds. When the season ends, players retire, newcomers join, skills move on and the next season starts.
 
-Other pages: **Tournaments** (every event's standings, bracket, CP payouts, Pokémon usage and replays, including past seasons), **Players** (search any player and see their profile and results), **Meta** (the builds winning lately in each region and worldwide, how they moved, and a week-by-week usage chart for every Pokémon), **Rankings** (CP leaderboards by region) and **History** (all your games, with a replay viewer).
+Other pages: **Ladder** (rated best-of-1 games against random circuit players at any time, for your own Elo rating), **Tournaments** (every event's standings, bracket, CP payouts, Pokémon usage and replays, including past seasons), **Players** (search any player and see their profile and results), **Meta** (the builds winning lately in each region and worldwide, how they moved, and a week-by-week usage chart for every Pokémon), **Rankings** (CP leaderboards by region) and **History** (all your games, with a replay viewer).
 
 ### How long things take
 
@@ -60,6 +60,7 @@ The game is a playable alpha. It is balanced around Champions doubles, mostly on
 - **Regulations:** the career's first season starts in Regulation M-A and moves to M-B, M-C and M-D with the real regulation lengths (10, 12 and 12 weeks); later seasons stay in M-D. The game stops at each change so you can update your team.
 - **AI teams:** pools of real teams taken from open-sheet Showdown games, with guessed Stat Point spreads: 4,723 for Regulation M-A, 3,357 for M-B, 3,775 for M-C and 2,882 for M-D. Players with a higher Team Building rating tend to bring stronger teams, and those who play fully simulated matches edit them for the field they expect.
 - **Timeline:** a day-by-day calendar, an Inbox, and an Advance button that stops for messages worth seeing.
+- **Ladder:** rated games against random circuit players, who pick teams as for a tournament that week.
 - **Pages:** month calendar, live standings and bracket, CP payouts, event and Mega usage stats, player profiles, past tournaments and seasons, and replays of every fully simulated game.
 - **Damage Calc tab:** damage ranges between any two Pokémon, like the Showdown calculator (same engine, Champions rules): Stat Points, natures, items, Mega Evolution, boosts, status, HP, weather, terrain and screens, in any of the four regulations. Load sets from your teams, the AI team pool's common builds, or a pasted Showdown set.
 

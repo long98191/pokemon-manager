@@ -101,7 +101,8 @@ export function matchLabel(t, m) {
 }
 
 // The same label from a match id alone, for replays of closed events: Swiss
-// '<event>-r3-12', bracket '<event>-cut-W2-0', ladder '<event>-s4-7'. cut is
+// '<event>-r3-12', bracket '<event>-cut-W2-0', ladder '<event>-s4-7',
+// open ladder '2027-ladder-12'. cut is
 // the event's top cut ({size, kind}), from its format.
 export function labelFromId(matchId, cut) {
   const bracket = /-cut-([WLF])(\d+)-\d+$/.exec(matchId);
@@ -112,6 +113,8 @@ export function labelFromId(matchId, cut) {
   }
   const session = /-s(\d+)-\d+$/.exec(matchId);
   if (session) return `Session ${session[1]}`;
+  const ladder = /-ladder-(\d+)$/.exec(matchId);
+  if (ladder) return `Game ${ladder[1]}`;
   const round = /-r(\d+)-\d+$/.exec(matchId);
   return round ? `Round ${round[1]}` : matchId;
 }

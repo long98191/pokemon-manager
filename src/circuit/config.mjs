@@ -132,6 +132,10 @@ export const DEFAULT_CIRCUIT = deepFreeze({
   // Day 1 matches with a featured player, the top share of the field by
   // strength, are fully simulated (Swiss doc: top 5%).
   simulation: {featuredShare: 0.05},
+  // The open ladder (src/circuit/open-ladder.mjs): the human's one-off games
+  // against random players. field: the random entrants whose teams stand in
+  // for the field an opponent expects while the meta boards are empty.
+  ladder: {bestOf: 1, sheets: 'open', startRating: 1500, k: 32, field: 64},
   // The generated player pool (src/circuit/world.mjs).
   players: {
     // Battling attributes are log-normal on 1-20: rating = round(exp(ln median
@@ -270,6 +274,8 @@ export function validateCircuit(c) {
   const r = c.quickResolve?.teamBuildingCorrelation ?? 0;
   if (!(r >= 0 && r <= 1)) fail('quick resolve team building correlation must be in [0, 1]');
   if (!((c.teamPool?.pasteWeight ?? 1) > 0)) fail('the paste weight must be positive');
+  if (c.ladder && !([1, 3, 5].includes(c.ladder.bestOf) && ['open', 'closed'].includes(c.ladder.sheets) && c.ladder.startRating > 0 && c.ladder.k > 0
+    && Number.isInteger(c.ladder.field) && c.ladder.field >= 1)) fail('the ladder needs a best-of of 1, 3 or 5, open or closed sheets, a positive starting rating and K, and a field of at least 1');
   const featured = c.simulation?.featuredShare ?? 0;
   if (!(featured >= 0 && featured <= 1)) fail('featured share must be in [0, 1]');
   const pl = c.players;

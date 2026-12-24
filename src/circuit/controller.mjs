@@ -10,6 +10,7 @@
 //   ctrl.action('attend');                  // or 'skip'
 //   await ctrl.idle();
 //   ctrl.action('event', {manual: false});  // plays it (manual: the human picks every move)
+//   ctrl.action('ladder');                  // a rated game against a random player (open-ladder.mjs)
 //
 // Actions that simulate run in the background (busy, progress); view() and
 // progressView() can be polled meanwhile, as with the Kanto controller. A
@@ -39,7 +40,7 @@ import {HUMAN_ID, advanceWorld, displayName, flag, battlerProfile, BUILDING_ATTR
 import {PRIMARY_DOUBLES_POLICY} from '../ai/doubles-policies.mjs';
 import {createSeason, openEvent, closeEvent, register, seasonSummary, weekDate} from './season.mjs';
 import {nextMatches, reportMatch} from './tournament.mjs';
-import {circuitEngine} from './simulate.mjs';
+import {circuitEngine, simulateMatch} from './simulate.mjs';
 import {editedSets} from './team-edits.mjs';
 import {boardTop, buildParts, speciesTop, speciesForm, GLOBAL, attachRead} from './meta-board.mjs';
 import {teamText} from '../teams/team-pool.mjs';
@@ -54,6 +55,7 @@ import {replayFrames} from '../battle/doubles-scene.mjs';
 import {championsEngine} from '../teams/champions-engine.mjs';
 import {ensureTimeline, seasonStart, regulationStart, addDays, isDate, nextStop, dueEvent, dueRegulation, deliver, deliverToday, answerEvent,
   metaReportDates, metaMoves} from './timeline.mjs';
+import {newLadder, isLadderId, ladderRatings, ladderEvent, attachLadderMeta, recordLadderGame, ladderView} from './open-ladder.mjs';
 import {existsSync, readdirSync} from 'node:fs';
 import {newCircuitCareer, checkCareer, seasonSeed, addNews, isHumanMatch, waveMatches, matchLabel, labelFromId,
   recordHumanMatch, humanFinish, ordinal, addedSpecies, scheduleRegulations, careerView, leaderboardView, standingsView, regionChoices,
@@ -178,6 +180,11 @@ export class CircuitController {
         if (!this.state.active) throw Error('No event in progress');
         this.manual = payload.manual === true;
         return this.start(() => this.playActive(type === 'event'));
+      case 'ladder': {
+        if (this.fidelity === 'quick') throw Error('The ladder needs the AI team pool (not loaded in quick fidelity)');
+        this.checkTeam({name: 'the ladder', regulation: getFormat(this.state.formatId).regulation});
+        return this.start(() => this.playLadder());
+      }
       case 'season': return this.nextSeason();
       default: throw Error('Unknown action');
     }
@@ -211,10 +218,10 @@ export class CircuitController {
   replay(eventId, match, game) {
     this.needState();
     if (!this.replayDir) throw Error('Replays are not kept');
-    const {year, ev, res} = this.closedEvent(eventId, {open: true});
+    const {year, ev, res} = this.replayedEvent(eventId);
     const g = eventReplays(this.seasonDir(year), ev.id).find(x => x.match === match && x.game === Number(game));
     if (!g) throw Error('Replay not found');
-    const {seed, choices, ...visible} = g;
+    const {seed, choices, texts, ...visible} = g;
     // AI teams' titles are pool ids, so only the human's team keeps its name.
     if (visible.teams) visible.teams = visible.teams[HUMAN_ID] ? {[HUMAN_ID]: visible.teams[HUMAN_ID]} : {};
     return {...this.describeGame(visible, ev, res), ...replayFrames(g.log, this.dex(ev)), sheets: this.openSheets(eventId, year, [g.p1, g.p2])};
@@ -243,7 +250,7 @@ export class CircuitController {
   replayReport({event, match, game, category = 'ai', note = '', turn = null, about = '', commit = null} = {}) {
     this.needState();
     if (!this.replayDir) throw Error('Replays are not kept');
-    const {year, ev, res} = this.closedEvent(String(event), {open: true});
+    const {year, ev, res} = this.replayedEvent(String(event));
     const g = eventReplays(this.seasonDir(year), ev.id).find(x => x.match === String(match) && x.game === Number(game));
     if (!g) throw Error('Replay not found');
     const {sheets, text} = this.gameTeams(ev.id, year);
@@ -260,6 +267,10 @@ export class CircuitController {
 
   // Team texts of an event's players and its sheet mode.
   gameTeams(eventId, year) {
+    if (isLadderId(eventId)) {
+      const g = eventReplays(this.seasonDir(year), eventId)[0];
+      return {sheets: g?.sheets || 'open', text: id => g?.texts?.[id] ?? null};
+    }
     if (this.state.active?.event === eventId) {
       const ev = this.state.season.open.find(e => e.id === eventId);
       const teams = this.poolTeams(ev);
@@ -278,7 +289,12 @@ export class CircuitController {
   // event or when the teams were not kept.
   openSheets(eventId, year, ids) {
     let setsOf, at;
-    if (this.state.active?.event === eventId) {
+    if (isLadderId(eventId)) {
+      const {sheets, text} = this.gameTeams(eventId, year);
+      if (sheets !== 'open') return null;
+      at = this.replayedEvent(eventId).ev;
+      setsOf = id => this.teamSets(text(id), at);
+    } else if (this.state.active?.event === eventId) {
       const ev = this.state.season.open.find(e => e.id === eventId);
       if (ev?.format?.sheets !== 'open') return null;
       at = ev;
@@ -345,6 +361,16 @@ export class CircuitController {
     if (!res && !(open && this.state.active?.event === eventId)) throw Error(`${ev.name} has not finished`);
     const {index, id, name, kind, region, date, week, online} = ev;
     return {year, ev: {index, id, name, kind, region, date, week, regulation: eventRegulation(ev), online: !!online}, res: res || {}};
+  }
+
+  // The event of a kept replay: a calendar event, closed or being played, or a
+  // game of the open ladder, whose replay file says when it was played.
+  replayedEvent(eventId) {
+    if (!isLadderId(eventId)) return this.closedEvent(eventId, {open: true});
+    const year = Number(eventId.split('-')[0]);
+    const g = eventReplays(this.seasonDir(year), eventId)[0];
+    if (!g) throw Error('Replay not found');
+    return {year, ev: {id: eventId, name: 'Ladder', kind: 'ladder', region: null, date: g.date, regulation: g.regulation}, res: {}};
   }
 
   // A player (or a retired one) as the pages show them.
@@ -977,15 +1003,64 @@ export class CircuitController {
     } while (all && s.active);
   }
 
+  // ---- The open ladder (open-ladder.mjs) ----
+
+  // The Ladder page's data.
+  ladder() {
+    const s = this.needState();
+    return {...ladderView(s, this.config, this.ladderRatings(), id => this.person(id)), replays: !!this.replayDir};
+  }
+
+  ladderRatings() {
+    const {strength} = this.engine();
+    if (this.cache.ladder?.strength !== strength) this.cache.ladder = {strength, ratings: ladderRatings(this.state.world, strength, this.config)};
+    return this.cache.ladder.ratings;
+  }
+
+  // One rated match against a random player, every move picked by the human.
+  async playLadder() {
+    const s = this.state, config = this.config;
+    this.progress = 'Finding an opponent';
+    // The first game loads the team pool and duel library: answer the page first.
+    await new Promise(resolve => setImmediate(resolve));
+    const engine = this.ensureMeta();
+    s.ladder ??= newLadder(config);
+    const {event: ev, opponent} = ladderEvent(s, config, getFormat(s.formatId).regulation);
+    attachLadderMeta(s.season, ev, eventFormatId(ev));
+    const team = engine.bringTeam(ev, opponent);
+    const text = {[HUMAN_ID]: s.human.team, [opponent]: team.text};
+    const m = {id: ev.id, a: HUMAN_ID, b: opponent, bestOf: ev.format.bestOf, seed: ev.seed};
+    const side = id => {
+      const p = s.world.players.find(x => x.id === id);
+      return {id, name: displayName(p), team: text[id], battlerProfile: battlerProfile(p)};
+    };
+    const games = [];
+    let result;
+    try {
+      result = await simulateMatch(m, {battle: this.manualBattle(m, ev, `Ladder game ${s.ladder.games + 1}`), side, formatId: eventFormatId(ev), sheetMode: ev.format.sheets,
+        onGame: g => games.push({event: ev.id, wave: 0, index: 0, date: ev.date, regulation: ev.regulation, sheets: ev.format.sheets, texts: text, ...g})});
+    } catch (e) {
+      // Not rated; the next game is a new draw, as this one would fail again.
+      s.ladder.games++;
+      this.checkpoint();
+      throw Error(`The ladder game could not be played and does not count: ${e.message || e}`);
+    }
+    s.ladder.games++;
+    recordLadderGame(s, config, HUMAN_ID, {id: ev.id, date: ev.date, regulation: ev.regulation, opponent, opponentRating: this.ladderRatings().get(opponent),
+      winner: result.winner, forfeit: games.some(g => g.forfeit), turns: games.reduce((n, g) => n + (g.turns || 0), 0), team: team.sets.map(x => x.species)});
+    for (const g of games) this.archive().add(g);
+    this.archive().flush(ev.id);
+    this.checkpoint();
+  }
+
   // A manual match: the human picks every move on this thread; each game's
   // battle view goes to view().battle until they answer. Forfeiting concedes
   // the match: its remaining games go to the opponent unplayed.
-  manualBattle(m, ev) {
-    const s = this.state, t = s.active.tournament;
+  manualBattle(m, ev, label = matchLabel(this.state.active.tournament, m)) {
+    const s = this.state, ladder = ev.kind === 'ladder';
     const opp = m.a === HUMAN_ID ? m.b : m.a;
     const byId = id => s.world.players.find(p => p.id === id);
     const them = byId(opp), me = byId(HUMAN_ID);
-    const label = matchLabel(t, m);
     const score = {me: 0, opponent: 0};
     let game = 0, conceded = false;
     return async opts => {
@@ -1002,7 +1077,7 @@ export class CircuitController {
         onChoice: view => new Promise(resolve => {
           report.log = view.log || report.log;
           this.pending = {view: {...view, token: ++this.serial, matchId: m.id, event: ev.name, label,
-            game: g, bestOf: m.bestOf, score: {...score}, match: title, canReport: true,
+            game: g, bestOf: m.bestOf, score: {...score}, match: title, canReport: true, ladder,
             opponentTrainer: {id: opp, name: displayName(them), flag: flag(them.nationality), region: them.residence}},
           resolve: choice => { choices.push({turn: view.turn ?? 0, phase: view.phase, choice}); resolve(choice); }};
         })});
@@ -1018,7 +1093,7 @@ export class CircuitController {
         const ids = {p1: opts.a?.id ?? null, p2: opts.b?.id ?? null};
         const won = r.winner === HUMAN_ID, matchOver = Math.max(score.me, score.opponent) > m.bestOf / 2;
         await new Promise(resolve => {
-          this.pending = {view: {ended: true, gameType: 'doubles', token: ++this.serial, matchId: m.id, event: ev.name, label, game: g, bestOf: m.bestOf, match: title, canReport: true,
+          this.pending = {view: {ended: true, gameType: 'doubles', token: ++this.serial, matchId: m.id, event: ev.name, label, game: g, bestOf: m.bestOf, match: title, canReport: true, ladder,
             result: {winner: r.winner === HUMAN_ID ? 'you' : r.winner === opp ? 'opponent' : null, turns: r.turns, score: {...score}, matchOver,
               text: `${r.winner === null ? 'Draw' : won ? 'You won' : `${displayName(them)} won`} game ${g} in ${r.turns} turns${m.bestOf > 1 ? ` · match ${score.me}–${score.opponent}` : ''}.`},
             replay: {event: ev.id, match: m.id, game: g - 1, log: r.log, p1: 'p1', p2: 'p2', perspective: ids.p1 === HUMAN_ID ? 'p1' : 'p2',
