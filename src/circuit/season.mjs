@@ -396,16 +396,22 @@ export function teamEdges(world, config) {
 
 // Elo strength of every player, for quick resolve: their battling attributes
 // plus their team edge (teamEdges).
-// The config's quickResolve skillScale and teamScale weigh the two parts.
-export function playerStrengths(world, config) {
-  const edges = teamEdges(world, config), {skillScale, teamScale} = resultWeights(config);
+// The config's quickResolve skillScale and teamScale weigh the two parts;
+// regulation picks its own team scale, if it has one (eventResolver needs the
+// strengths for its event's regulation).
+export function playerStrengths(world, config, regulation = null) {
+  const edges = teamEdges(world, config), {skillScale, teamScale} = resultWeights(config, regulation);
   return new Map(world.players.map(p => [p.id, skillScale * attributeStrength(p.battling) + teamScale * edges.get(p.id)]));
 }
 
 // How much battling skill and team quality count in quick resolve, against
 // the strength fit from AI games (config quickResolve; 1 and 1 leave the fit
-// as it is). Set on real results (Circuit.9).
-export const resultWeights = config => ({skillScale: config?.quickResolve?.skillScale ?? 1, teamScale: config?.quickResolve?.teamScale ?? 1});
+// as it is). Set on real results (Circuit.9 on M-C, Circuit.10 on M-A, which
+// has a team scale of its own in quickResolve.regulations).
+export const resultWeights = (config, regulation = null) => {
+  const q = config?.quickResolve || {};
+  return {skillScale: q.skillScale ?? 1, teamScale: q.regulations?.[regulation]?.teamScale ?? q.teamScale ?? 1};
+};
 
 const teamBuildingCorrelation = config => config?.quickResolve?.teamBuildingCorrelation ?? 0;
 // SD of the part of team quality drawn afresh each event.
@@ -415,8 +421,9 @@ const eventTeamSd = config => STRENGTH_MODEL.teamSd * Math.sqrt(1 - teamBuilding
 // The rest of each player's team quality is drawn once for the event, from its
 // seed.
 // fit: each player's meta fit in the event (Elo, circuitEngine's metaFit), if any.
+// strength must be playerStrengths for the event's regulation.
 export function eventResolver(strength, ev, config, fit = null) {
-  const {teamScale} = resultWeights(config);
+  const {teamScale} = resultWeights(config, eventRegulation(ev));
   return strengthResolver(fit ? id => strength.get(id) + teamScale * (fit.get(id) || 0) : id => strength.get(id),
     {event: ev.seed, teamSd: teamScale * eventTeamSd(config)});
 }
@@ -450,10 +457,13 @@ export const teamTieBreak = (ev, id) => rng(hash(ev.seed, 'team-pick', id))();
 // resolve(match) for every event when it is given.
 export function runSeason(world, config, {seed, resolve} = {}) {
   const season = createSeason(world, config, {seed});
-  const strength = resolve ? null : playerStrengths(world, config);
+  const strengths = new Map(), strength = reg => {
+    if (!strengths.has(reg)) strengths.set(reg, playerStrengths(world, config, reg));
+    return strengths.get(reg);
+  };
   for (let ev; (ev = openEvent(season, world, config)); ) {
     const t = createTournament({id: ev.id, seed: ev.seed, players: ev.players.map(id => ({id})), format: ev.format});
-    runTournament(t, resolve || eventResolver(strength, ev, config));
+    runTournament(t, resolve || eventResolver(strength(eventRegulation(ev)), ev, config));
     closeEvent(season, config, t);
   }
   return season;

@@ -118,7 +118,9 @@ export const DEFAULT_CIRCUIT = deepFreeze({
   // results: a team's rating counted about a fifth as much there, and players'
   // own results repeated more). Fully simulated matches are AI battles and
   // keep the AI's own weights.
-  quickResolve: {teamBuildingCorrelation: 0.8, skillScale: 1.75, teamScale: 0.25},
+  // M-A's own team scale is from its 3 real Champions events (Circuit.10),
+  // where team rating counted more; other regulations use M-C's.
+  quickResolve: {teamBuildingCorrelation: 0.8, skillScale: 1.75, teamScale: 0.25, regulations: {'M-A': {teamScale: 0.35}}},
   // Teams Long sent as pokepast.es links count pasteWeight times when an AI
   // player chooses among pool teams of about the same quality (teamPicker in
   // teams.mjs). Long asked for slightly extra weight (24 December). Teams from
@@ -282,6 +284,10 @@ export function validateCircuit(c) {
   const r = c.quickResolve?.teamBuildingCorrelation ?? 0;
   if (!(r >= 0 && r <= 1)) fail('quick resolve team building correlation must be in [0, 1]');
   if (!((c.quickResolve?.skillScale ?? 1) >= 0 && (c.quickResolve?.teamScale ?? 1) >= 0)) fail('quick resolve skill and team scales must be at least 0');
+  for (const [reg, w] of Object.entries(c.quickResolve?.regulations || {})) {
+    if (!REGULATIONS.includes(reg)) fail(`quick resolve weights for an unknown regulation: ${reg}`);
+    if (!((w.teamScale ?? 0) >= 0)) fail('quick resolve skill and team scales must be at least 0');
+  }
   if (!((c.teamPool?.pasteWeight ?? 1) > 0 && (c.teamPool?.eventWeight ?? 1) > 0)) fail('the paste and event weights must be positive');
   if (c.ladder && !([1, 3, 5].includes(c.ladder.bestOf) && ['open', 'closed'].includes(c.ladder.sheets) && c.ladder.startRating > 0 && c.ladder.k > 0
     && Number.isInteger(c.ladder.field) && c.ladder.field >= 1)) fail('the ladder needs a best-of of 1, 3 or 5, open or closed sheets, a positive starting rating and K, and a field of at least 1');

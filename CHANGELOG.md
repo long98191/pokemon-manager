@@ -1,5 +1,13 @@
 # Changelog
 
+### Circuit.10 (quick resolve fitted on real M-A results)
+- Long asked (26 Dec) to repeat Circuit.9's fit with M-A tournaments. Of the Limitless events in M-A's dates, only three are Champions M-A: Indianapolis, Turin and the New Orleans International (3,049 entries, 12,050 matches). The nine earlier spring events are Scarlet/Violet (Miraidon, Calyrex, Urshifu), and Worlds is M-B.
+- In M-A a team's rating counts more than in M-C: 0.40 log-odds per 100 points in a match (plus or minus 0.04), against 0.24 (plus or minus 0.03). With a skill term for each player it is 0.68 to 0.79. Under Circuit.9's weights, in-game M-A events gave 0.27 to 0.29.
+- M-A now has its own team scale, 0.35 (`quickResolve.regulations`, read by `resultWeights(config, regulation)`); other regulations keep 0.25. `playerStrengths(world, config, regulation)` gives a regulation's strengths, and `eventResolver` needs the ones for its event's regulation: `circuitEngine` and `runSeason` keep one map per regulation. The skill scale (1.75) and Team Building's loading (0) fit M-A as they are.
+- In-game M-A against real (one fake-battle season, seeds 1 and 2): team slope 0.41 and 0.37 (0.58 to 0.71 with player terms). Day 2 by team-rating quarter is 0.56, 0.84, 0.88 and 1.71, and 0.62, 0.82, 0.98 and 1.58, against real 0.68, 0.74, 1.13 and 1.45. The Day 1 win rate of the top 2, 5 and 20% by results at other events is 67 to 72%, 67 to 70% and 64 to 65%, against real 72%, 69% and 63%. In-game M-C seasons are unchanged.
+- Regional targets (240 NA Regionals, all M-A): Day 2 60.8%, top 8 18.4%, titles 43.8%.
+- Tests: `circuit-season` (M-A's scale and per-regulation strengths). Data and scripts: the project files, `real-usage/ma-results-2026/`.
+
 ### Circuit.9 (quick resolve fitted on real M-C results)
 - Long asked (25 Dec) to fit team quality on real tournament results. The Las Vegas report found the in-game Day 2 far too concentrated on the teams the AI rates highest. Every M-C event on Limitless was read: 12 events (Baltimore to Las Vegas, with the São Paulo International), 8,471 entries and 34,261 matches, with round pairings and team species, keeping no names. All 12 play M-C species.
 - Fit on the real matches, with a skill term for each player across events: a team's rating is worth 0.24 log-odds per 100 points in a match (0.50 with player skill, which takes a lasting SD of about 200 Elo a match and 150 more per event). The same fit on in-game M-C events gave 2.2 to 2.4. Real Day 2 rates barely follow team rating: 0.90, 0.93, 1.07 and 1.10 times the event's rate by quarter, against 0.01, 0.12, 0.70 and 3.22 in-game.
