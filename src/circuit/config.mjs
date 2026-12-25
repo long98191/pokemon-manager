@@ -113,7 +113,12 @@ export const DEFAULT_CIRCUIT = deepFreeze({
   // correlation (Team builder.3; before, their battling strength at 0.8), so
   // better builders bring better teams. Fully simulated matches pick pool
   // teams with the same link (pickTeamQuality in season.mjs).
-  quickResolve: {teamBuildingCorrelation: 0.8},
+  // skillScale and teamScale weigh battling skill and team quality against the
+  // strength fit from AI games (Circuit.9, fitted on 12 real M-C events'
+  // results: a team's rating counted about a fifth as much there, and players'
+  // own results repeated more). Fully simulated matches are AI battles and
+  // keep the AI's own weights.
+  quickResolve: {teamBuildingCorrelation: 0.8, skillScale: 1.75, teamScale: 0.25},
   // Teams Long sent as pokepast.es links count pasteWeight times when an AI
   // player chooses among pool teams of about the same quality (teamPicker in
   // teams.mjs). Long asked for slightly extra weight (24 December). Teams from
@@ -146,8 +151,9 @@ export const DEFAULT_CIRCUIT = deepFreeze({
     // attributes correlate at loading² (0.64).
     skill: {median: 6, sigma: 0.5, loading: 0.8},
     // Team Building (Team builder.3) is drawn the same way with its own
-    // loading on talent; it never affects battling.
-    teamBuilding: {loading: 0.9},
+    // loading on talent; it never affects battling. 0 since Circuit.9: at real
+    // events the best players did not bring higher-rated teams.
+    teamBuilding: {loading: 0},
     // Personality is style, not strength: whole numbers drawn evenly from
     // min-max, independent of talent (the range the Kanto trainers used).
     personality: {min: 5, max: 16},
@@ -275,6 +281,7 @@ export function validateCircuit(c) {
   }
   const r = c.quickResolve?.teamBuildingCorrelation ?? 0;
   if (!(r >= 0 && r <= 1)) fail('quick resolve team building correlation must be in [0, 1]');
+  if (!((c.quickResolve?.skillScale ?? 1) >= 0 && (c.quickResolve?.teamScale ?? 1) >= 0)) fail('quick resolve skill and team scales must be at least 0');
   if (!((c.teamPool?.pasteWeight ?? 1) > 0 && (c.teamPool?.eventWeight ?? 1) > 0)) fail('the paste and event weights must be positive');
   if (c.ladder && !([1, 3, 5].includes(c.ladder.bestOf) && ['open', 'closed'].includes(c.ladder.sheets) && c.ladder.startRating > 0 && c.ladder.k > 0
     && Number.isInteger(c.ladder.field) && c.ladder.field >= 1)) fail('the ladder needs a best-of of 1, 3 or 5, open or closed sheets, a positive starting rating and K, and a field of at least 1');

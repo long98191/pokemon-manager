@@ -4,7 +4,7 @@ import {DEFAULT_CIRCUIT, championshipPoints, countedPoints, validateCircuit} fro
 import {generateWorld} from '../src/circuit/world.mjs';
 import {createTournament, runTournament} from '../src/circuit/tournament.mjs';
 import {teamEdges, seasonCalendar, createSeason, openEvent, closeEvent, runSeason, leaderboard, worldsField, seasonSummary,
-  playerStrengths, eventResolver, weekDate, MIN_FIELD} from '../src/circuit/season.mjs';
+  playerStrengths, resultWeights, eventResolver, weekDate, MIN_FIELD} from '../src/circuit/season.mjs';
 import {attributeStrength, strengthResolver, PROVISIONAL_STRENGTH, STRENGTH_MODEL} from '../src/circuit/strength.mjs';
 import {BATTLING_ATTRIBUTES} from '../src/ai/battler-profile.mjs';
 
@@ -194,7 +194,10 @@ test('strength rises with every attribute and decides who wins more', () => {
 test('better builders bring better teams in quick resolve', () => {
   const plain = playerStrengths(world), tied = playerStrengths(world, C), edges = teamEdges(world, C);
   for (const p of world.players.slice(0, 50)) assert.equal(plain.get(p.id), attributeStrength(p.battling));
-  for (const p of world.players) assert.ok(Math.abs(tied.get(p.id) - plain.get(p.id) - edges.get(p.id)) < 1e-9);
+  // Quick resolve weighs the two parts by the config's skill and team scales (Circuit.9).
+  const {skillScale, teamScale} = resultWeights(C);
+  assert.deepEqual([skillScale, teamScale], [C.quickResolve.skillScale, C.quickResolve.teamScale]);
+  for (const p of world.players) assert.ok(Math.abs(tied.get(p.id) - skillScale * plain.get(p.id) - teamScale * edges.get(p.id)) < 1e-9);
   const mean = xs => xs.reduce((a, b) => a + b) / xs.length;
   const sd = xs => { const mu = mean(xs); return Math.sqrt(mean(xs.map(x => (x - mu) ** 2))); };
   // The team edge is r team-quality SDs per pool SD of log Team Building.
@@ -215,4 +218,7 @@ test('better builders bring better teams in quick resolve', () => {
   const bad = structuredClone(C);
   bad.quickResolve.teamBuildingCorrelation = 1.5;
   assert.throws(() => validateCircuit(bad), /correlation/);
+  const negative = structuredClone(C);
+  negative.quickResolve.teamScale = -1;
+  assert.throws(() => validateCircuit(negative), /scales/);
 });
