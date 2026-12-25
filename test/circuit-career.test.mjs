@@ -234,7 +234,7 @@ test('a career: register, advance, play manual and auto, results, replays, next 
 
 test('dropping, quick fidelity and the Japan path', async () => {
   const ctrl = controller({fidelity: 'quick'});
-  ctrl.action('new', {name: 'Aki', residence: 'JP', seed: 13});
+  ctrl.action('new', {name: 'Aki', residence: 'JP', seed: 1});
   const view = ctrl.view().career;
   assert.equal(view.leaderboard, null);
   assert.equal(view.qualification.path, 'japan');

@@ -1,5 +1,21 @@
 # Changelog
 
+### Circuit.9 (quick resolve fitted on real M-C results)
+- Long asked (25 Dec) to fit team quality on real tournament results. The Las Vegas report found the in-game Day 2 far too concentrated on the teams the AI rates highest. Every M-C event on Limitless was read: 12 events (Baltimore to Las Vegas, with the São Paulo International), 8,471 entries and 34,261 matches, with round pairings and team species, keeping no names. All 12 play M-C species.
+- Fit on the real matches, with a skill term for each player across events: a team's rating is worth 0.24 log-odds per 100 points in a match (0.50 with player skill, which takes a lasting SD of about 200 Elo a match and 150 more per event). The same fit on in-game M-C events gave 2.2 to 2.4. Real Day 2 rates barely follow team rating: 0.90, 0.93, 1.07 and 1.10 times the event's rate by quarter, against 0.01, 0.12, 0.70 and 3.22 in-game.
+- Quick resolve now weighs battling skill by `quickResolve.skillScale` 1.75 and team quality (team edges, event draws and meta fit) by `teamScale` 0.25 against the strength fit from AI games (`resultWeights` in `src/circuit/season.mjs`). Team Building's loading on talent (`players.teamBuilding.loading`) is 0 instead of 0.9: real events' best players did not bring higher-rated teams, and at 0.3 or 0.4 the top team-rating quarter still made Day 2 1.8 times as often. Better builders still bring better teams (link 0.8). Fully simulated matches are AI battles and are unchanged.
+- In-game against real (one fake-battle season, seeds 1 and 2):
+
+  | | Real | Before | Now |
+  |---|---|---|---|
+  | Team rating slope, no player term | 0.24 | 2.23, 2.35 | 0.25, 0.24 |
+  | Day 2 by team-rating quarter | 0.90 0.93 1.07 1.10 | 0.01 0.12 0.70 3.22 | 0.64 0.98 0.98 1.39; 0.72 0.78 1.33 1.17 |
+  | Day 2 teams vs the field (share of slots that differ; random draw) | 14% (11%) | 38-40% (16-18%) | 18-20% (17-19%) |
+  | Day 1 win rate of the top 2, 5 and 20% by results at other events | 71, 69, 63% | 72, 71, 66% | 73, 70, 66%; 71, 69, 66% |
+
+- Regional targets (240 NA Regionals, top 1% by battling strength): Day 2 61.4%, top 8 19.4%, titles 42.1% (before 59.7%, 18.3%, 39.2%; targets 55-70%, 15-20%, about a third).
+- Tests: `circuit-season` (the weights), `circuit-world` (Team Building follows the loading), `circuit-career` (the Japan path test now uses seed 1, where the stand-in qualifies again). Data and scripts: the project files, `real-usage/mc-results-2026/`.
+
 ### Team pool.6 (Las Vegas Regional team lists in M-C)
 - Long asked (25 Dec) to add the Las Vegas Regional's team lists (Dec 4-6, 2026, 984 players, open sheets from Limitless, played under M-C rules) to the M-C pool, with significantly higher weight. The M-C pool grows from 4,306 to 4,927 teams: 621 are new and 85 it already had. 265 lists repeat another player's team, 7 are not legal in M-C (three Last Resort Basculegion, Poison Touch Lycanroc-Dusk, Sacred Sword Kingambit, Uproar Whimsicott, Defiant Milotic) and 6 are incomplete (fewer than six Pokémon, an item shown as "Held Item:", or empty move slots). The sheets give species, item, ability, nature and moves; the spread guesser fills in Stat Points.
 - New `npm run add:event-teams` (`scripts/add-event-teams.mjs`) reads an event's team lists through the same steps as `add:pastes`. It looks a species up by its slug when the shown name is not the dex's ("Eternal Flower Floette" is `floette-eternal`). Event teams are titled `Event <event>-<place>` and marked `event`; teams the pool already had keep their titles, so rating games and saved events still match.

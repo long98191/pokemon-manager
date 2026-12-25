@@ -91,7 +91,7 @@ test('stored ratings are the rounding of the stored talent and aptitude', () => 
   assert.equal(skillRating(C.players.skill, 0, -9, 0), 1);
 });
 
-test('Team Building: drawn from talent with its own draw and stream, never in battle', () => {
+test('Team Building: drawn with its own loading on talent, draw and stream, never in battle', () => {
   const tb = {...C.players.skill, loading: C.players.teamBuilding.loading};
   for (const p of world.players.slice(0, 2000)) {
     assert.equal(p.building.teamBuilding, skillRating(tb, C.regions[p.residence].skillShift, p.talent, p.buildAptitude));
@@ -99,7 +99,8 @@ test('Team Building: drawn from talent with its own draw and stream, never in ba
   }
   const talent = world.players.map(p => p.talent), v = world.players.map(p => Math.log(p.building.teamBuilding));
   const r = corr(talent, v);
-  assert.ok(r > 0.8 && r < 0.95, `Team Building tracks talent at ${r}`);
+  // At the config's loading (0 since Circuit.9: real events' best players did not bring higher-rated teams).
+  assert.ok(Math.abs(r - C.players.teamBuilding.loading) < 0.05, `Team Building tracks talent at ${r}`);
   // Saves made before the attribute get the same rating, and every other draw is unchanged.
   const old = structuredClone(world);
   for (const p of old.players) { delete p.building; delete p.buildAptitude; }

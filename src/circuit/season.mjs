@@ -396,10 +396,16 @@ export function teamEdges(world, config) {
 
 // Elo strength of every player, for quick resolve: their battling attributes
 // plus their team edge (teamEdges).
+// The config's quickResolve skillScale and teamScale weigh the two parts.
 export function playerStrengths(world, config) {
-  const edges = teamEdges(world, config);
-  return new Map(world.players.map(p => [p.id, attributeStrength(p.battling) + edges.get(p.id)]));
+  const edges = teamEdges(world, config), {skillScale, teamScale} = resultWeights(config);
+  return new Map(world.players.map(p => [p.id, skillScale * attributeStrength(p.battling) + teamScale * edges.get(p.id)]));
 }
+
+// How much battling skill and team quality count in quick resolve, against
+// the strength fit from AI games (config quickResolve; 1 and 1 leave the fit
+// as it is). Set on real results (Circuit.9).
+export const resultWeights = config => ({skillScale: config?.quickResolve?.skillScale ?? 1, teamScale: config?.quickResolve?.teamScale ?? 1});
 
 const teamBuildingCorrelation = config => config?.quickResolve?.teamBuildingCorrelation ?? 0;
 // SD of the part of team quality drawn afresh each event.
@@ -410,7 +416,9 @@ const eventTeamSd = config => STRENGTH_MODEL.teamSd * Math.sqrt(1 - teamBuilding
 // seed.
 // fit: each player's meta fit in the event (Elo, circuitEngine's metaFit), if any.
 export function eventResolver(strength, ev, config, fit = null) {
-  return strengthResolver(fit ? id => strength.get(id) + (fit.get(id) || 0) : id => strength.get(id), {event: ev.seed, teamSd: eventTeamSd(config)});
+  const {teamScale} = resultWeights(config);
+  return strengthResolver(fit ? id => strength.get(id) + teamScale * (fit.get(id) || 0) : id => strength.get(id),
+    {event: ev.seed, teamSd: teamScale * eventTeamSd(config)});
 }
 
 // The whole quality (Elo) of the team a player brings to an event, as quick
