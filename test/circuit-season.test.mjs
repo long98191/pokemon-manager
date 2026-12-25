@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_CIRCUIT, championshipPoints, countedPoints, validateCircuit} from '../src/circuit/config.mjs';
+import {DEFAULT_CIRCUIT, championshipPoints, countedPoints, validateCircuit, eventRegulation} from '../src/circuit/config.mjs';
 import {generateWorld} from '../src/circuit/world.mjs';
 import {createTournament, runTournament} from '../src/circuit/tournament.mjs';
 import {teamEdges, seasonCalendar, createSeason, openEvent, closeEvent, runSeason, leaderboard, worldsField, seasonSummary,
@@ -15,13 +15,13 @@ const residence = new Map(world.players.map(p => [p.id, p.residence]));
 // One season played by hand, keeping every event's entrants.
 function playSeason(w, config, seed) {
   const season = createSeason(w, config, {seed});
-  const strength = playerStrengths(w, config);
+  const strength = reg => playerStrengths(w, config, reg);
   const entries = [];
   for (let ev; (ev = openEvent(season, w, config)); ) {
     assert.equal(openEvent(season, w, config), ev, 'an open event stays open until closed');
     entries.push(ev);
     const t = createTournament({id: ev.id, seed: ev.seed, players: ev.players.map(id => ({id})), format: ev.format});
-    runTournament(t, eventResolver(strength, ev, config));
+    runTournament(t, eventResolver(strength(eventRegulation(ev)), ev, config));
     closeEvent(season, config, t);
   }
   return {season, entries};
@@ -198,6 +198,11 @@ test('better builders bring better teams in quick resolve', () => {
   const {skillScale, teamScale} = resultWeights(C);
   assert.deepEqual([skillScale, teamScale], [C.quickResolve.skillScale, C.quickResolve.teamScale]);
   for (const p of world.players) assert.ok(Math.abs(tied.get(p.id) - skillScale * plain.get(p.id) - teamScale * edges.get(p.id)) < 1e-9);
+  // M-A has its own team scale (Circuit.10); other regulations use the default.
+  const ma = resultWeights(C, 'M-A'), mb = resultWeights(C, 'M-B');
+  assert.deepEqual([ma.skillScale, ma.teamScale, mb.teamScale], [skillScale, C.quickResolve.regulations['M-A'].teamScale, teamScale]);
+  const tiedMA = playerStrengths(world, C, 'M-A');
+  for (const p of world.players.slice(0, 200)) assert.ok(Math.abs(tiedMA.get(p.id) - skillScale * plain.get(p.id) - ma.teamScale * edges.get(p.id)) < 1e-9);
   const mean = xs => xs.reduce((a, b) => a + b) / xs.length;
   const sd = xs => { const mu = mean(xs); return Math.sqrt(mean(xs.map(x => (x - mu) ** 2))); };
   // The team edge is r team-quality SDs per pool SD of log Team Building.
@@ -221,4 +226,7 @@ test('better builders bring better teams in quick resolve', () => {
   const negative = structuredClone(C);
   negative.quickResolve.teamScale = -1;
   assert.throws(() => validateCircuit(negative), /scales/);
+  const unknown = structuredClone(C);
+  unknown.quickResolve.regulations = {'M-Z': {teamScale: 1}};
+  assert.throws(() => validateCircuit(unknown), /unknown regulation/);
 });

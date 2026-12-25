@@ -25,7 +25,7 @@ import {playMatch} from './match.mjs';
 import {createSeason, openEvent, closeEvent, playerStrengths, teamEdges, eventResolver, pickTeamQuality, teamTieBreak} from './season.mjs';
 import {battlerProfile, displayName} from './world.mjs';
 import {loadTeamRatings, teamPicker} from './teams.mjs';
-import {eventFormatId} from './config.mjs';
+import {eventFormatId, eventRegulation} from './config.mjs';
 import {teamEditor} from './team-edits.mjs';
 import {createMeta, eventContribution, GLOBAL} from './meta-board.mjs';
 import {buildKey} from '../teams/duel-library.mjs';
@@ -109,6 +109,11 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
   editTeams = true, builder, forecast = true}) {
   if (!FIDELITIES.includes(fidelity)) throw Error('Unknown fidelity: ' + fidelity);
   const strength = playerStrengths(world, config), edges = teamEdges(world, config);
+  // Quick resolve's strengths for each regulation (its team scale, resultWeights).
+  const strengths = new Map(), strengthFor = reg => {
+    if (!strengths.has(reg)) strengths.set(reg, playerStrengths(world, config, reg));
+    return strengths.get(reg);
+  };
   const byId = new Map(world.players.map(p => [p.id, p]));
   const pickers = new Map();
   const of = (source, formatId) => (typeof source === 'function' ? source(formatId) : source);
@@ -311,7 +316,7 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
   // (play(m, {wave, index}), which falls back to quick resolve if the battle
   // fails).
   function eventPlan(ev, t) {
-    const resolve = eventResolver(strength, ev, config, metaFit(ev));
+    const resolve = eventResolver(strengthFor(eventRegulation(ev)), ev, config, metaFit(ev));
     const entered = followed.some(id => ev.players.includes(id));
     const rule = fidelity === 'hybrid' ? (entered ? 'entered' : 'skipped') : fidelity;
     let featured = new Set();

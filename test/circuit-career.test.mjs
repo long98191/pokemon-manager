@@ -85,7 +85,7 @@ test('the human enters only what they registered for, and nobody else changes', 
   const a = createSeason(plain, C, {seed: 2}), b = createSeason(world, C, {seed: 2});
   const regional = b.calendar.find(e => e.region === 'EU' && e.kind === 'regional');
   register(b, world, C, HUMAN_ID, regional.id);
-  const strengthA = playerStrengths(plain, C), strengthB = playerStrengths(world, C);
+  const strengthA = reg => playerStrengths(plain, C, reg), strengthB = reg => playerStrengths(world, C, reg);
   for (let i = 0; i < 12; i++) {
     const x = openEvent(a, plain, C), y = openEvent(b, world, C);
     assert.equal(x.id, y.id);
@@ -95,7 +95,7 @@ test('the human enters only what they registered for, and nobody else changes', 
     if (!mine) assert.deepEqual(y.players, x.players);
     for (const [s, ev, w, st] of [[a, x, plain, strengthA], [b, y, world, strengthB]]) {
       const t = createTournament({id: ev.id, seed: ev.seed, players: ev.players.map(id => ({id})), format: ev.format});
-      runTournament(t, eventResolver(st, ev, C));
+      runTournament(t, eventResolver(st(ev.regulation), ev, C));
       closeEvent(s, C, t);
     }
   }
