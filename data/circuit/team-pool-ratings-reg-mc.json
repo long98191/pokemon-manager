@@ -147,12 +147,12 @@
  "sideAdvantageElo": 0.7,
  "trainerScale": 0.901,
  "perGameScale": 1.063,
- "center": 94.17,
+ "center": 94.94,
  "pool": {
-  "teams": 4306,
-  "sdRated": 53.1,
-  "posteriorSd": 30.2,
-  "sdTrue": 61.1,
+  "teams": 4927,
+  "sdRated": 52.5,
+  "posteriorSd": 30,
+  "sdTrue": 60.5,
   "teamsWithUnseenSpecies": 7
  },
  "species": {

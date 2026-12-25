@@ -114,7 +114,7 @@ export function circuitEngine({world, config, teams, battle, fidelity = 'hybrid'
   const of = (source, formatId) => (typeof source === 'function' ? source(formatId) : source);
   const pickerOf = ev => pickerFor(eventFormatId(ev));
   const pickerFor = formatId => {
-    if (!pickers.has(formatId)) pickers.set(formatId, teamPicker(of(teams, formatId), {ratings: of(ratings ?? loadTeamRatings, formatId), pasteWeight: config.teamPool?.pasteWeight ?? 1}));
+    if (!pickers.has(formatId)) pickers.set(formatId, teamPicker(of(teams, formatId), {ratings: of(ratings ?? loadTeamRatings, formatId), pasteWeight: config.teamPool?.pasteWeight ?? 1, eventWeight: config.teamPool?.eventWeight ?? 1}));
     return pickers.get(formatId);
   };
   const share = config.simulation?.featuredShare ?? 0;

@@ -1,5 +1,12 @@
 # Changelog
 
+### Team pool.6 (Las Vegas Regional team lists in M-C)
+- Long asked (25 Dec) to add the Las Vegas Regional's team lists (Dec 4-6, 2026, 984 players, open sheets from Limitless, played under M-C rules) to the M-C pool, with significantly higher weight. The M-C pool grows from 4,306 to 4,927 teams: 621 are new and 85 it already had. 265 lists repeat another player's team, 7 are not legal in M-C (three Last Resort Basculegion, Poison Touch Lycanroc-Dusk, Sacred Sword Kingambit, Uproar Whimsicott, Defiant Milotic) and 6 are incomplete (fewer than six Pokémon, an item shown as "Held Item:", or empty move slots). The sheets give species, item, ability, nature and moves; the spread guesser fills in Stat Points.
+- New `npm run add:event-teams` (`scripts/add-event-teams.mjs`) reads an event's team lists through the same steps as `add:pastes`. It looks a species up by its slug when the shown name is not the dex's ("Eternal Flower Floette" is `floette-eternal`). Event teams are titled `Event <event>-<place>` and marked `event`; teams the pool already had keep their titles, so rating games and saved events still match.
+- Event teams count `teamPool.eventWeight` times (5) when an AI player chooses among teams of about the same quality, against 1.5 for pasted teams. In a test season with fake battles (world seed 1), 40% of M-C picks are a Las Vegas team, against 13% at weight 1, 30% at 3 and 54% at 10; Las Vegas teams are 14% of the pool and rate 8.5 Elo above the rest on average. Pokémon use in the in-game North America M-C Regionals moved a little towards Las Vegas's: 16-18% of team slots differ, against 18-21% at weight 1 (one season each).
+- The M-C species ratings are fitted again on the same 5,000 games (no species changed, only the pool's average) and the M-C duel library is rebuilt.
+- Tests: `test/add-pastes.test.mjs`, `test/circuit-simulate.test.mjs`.
+
 ### Alpha.6.5.15 (setup, Tailwind and Trick Room behind redirection)
 - Second half of Long's ask (24 Dec) about Follow Me and Rage Powder. The AI simulates 12 plans a turn, and its reserved places each pair a support move with an attack, so "Rage Powder and Swords Dance" was simulated in only 19% of the decisions where a team could play it.
 - From Tactical Coordination 13, where trainers already plan speed control and setup, one of the 12 plans is now the best setup, Tailwind or Trick Room behind Follow Me or Rage Powder (`isRedirectCombo` in `src/ai/doubles-plan-tiers.mjs`). It still has to win the simulation to be played. Below 13 nothing changes.

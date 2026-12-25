@@ -65,6 +65,18 @@ test('teams from pastes count extra among teams of the same quality only', () =>
   // With copying: 1.5 of 3.5 among the three teams within the window.
   assert.ok(Math.abs(shareOf('B', {pasteWeight: 1.5}, 30, {window: 5, weight: () => 1}) - 1.5 / 3.5) < 0.002);
   assert.throws(() => teamPicker(teams, {ratings: fake, pasteWeight: 0}), /positive/);
+  // Teams from a real event's team lists count eventWeight times, a paste among them too.
+  const withEvent = [...teams, {title: 'E', sets: [{species: 'Garchomp'}], event: 'lv'}];
+  const eventShare = (title, options) => {
+    const pick = teamPicker(withEvent, {ratings: fake, teamSd: 50, ...options});
+    let n = 0;
+    for (let i = 0; i < 1000; i++) if (pick(30, (i + 0.5) / 1000).title === title) n++;
+    return n / 1000;
+  };
+  assert.equal(eventShare('E', {pasteWeight: 1.5, eventWeight: 5}), 0.667);
+  assert.equal(eventShare('B', {pasteWeight: 1.5, eventWeight: 5}), 0.2);
+  assert.ok(Math.abs(eventShare('E', {}) - 1 / 3) < 0.002);
+  assert.throws(() => teamPicker(teams, {ratings: fake, eventWeight: 0}), /positive/);
 });
 
 test('pool ratings cover the pool; pickTeamQuality is quick resolve\'s team quality when ratings are exact', () => {
@@ -84,7 +96,7 @@ for (const regulation of REGULATIONS) test(`better builders bring better teams i
   const formatId = regulationFormat(regulation), ratings = loadTeamRatings(formatId), teams = loadCircuitTeams(formatId);
   assert.equal(ratings.format ?? regulationFormat('M-A'), formatId);
   assert.equal(ratings.pool.teams, teams.length, 'rate the pool again after rebuilding it');
-  const edges = teamEdges(world, C), pick = teamPicker(teams, {ratings, pasteWeight: C.teamPool.pasteWeight});
+  const edges = teamEdges(world, C), pick = teamPicker(teams, {ratings, pasteWeight: C.teamPool.pasteWeight, eventWeight: C.teamPool.eventWeight});
   const mean = xs => xs.reduce((a, b) => a + b) / xs.length;
   const cov = (xs, ys) => { const mx = mean(xs), my = mean(ys); return mean(xs.map((x, i) => (x - mx) * (ys[i] - my))); };
   const skill = [], rated = [], used = new Set(), counts = new Map();

@@ -114,10 +114,12 @@ export const DEFAULT_CIRCUIT = deepFreeze({
   // better builders bring better teams. Fully simulated matches pick pool
   // teams with the same link (pickTeamQuality in season.mjs).
   quickResolve: {teamBuildingCorrelation: 0.8},
-  // Teams Long sent as pokepast.es links count this many times when an AI
+  // Teams Long sent as pokepast.es links count pasteWeight times when an AI
   // player chooses among pool teams of about the same quality (teamPicker in
-  // teams.mjs). Long asked for slightly extra weight (24 December).
-  teamPool: {pasteWeight: 1.5},
+  // teams.mjs). Long asked for slightly extra weight (24 December). Teams from
+  // real events' open team lists (the Las Vegas Regional's, in M-C) count
+  // eventWeight times: Long asked for significantly higher weight (25 December).
+  teamPool: {pasteWeight: 1.5, eventWeight: 5},
   // Copying (Evolving meta.2, meta-board.mjs): among the pool teams within
   // `window` Elo of a player's team quality target, a team's chance grows by
   // exp(strength x tier x form), form being the sum over its six builds of
@@ -273,7 +275,7 @@ export function validateCircuit(c) {
   }
   const r = c.quickResolve?.teamBuildingCorrelation ?? 0;
   if (!(r >= 0 && r <= 1)) fail('quick resolve team building correlation must be in [0, 1]');
-  if (!((c.teamPool?.pasteWeight ?? 1) > 0)) fail('the paste weight must be positive');
+  if (!((c.teamPool?.pasteWeight ?? 1) > 0 && (c.teamPool?.eventWeight ?? 1) > 0)) fail('the paste and event weights must be positive');
   if (c.ladder && !([1, 3, 5].includes(c.ladder.bestOf) && ['open', 'closed'].includes(c.ladder.sheets) && c.ladder.startRating > 0 && c.ladder.k > 0
     && Number.isInteger(c.ladder.field) && c.ladder.field >= 1)) fail('the ladder needs a best-of of 1, 3 or 5, open or closed sheets, a positive starting rating and K, and a field of at least 1');
   const featured = c.simulation?.featuredShare ?? 0;
