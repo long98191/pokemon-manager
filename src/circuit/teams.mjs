@@ -58,15 +58,18 @@ export const END_SHARE = 0.01;
 // at quick resolve's team quality SD.
 //
 // Teams from pokepast.es links (`paste`, scripts/add-pastes-to-pool.mjs) count
-// pasteWeight times wherever several teams share a pick: teams of one rating,
-// the pool's ends and the copying window. It decides among teams of about the
-// same quality, so it never makes a player's team better or worse.
-export function teamPicker(teams, {ratings = loadTeamRatings(), teamSd = STRENGTH_MODEL.teamSd, pasteWeight = 1} = {}) {
+// pasteWeight times, and teams from real events' team lists (`event`,
+// scripts/add-event-teams.mjs) eventWeight times, wherever several teams share
+// a pick: teams of one rating, the pool's ends and the copying window. It
+// decides among teams of about the same quality, so it never makes a player's
+// team better or worse.
+export function teamPicker(teams, {ratings = loadTeamRatings(), teamSd = STRENGTH_MODEL.teamSd, pasteWeight = 1, eventWeight = 1} = {}) {
   if (!ratings) throw Error('No team ratings: run npm run fit:team-pool-ratings');
   if (!(teamSd > 0)) throw Error('Team picking needs a team quality SD');
-  if (!(pasteWeight > 0)) throw Error('The paste weight must be positive');
+  if (!(pasteWeight > 0 && eventWeight > 0)) throw Error('The paste and event weights must be positive');
   if (!teams.length) throw Error('No teams to pick from');
-  const base = t => (t.paste ? pasteWeight : 1);
+  const base = t => (t.event ? eventWeight : t.paste ? pasteWeight : 1);
+  const weighted = pasteWeight !== 1 || eventWeight !== 1;
   // Rounded, so teams with the same species in another order tie exactly.
   const ranked = teams.map(t => ({t, elo: Math.round(teamRating(t, ratings) * 1000) / 1000}))
     .sort((a, b) => a.elo - b.elo || (a.t.title < b.t.title ? -1 : a.t.title > b.t.title ? 1 : 0));
@@ -85,8 +88,8 @@ export function teamPicker(teams, {ratings = loadTeamRatings(), teamSd = STRENGT
     for (let i = 0; i < list.length; i++) if ((acc -= w[i]) < 0) return list[i];
     return list.at(-1);
   };
-  // An even draw unless a pasted team is among them.
-  const even = (list, u) => (pasteWeight !== 1 && list.some(t => t.paste) ? draw(list, u, base)
+  // An even draw unless a pasted or event team is among them.
+  const even = (list, u) => (weighted && list.some(t => t.paste || t.event) ? draw(list, u, base)
     : list[Math.min(list.length - 1, Math.floor(u * list.length))]);
   const share = (list, u) => even(list.map(x => x.t), u);
   const worst = ranked.slice(0, end), best = ranked.slice(ranked.length - end);

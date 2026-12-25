@@ -86,9 +86,11 @@ export function unmega(sets,dex,poolTeams){
 /**
  * @param {object} pool     a team pool file's content; not changed
  * @param {Array}  pastes   [{id, paste}]
+ * @param {string} [event]  the teams are an event's team lists (scripts/add-event-teams.mjs): they are marked
+ *                          `event` (and titled 'Event <id>') instead of `paste`
  * @returns {{pool:object, report:{added:number, known:number, improved:number, repeated:number, rejected:object[]}}}
  */
-export function addPastes(pool,pastes,{seed=2027}={}){
+export function addPastes(pool,pastes,{seed=2027,event=null}={}){
  const {dex,Teams}=championsEngine(pool.format);
  const teams=structuredClone(pool.teams),byKey=new Map(teams.map(t=>[teamKey(t.sets,dex),t]));
  const report={added:0,known:0,improved:0,repeated:0,rejected:[]},read=[];
@@ -115,15 +117,16 @@ export function addPastes(pool,pastes,{seed=2027}={}){
   if(old){
    report.known++;
    if(from.some(s=>!s.provenance)&&JSON.stringify([old.sets,old.provenance])!==JSON.stringify([next,provenance])){old.sets=next;old.provenance=provenance;report.improved++;}
-   old.sources={...old.sources,paste:1};old.paste??=id;
+   if(event){old.sources={...old.sources,event:1};old.event??=event;}
+   else{old.sources={...old.sources,paste:1};old.paste??=id;}
   }else{
-   const t={title:'Paste '+id,id:hash(TEAM_POOL_SCHEMA,key).toString(36),games:0,wins:0,sources:{paste:1},paste:id,provenance,sets:next};
+   const t={title:(event?'Event ':'Paste ')+id,id:hash(TEAM_POOL_SCHEMA,key).toString(36),games:0,wins:0,sources:event?{event:1}:{paste:1},...(event?{event}:{paste:id}),provenance,sets:next};
    teams.push(t);byKey.set(key,t);report.added++;
   }
  }
  const setProvenance={};for(const t of teams)for(const p of t.provenance)setProvenance[p]=(setProvenance[p]||0)+1;
- const fromPastes=teams.filter(t=>t.paste).length;
- return {pool:{...pool,counts:{...pool.counts,teams:teams.length,pastes:fromPastes,setProvenance},teams},report};
+ const fromPastes=teams.filter(t=>t.paste).length,fromEvents=teams.filter(t=>t.event).length;
+ return {pool:{...pool,counts:{...pool.counts,teams:teams.length,pastes:fromPastes,...(fromEvents?{events:fromEvents}:{}),setProvenance},teams},report};
 }
 
 if(isEntryModule(import.meta.url)){

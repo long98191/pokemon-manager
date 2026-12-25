@@ -7,6 +7,7 @@ import {regulationFormat} from '../src/teams/formats.mjs';
 import {championsEngine} from '../src/teams/champions-engine.mjs';
 import {loadTeamPool} from '../src/teams/team-pool.mjs';
 import {addPastes,fetchPaste,parseArgs,pasteIds,unmega} from '../scripts/add-pastes-to-pool.mjs';
+import {addEventTeams,listPaste,parseArgs as eventArgs} from '../scripts/add-event-teams.mjs';
 
 const format=regulationFormat('M-C'),{teams:all,...head}=loadTeamPool(format);
 const bare=t=>{const {text,...rest}=t;return rest;},replays=all.filter(t=>!t.paste);
@@ -62,4 +63,26 @@ test('downloads a paste once and retries',async()=>{
   assert.equal((await fetchPaste('a',dir,{get,pause:1})).paste,'x');assert.equal(calls,2);
   await fetchPaste('a',dir,{get});assert.equal(calls,2);
  }finally{rmSync(dir,{recursive:true});}
+});
+
+test('an event\'s open team lists join the pool as event teams',()=>{
+ const {dex}=championsEngine(format);
+ // A sheet as Limitless shows it: names as the game writes them, no Stat Points.
+ const sheet=t=>t.sets.map(s=>({species:s.species==='Floette-Eternal'?'Eternal Flower Floette':s.species,slug:s.species.toLowerCase(),item:s.item,ability:s.ability,nature:s.nature,moves:s.moves}));
+ const floette=replays.find((t,i)=>i>4&&t.sets.some(s=>s.species==='Floette-Eternal'));
+ const lists=[{place:1,sets:sheet(fresh)},{place:2,sets:sheet(fresh)},{place:3,sets:sheet(floette)},{place:4,sets:sheet(fresh).slice(0,5)},
+  {place:5,sets:sheet(replays[0])},{place:6,sets:sheet(fresh).map((s,i)=>i?s:{...s,item:'Held Item:'})}];
+ const {pool,report}=addEventTeams(small,lists,'lv');
+ assert.deepEqual(report.incomplete,['lv-0004','lv-0006']);
+ assert.equal(report.added,2);assert.equal(report.repeated,1);assert.equal(report.known,1);assert.equal(report.rejected.length,0);
+ const t=pool.teams.at(-2);
+ assert.equal(t.title,'Event lv-0001');assert.equal(t.event,'lv');assert.deepEqual(t.sources,{event:1});assert.equal(t.paste,undefined);
+ assert.deepEqual(t.sets.map(s=>s.nature),fresh.sets.map(s=>s.nature),'natures as shown');
+ assert.ok(t.provenance.every(p=>!p.endsWith('/given')),'Stat Points guessed');
+ assert.ok(pool.teams.at(-1).sets.some(s=>s.species==='Floette-Eternal'),'a shown name the dex lacks is read from its slug');
+ assert.equal(pool.teams[0].title,small.teams[0].title);assert.equal(pool.teams[0].event,'lv');
+ assert.equal(pool.counts.events,3);
+ assert.deepEqual(addEventTeams(pool,lists,'lv').pool,pool,'a second run changes nothing');
+ assert.equal(listPaste(sheet(fresh).map((s,i)=>i?s:{...s,moves:['Protect','-','-','-']}),dex),null);
+ assert.throws(()=>eventArgs(['--lists','x','--event','Las Vegas','--format',format]));
 });
