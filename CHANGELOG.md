@@ -1,5 +1,10 @@
 # Changelog
 
+### Alpha.6.5.15.1 (Sucker Punch into the partner, issue 95)
+- Long reported Cinderace using Sucker Punch on its partner Rillaboom under Psychic Terrain. `@smogon/calc` 0.12 blocks every priority move into a grounded target in Psychic Terrain, partner or not, so the AI scored the hit as doing no damage. Sucker Punch into the partner then tied with Sucker Punch into a foe it could not hit (redirected into Indeedee), and the tie went to the partner because plan ids sort `move 1 -2` first.
+- New primary option `allyPriority`: a priority move aimed at the partner is scored with Psychic Terrain left out of the calculator's field (the terrain only stops opponents' priority moves), and between plans with the same score, or the same quick score on a first-instinct turn, the one with fewer attacks aimed at the partner wins. Baseline `attributes-combo-plans` is the primary without it.
+- In the reported turn, Sucker Punch into Rillaboom with Wood Hammer now carries 0.63 friendly fire (0 before) and scores -2.15 against -1.88 for the same plan into a foe. `test/ally-priority.test.mjs` replays the report.
+
 ### Circuit.10 (quick resolve fitted on real M-A results)
 - Long asked (26 Dec) to repeat Circuit.9's fit with M-A tournaments. Of the Limitless events in M-A's dates, only three are Champions M-A: Indianapolis, Turin and the New Orleans International (3,049 entries, 12,050 matches). The nine earlier spring events are Scarlet/Violet (Miraidon, Calyrex, Urshifu), and Worlds is M-B.
 - In M-A a team's rating counts more than in M-C: 0.40 log-odds per 100 points in a match (plus or minus 0.04), against 0.24 (plus or minus 0.03). With a skill term for each player it is 0.68 to 0.79. Under Circuit.9's weights, in-game M-A events gave 0.27 to 0.29.
