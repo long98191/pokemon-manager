@@ -118,6 +118,10 @@
 //              comboPlans (Alpha.6.5.15): from Tactical Coordination 13 one
 //              simulated plan is kept for setup, Tailwind or Trick Room
 //              behind Follow Me or Rage Powder (doubles-plan-tiers.mjs).
+//              allyPriority (Alpha.6.5.15.1): a priority move aimed at the
+//              partner is scored with Psychic Terrain left out, since the
+//              terrain stops priority moves from opponents only; @smogon/calc
+//              0.12 blocks them whatever the target (doubles-agent.mjs).
 
 export const PRIMARY_DOUBLES_POLICY = 'attributes';
 
@@ -142,6 +146,9 @@ const READS = {buildPosterior: true, damageLadder: true, predictionCoverage: tru
 const DEFINITIONS = [
   alpha62('attributes', 'primary',
     'Current attributes AI: alpha 6.2 agent, damage from a posterior over hidden opponent builds, Damage Calculation ladder, opponent-aware preview, coverage-based opponent scenarios, Prediction ladder over response models fitted on replays, reads of the opponent\'s first instinct, Tactical Coordination counterplay check, plan-building tiers and first-instinct turns, one beam size for every rating.',
+    {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true, statusMoves: true, roomSwing: true, weatherIds: true, regulationRules: true, terrainPriority: 'seen', redirection: true, setupPrice: true, comboPlans: true, allyPriority: true}),
+  alpha62('attributes-combo-plans', 'baseline',
+    'Previous primary (Alpha 6.5.15): under Psychic Terrain a priority move aimed at the partner is scored as doing no damage, so Sucker Punch into the partner ties with Sucker Punch into a foe it cannot hit.',
     {...READS, counterplay: true, fixedBeam: 12, planTiers: true, instinctTurns: true, previewBlunders: true, disruption: true, fixedDamage: true, statusMoves: true, roomSwing: true, weatherIds: true, regulationRules: true, terrainPriority: 'seen', redirection: true, setupPrice: true, comboPlans: true}),
   alpha62('attributes-setup-price', 'baseline',
     'Previous primary (Alpha 6.5.14): no simulated plan is kept for setup, Tailwind or Trick Room behind Follow Me or Rage Powder.',

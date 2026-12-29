@@ -86,7 +86,7 @@ export function historicalFairyAuraMode(){
 }
 const activeDex=()=>dex;
 // Offline audit uses the exact production estimator, not a duplicate formula.
-export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDamage=false,{pipeline=false,historicalAssaultVest=false,historicalFairyAura=false,perception=null,regulation=false}={}){
+export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDamage=false,{pipeline=false,historicalAssaultVest=false,historicalFairyAura=false,perception=null,regulation=false,allyPriority=false}={}){
  const dex=activeDex(); // kept: callers may use the estimator after the decision
  const dynamic=enhanced>=2,corrected=enhanced===3,modern=corrected&&!legacyDamage,failures=[];
  // Damage Calculation ladder (doubles-dc-ladder.mjs): a lower-DC trainer
@@ -98,7 +98,7 @@ export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDam
  const perceived=x=>perception?{...x,...(sees('items')?{}:{item:''}),...(sees('abilities')?{}:{ability:'No Ability'}),...(sees('stages')?{}:{boosts:{}}),...(sees('burn')||x.status!=='brn'?{}:{status:''})}:x;
  const rawMonInput=(p,foe)=>{const species=dex.species.get(p.species),own=!foe&&sets.find(s=>ID(s.name||s.species)===ID(p.name)||ID(s.species)===ID(p.species)||ID(s.species)===ID(species.baseSpecies)),inf=own?{sp:own.evs,nature:own.nature}:inferredSpread(dex,p,sets),stats=championsStats(dex,p.species,inf.sp,inf.nature);return {level:50,evs:inf.sp,nature:inf.nature||'Serious',ability:dex.abilities.get(effectiveAbility(p)||species.abilities[0]).name,item:dex.items.get(effectiveItem(p)).name||'',boosts:corrected?Object.fromEntries(Object.entries(p.boosts||{}).map(([k,v])=>[k,stage(v)])):p.boosts||{},status:p.status==='fnt'?'':p.status||'',curHP:Math.max(1,Math.min(stats.hp,Math.round(stats.hp*hp(p)))),overrides:{baseStats:species.baseStats,types:p.types||species.types,...(regulation?{weightkg:species.weightkg}:{})}};};
  const makeMon=(p,foe,input)=>dynamic?new Pokemon(gen,p.species,input||monInput(p,foe)):mon(p,sets,foe);
- const fieldInput=(foe,ally,context)=>{const defSide=dynamic?(context.sideConditions?.[(foe?1:0)^(ally?0:1)]||(foe!==ally?view.ownSideConditions:view.opponent.sideConditions)):(foe?view.ownSideConditions:view.opponent.sideConditions),field=dynamic?context:view.field;return {gameType:'Doubles',...(historicalFairyAura&&context.fairyAura?{isFairyAura:historicalFairyAuraMode()==='native'}:{}),weather:sees('weather')?(modern?modernWeather:weather)[field.weather]:undefined,terrain:sees('weather')?terrain[Object.keys(field.conditions||{}).find(k=>terrain[k])]:undefined,attackerSide:modern?{isHelpingHand:sees('helpingHand')&&context.helpingHand===1}:{},defenderSide:sees('screens')?{isReflect:!!defSide?.Reflect,isLightScreen:!!defSide?.['Light Screen'],...(modern?{isAuroraVeil:!!defSide?.['Aurora Veil']}: {})}:{isReflect:false,isLightScreen:false}}};
+ const fieldInput=(foe,ally,context,noPsychic=false)=>{const defSide=dynamic?(context.sideConditions?.[(foe?1:0)^(ally?0:1)]||(foe!==ally?view.ownSideConditions:view.opponent.sideConditions)):(foe?view.ownSideConditions:view.opponent.sideConditions),field=dynamic?context:view.field;return {gameType:'Doubles',...(historicalFairyAura&&context.fairyAura?{isFairyAura:historicalFairyAuraMode()==='native'}:{}),weather:sees('weather')?(modern?modernWeather:weather)[field.weather]:undefined,terrain:sees('weather')?terrain[Object.keys(field.conditions||{}).find(k=>terrain[k]&&!(noPsychic&&k==='Psychic Terrain'))]:undefined,attackerSide:modern?{isHelpingHand:sees('helpingHand')&&context.helpingHand===1}:{},defenderSide:sees('screens')?{isReflect:!!defSide?.Reflect,isLightScreen:!!defSide?.['Light Screen'],...(modern?{isAuroraVeil:!!defSide?.['Aurora Veil']}: {})}:{isReflect:false,isLightScreen:false}}};
  const withSpreadContext=(m,foe,context)=>{if(modern&&['allAdjacent','allAdjacentFoes'].includes(m.target)&&context.spreadTargets==null&&view.activeOwn&&view.activeOpp){const enemies=foe?view.activeOwn:view.activeOpp,friends=foe?view.activeOpp:view.activeOwn;return {...context,spreadTargets:enemies.filter(alive).length+(m.target==='allAdjacent'?Math.max(0,friends.filter(alive).length-1):0)};}return context;};
  const ordered=x=>Object.entries(x||{}).sort(([a],[b])=>a<b?-1:a>b?1:0);
  const suppression=(p,context)=>({embargo:Object.entries(p.volatiles||{}).some(([k,v])=>ID(k)==='embargo'&&!!v),magicRoom:Object.entries(context.conditions||{}).some(([k,v])=>ID(k)==='magicroom'&&!!v)});
@@ -113,11 +113,14 @@ export function estimator(view,sets,enhanced=false,captureDamage=false,legacyDam
  context=withSpreadContext(m,foe,context);
 context=perceiveContext(context);
  if(!alive(p)||!alive(q)||m.category==='Status')return {damage:0,ko:0};
+ // Alpha.6.5.15.1 (allyPriority): Psychic Terrain does not stop a priority
+ // move aimed at the partner; @smogon/calc 0.12 blocks it whatever the target.
+ const noPsychic=allyPriority&&ally&&m.priority>0;
  let ai,bi,fi;const compactEnabled=pipeline&&modern;
- let key;try{if(compactEnabled)key=compact(p,q,m,foe,ally,context,ai=monInput(p,foe),bi=monInput(q,foe?ally:!ally),fi=fieldInput(foe,ally,context));}catch{ai=bi=fi=undefined;}key??=JSON.stringify([p,q,m.id,foe,ally,...(dynamic?[context]:[])]);keyBytes+=key.length;keyRequests++;if(cache.has(key)){hits++;return cache.get(key);}
+ let key;try{if(compactEnabled)key=compact(p,q,m,foe,ally,context,ai=monInput(p,foe),bi=monInput(q,foe?ally:!ally),fi=fieldInput(foe,ally,context,noPsychic));}catch{ai=bi=fi=undefined;}key??=JSON.stringify([p,q,m.id,foe,ally,...(dynamic?[context]:[])]);keyBytes+=key.length;keyRequests++;if(cache.has(key)){hits++;return cache.get(key);}
  calls++;
  let d;try{
- const a=makeMon(p,foe,ai),b=makeMon(q,enhanced?(foe?ally:!ally):!foe&&!ally,bi),f=new Field(fi||fieldInput(foe,ally,context));
+ const a=makeMon(p,foe,ai),b=makeMon(q,enhanced?(foe?ally:!ally):!foe&&!ally,bi),f=new Field(fi||fieldInput(foe,ally,context,noPsychic));
  if(modern){
  if(historicalAssaultVest&&ID(effectiveItem(q))==='assaultvest'){
   const mode=historicalAssaultVestMode();if(mode==='unsupported')throw Error('Unverified pinned Assault Vest modifier');
@@ -213,14 +216,14 @@ function decide({view,actions,sets,r,policy='tactical',profile,diagnostics=false
   // Critical hits (Alpha.6.5.4.4.2): the ladder adds them from DC 16; the other
   // corrected policies use the same threshold on their profile's DC.
   // Alpha.6.5.13: what the calculator lacks for the newer regulations (doubles-regulation-mechanics.mjs).
-  const damageEstimator=o.regulationRules?(v,s,e,c,l,x={})=>estimator(v,s,e,c,l,{...x,regulation:true}):estimator;
+  const damageEstimator=o.regulationRules||o.allyPriority?(v,s,e,c,l,x={})=>estimator(v,s,e,c,l,{...x,...(o.regulationRules?{regulation:true}:{}),...(o.allyPriority?{allyPriority:true}:{})}):estimator;
   const factory=benchmarkEstimatorFactory&&acceptsBenchmarkEstimator(spec),crit=corrected&&view.phase!=='preview'&&clampDC(profile?.battling?.damageCalculation)>=CRIT_DC;
   let est=factory?benchmarkEstimatorFactory({view,sets,estimator:damageEstimator,dex}):ladder?ladderEstimator({ladder,view,sets,priorModel,buildPosterior,estimator:damageEstimator}):o.buildPosterior&&corrected&&view.phase!=='preview'?posteriorEstimator({view,sets,priorModel,buildPosterior,estimator:damageEstimator}):damageEstimator(view,sets,3,benchmarkCaptureDamage,!corrected);
   if(crit&&(factory||!ladder))est=critEstimator(est,{view});
   // Alpha.6.5.10: Super Fang and the like halve the target's current HP (the
   // calculator returns 0 for them). DC 1-2 trainers keep their attack-quality score.
   if(o.fixedDamage&&corrected&&view.phase!=='preview'&&ladder?.estimate!=='qualitative')est=fixedDamageEstimator(est,dex);
-  return chooseAlpha62({view,actions,sets,r,profile,dex,est,individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:corrected,legacySpeed:!!o.legacySpeed,speedV42:!!o.speedV42,speedV43:!!o.speedV43,calibration:o.calibration||'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit,benchmarkOutcomeForecast,ladder,opponentAction:o.predictionOracle?benchmarkOpponentAction:o.predictionReads?readAction:null,oracleBlend:o.oracleBlend??1,predictionCoverage:!!o.predictionCoverage,responseModel:o.responseModel||null,counterplay:o.counterplay??null,fixedBeam:o.fixedBeam??null,planTiers:!!o.planTiers,instinctTurns:o.instinctTurns??null,instinctRoll,disruption:o.disruption||false,statusMoves:!!o.statusMoves,weatherIds:!!o.weatherIds,roomSwing:o.roomSwing||false,regulationRules:!!o.regulationRules,redirection:!!o.redirection,setupPrice:!!o.setupPrice,comboPlans:!!o.comboPlans,terrainPriority:o.terrainPriority||false});
+  return chooseAlpha62({view,actions,sets,r,profile,dex,est,individual:(a,v,e,x)=>individual(a,v,e,sets,x),diagnostics,tuning,history,benchmarkExhaustive,benchmarkCaptureDamage,damageCorrections:corrected,legacySpeed:!!o.legacySpeed,speedV42:!!o.speedV42,speedV43:!!o.speedV43,calibration:o.calibration||'full',priorModel,evidenceCache,benchmarkSequenceOptimization,benchmarkSequenceMetrics,benchmarkSequenceAudit,benchmarkOutcomeForecast,ladder,opponentAction:o.predictionOracle?benchmarkOpponentAction:o.predictionReads?readAction:null,oracleBlend:o.oracleBlend??1,predictionCoverage:!!o.predictionCoverage,responseModel:o.responseModel||null,counterplay:o.counterplay??null,fixedBeam:o.fixedBeam??null,planTiers:!!o.planTiers,instinctTurns:o.instinctTurns??null,instinctRoll,disruption:o.disruption||false,statusMoves:!!o.statusMoves,weatherIds:!!o.weatherIds,roomSwing:o.roomSwing||false,regulationRules:!!o.regulationRules,redirection:!!o.redirection,setupPrice:!!o.setupPrice,comboPlans:!!o.comboPlans,allyPriority:!!o.allyPriority,terrainPriority:o.terrainPriority||false});
  }
  if(spec.agent==='alpha6')return chooseAlpha6({view,actions,sets,r,profile,dex,est:estimator(view,sets,2),individual:(a,v,e)=>individual(a,v,e,sets),diagnostics,tuning,history});
  if(spec.agent==='alpha5')return chooseAlpha5({view,actions,sets,r,profile,dex,est:estimator(view,sets,true),individual,diagnostics,tuning,history});

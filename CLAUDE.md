@@ -47,6 +47,10 @@
 - Redirection (Alpha 6.5.13.2, option `redirection`, baseline `attributes-terrain-seen`): in the turn simulator `drawnTo` decides whether Follow Me or Rage Powder draws a single-target move, attacks and status moves alike. Use it for any new single-target effect.
 - At TC 20 the counterplay check discounts disruption aimed at a Pokémon likely to switch out (a choice-locked one), so recognition tests that need the move chosen run at TC below 20.
 
+## Priority moves into the partner (Alpha 6.5.15.1)
+
+- `@smogon/calc` 0.12 returns 0 damage for any priority move into a grounded target in Psychic Terrain, partner included. The primary's option `allyPriority` leaves the terrain out of the field for those hits (`noPsychic` in the estimator's `damage`) and breaks score ties towards plans with fewer attacks on the partner (`partnerAttacks`), since ids sort `move 1 -2` before `move 1 1`. Baseline `attributes-combo-plans`. Drop the terrain rule if a later calculator stops blocking partner-aimed moves.
+
 ## Moves that halve HP (Alpha 6.5.10)
 
 - `@smogon/calc` 0.12 has no rule for Super Fang, Nature's Madness or Ruination and returns 0 damage (also for one-hit KO moves, Endeavor, Fling, Beat Up, Counter, Mirror Coat and Metal Burst, which are not handled yet). The primary's option `fixedDamage` wraps its estimator with `fixedDamageEstimator` (`src/ai/doubles-fixed-damage.mjs`): half the target's current HP, `fraction` on the result so the turn simulator's histogram halves each branch (`fractionHP`), `helpingHandApplied` so Helping Hand does not scale it. DC 1-2 (qualitative) is left alone. Baseline `attributes-torment` is the primary without it. Check a new rule against the calculator first: if a later `@smogon/calc` handles a move, drop it from `HP_FRACTION_MOVES`.
